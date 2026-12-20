@@ -96,13 +96,20 @@
     paint();
   });
 
+  // A row that is clicked, or reached with Tab, becomes the focused row.
+  function choose(event) {
+    const row = event.target instanceof Element && event.target.closest("[data-row]");
+    if (row && rows().indexOf(row) !== index) {
+      index = rows().indexOf(row);
+      paint();
+    }
+    return row;
+  }
+
+  document.addEventListener("focusin", choose);
   document.addEventListener("click", (event) => {
-    if (!(event.target instanceof Element)) return;
-    const row = event.target.closest("[data-row]");
-    if (!row) return;
-    index = rows().indexOf(row);
-    paint();
-    if (event.target.closest("[data-pick]")) pickDay(row);
+    const row = choose(event);
+    if (row && event.target.closest("[data-pick]")) pickDay(row);
   });
 
   document.addEventListener("htmx:sendError", () => {

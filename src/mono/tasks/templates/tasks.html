@@ -24,7 +24,7 @@
     <ol class="rows">
       {% for row in rows %}
       {% set task = row.task %}
-      <li class="row" data-row>
+      <li class="row" data-row tabindex="0">
         <p class="line">
           <span class="text">{{ task.text }}</span>
           <span class="area {{ task.area }}">{{ task.area }}</span>
