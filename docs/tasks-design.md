@@ -108,8 +108,21 @@ form shows the kept phrase, and a rule typed there replaces it.
 task, the reopened task leaves the series and loses its rule. Undo, used
 straight after the slip, reverses the close exactly.
 
-**Taskwarrior export (spec 5.5).** The planned mapping. The export step tests it
-against a real `task import` and records the version here.
+**mono's own export (spec 5.5).** One JSON file: `format`, `version`, every
+task, void ones included, and every row of the change log. `mono tasks restore
+FILE` reads it into a new, empty data home. It puts the log back row for row,
+so it is the one write that does not go through `store.write`. It then replays
+the log, and keeps nothing unless the result equals the restored tasks. The
+area switch is a setting of the web app, not a task, and is not exported. An
+export is written for its owner alone, by default under `exports/` in the data
+home, never over an existing file and never inside a git work tree.
+
+**Taskwarrior export (spec 5.5).** The mapping below is tested against a real
+`task import`, Taskwarrior 2.6.2, with a throwaway `TASKRC` and `TASKDATA`: it
+takes the demo data without a warning, a second import doubles nothing, and
+`task export` gives every mapped field back. The test is skipped, and says
+so, where `task` is not installed. Nothing reads a Taskwarrior file back into
+mono.
 
 | mono | Taskwarrior | Note |
 | --- | --- | --- |
@@ -120,13 +133,14 @@ against a real `task import` and records the version here.
 | `parked` | `wait` of 9999-12-30 | Their `wait:someday` |
 | `deadline` | `due` | |
 | `area` | `project` | A context is usually defined on it |
-| `tags` | `tags` | Made single words |
-| `repeat`, `series` | `mono_repeat`, `mono_series` | Kept as user-defined attributes, so Taskwarrior does not generate instances |
+| `tags` | `tags` | As written. `task import` takes `-` and `/` in a tag |
+| `repeat`, `series` | `mono_repeat`, `mono_series` | The rule in words and the series id, kept as user-defined attributes, so Taskwarrior does not generate instances |
 | first and last log entry | `entry`, `modified` | |
-| when it was closed | `end` | |
+| the log entry that closed it | `end` | The moment, not midnight of `closed_on`: Taskwarrior warns when `end` is before `entry` |
 
-Dates are local calendar days, written as local midnight in UTC, in
-Taskwarrior's `YYYYMMDDTHHMMSSZ` form.
+`do_on` and `deadline` are local calendar days, written as local midnight in
+UTC, in Taskwarrior's `YYYYMMDDTHHMMSSZ` form. Taskwarrior 2 shows a task with
+a `wait` as `waiting`; Taskwarrior 3 calls it `pending`.
 
 ## Sources
 

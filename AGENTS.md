@@ -78,6 +78,10 @@ Conventions that follow from the rules:
 - **Ask `mono.core.clock` for today.** Never call `date.today()` elsewhere.
 - **Tasks change through `mono.tasks.store.write` only.** It applies the change
   and appends to the change log in one transaction.
+- **An export holds every task.** It goes under `exports/` in the data home, or
+  to a path outside every git work tree. `mono tasks restore` loads one into
+  an empty store and is the only write that bypasses `store.write`: it puts
+  the log back as it was, then checks the tasks against it.
 - **The command line never echoes what was typed.** A command line can hold
   task text.
 

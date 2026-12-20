@@ -70,7 +70,7 @@ def new_id() -> str:
     return str(uuid.uuid4())
 
 
-def _stored(value):
+def stored(value):
     """A Python value as the table and the log keep it."""
     if isinstance(value, bool):
         return int(value)
@@ -99,7 +99,7 @@ def write(conn, changes: list[tuple[str, str, dict]], source: str, undoes: str |
         for task_id, kind, values in changes:
             if not set(values) <= set(FIELDS):
                 raise SafeError("that is not a field of a task")
-            new = {field: _stored(value) for field, value in values.items()}
+            new = {field: stored(value) for field, value in values.items()}
             row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
             if row is None:
                 before = None

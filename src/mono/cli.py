@@ -11,7 +11,7 @@ from mono import demo
 from mono.core import clock, db, report, safe
 from mono.core import home as homes
 from mono.core.safe import SafeError
-from mono.tasks import importer, store
+from mono.tasks import export, importer, store
 from mono.web import app as web
 
 CLI = "user:cli"  # how the change log names this entry point
@@ -34,6 +34,15 @@ def _init(args, home: Path) -> int:
     with db.session(home) as conn:
         version = db.version(conn)
     print(f"{'Created the' if created else 'Already a'} data home. Schema version {version}.")
+    return 0
+
+
+def _backup(args, home: Path) -> int:
+    made = db.backup(homes.require(home))
+    kept = len(list(made.parent.glob("mono-*.db")))
+    print(f"Backed up to {homes.BACKUP_DIR}/{made.name} in the data home.")
+    print(f"{kept} kept; the oldest go once there are more than {db.KEEP_BACKUPS}.")
+    print("These stay on this machine. A copy elsewhere, encrypted, is yours to arrange.")
     return 0
 
 
@@ -124,6 +133,27 @@ def _tasks_act(args, home: Path) -> int:
     return 0
 
 
+def _tasks_export(args, home: Path) -> int:
+    with db.session(homes.require(home)) as conn:
+        theirs = args.format == "taskwarrior"
+        data = export.taskwarrior(conn) if theirs else export.full(conn)
+    made = export.save(home, data, "taskwarrior" if theirs else "mono-tasks", args.out)
+    where = "the file you named" if args.out else f"{homes.EXPORT_DIR}/{made.name} in the data home"
+    if theirs:
+        print(f"Wrote {len(data)} tasks to {where}. Taskwarrior reads it with: task import FILE")
+    else:
+        print(f"Wrote {len(data['tasks'])} tasks and {len(data['changes'])} changes to {where}.")
+    print("The file holds your tasks in full. Keep it out of repositories and shared folders.")
+    return 0
+
+
+def _tasks_restore(args, home: Path) -> int:
+    with db.session(homes.require(home)) as conn:
+        tasks, changes = export.restore(conn, export.load(args.file))
+    print(f"Restored {tasks} tasks and {changes} changes. They match their change log.")
+    return 0
+
+
 def _tasks_undo(args, home: Path) -> int:
     with db.session(homes.require(home)) as conn:
         undone = store.undo(conn, CLI)
@@ -162,6 +192,7 @@ def _parser() -> _Parser:
     made.set_defaults(needs_home=False)
     serve = command(commands, "serve", _serve, "start the web app on 127.0.0.1")
     serve.add_argument("--port", type=int, default=web.DEFAULT_PORT)
+    command(commands, "backup", _backup, "copy the store into backups/ in the data home")
     command(commands, "doctor", _doctor, "check the data home; safe to paste")
     command(commands, "report", _report, "counts and shapes for debugging; safe to paste")
 
@@ -194,6 +225,11 @@ def _parser() -> _Parser:
     sub.add_argument("--to", type=date.fromisoformat, metavar="YYYY-MM-DD")
     sub.add_argument("--days", type=int, default=1)
     task("undo", _tasks_undo, "reverse the latest change that has not been undone")
+    out = task("export", _tasks_export, "write every task and the change log to a file")
+    out.add_argument("--format", choices=("mono", "taskwarrior"), default="mono")
+    out.add_argument("--out", type=Path, metavar="FILE", help="default: exports/ in the data home")
+    back = task("restore", _tasks_restore, "read a mono export into a new, empty data home")
+    back.add_argument("file", type=Path, metavar="FILE")
     return parser
 
 
