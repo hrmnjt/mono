@@ -32,13 +32,16 @@ EVERY_RULE = [
 ]
 
 
-def reference(rule: dict) -> rrule.rrule:
-    """The rule as dateutil writes it. A day past the end of a month means its last day."""
+def reference(rule: dict, before: date) -> rrule.rrule:
+    """The rule as dateutil writes it, starting the year before `before`.
+
+    A day past the end of a month means its last day.
+    """
 
     def month_day(n: int) -> dict:  # the last of days 28..n that the month has
         return {"bymonthday": n} if n <= 28 else {"bymonthday": range(28, n + 1), "bysetpos": -1}
 
-    start = datetime(1999, 1, 1)
+    start = datetime(before.year - 1, 1, 1)  # near the question: rrule walks from its start
     if rule["every"] == "day":
         return rrule.rrule(rrule.DAILY, dtstart=start)
     if rule["every"] == "week":
@@ -63,10 +66,9 @@ def awkward_days() -> list[date]:
 def test_the_next_date_is_the_one_dateutil_gives(rule):
     rng = random.Random(repeat.phrase(rule))
     wandering = [date(2020, 1, 1) + timedelta(days=rng.randrange(40_000)) for _ in range(300)]
-    expected = reference(rule)
     for day in awkward_days() + wandering:
         ours = repeat.next_after(rule, day)
-        theirs = expected.after(datetime(day.year, day.month, day.day)).date()
+        theirs = reference(rule, day).after(datetime(day.year, day.month, day.day)).date()
         assert ours == theirs, f"after {day}"
         assert ours > day
 
@@ -78,7 +80,7 @@ def test_a_run_of_occurrences_is_the_run_dateutil_gives(rule):
     for _ in range(60):
         day = repeat.next_after(rule, day)
         ours.append(day)
-    theirs = reference(rule).xafter(datetime(start.year, start.month, start.day), count=60)
+    theirs = reference(rule, start).xafter(datetime(start.year, start.month, start.day), count=60)
     assert ours == [moment.date() for moment in theirs]
 
 
