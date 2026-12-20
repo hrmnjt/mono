@@ -1,0 +1,361 @@
+"""Acceptance test 8: the web app, through its HTTP endpoints.
+
+Each key in section 7 presses a control in the page. These tests check that the
+control is there for the key, and that its endpoint changes the task as the spec
+says. Moving the focus (j, k) and opening the help (?) happen in the browser.
+"""
+
+import re
+from datetime import timedelta
+
+import pytest
+
+from mono.core import clock, db, safe
+from mono.tasks import store
+from mono.web.app import create_app
+from tests.conftest import TODAY, Client
+from tests.test_lists import make
+
+KEYS = {  # key -> the action its control posts
+    "t": "today", "1": "tomorrow", "w": "week", "m": "month", "s": "park", "d": "done",
+    "x": "drop",
+}  # fmt: skip
+
+
+@pytest.fixture
+def conn(home):
+    with db.session(home) as conn:
+        yield conn
+
+
+@pytest.fixture
+def task(conn) -> str:
+    """One overdue task, in the comb."""
+    return make(conn, "Renew the car registration", "personal", do_on=TODAY - timedelta(days=12))
+
+
+def act(client, task_id, action, **more):
+    return client.post(f"/tasks/{task_id}/act", {"action": action, "next": "comb", **more})
+
+
+def texts(html: str) -> list[str]:
+    return re.findall(r'<span class="text">(.*?)</span>', html)
+
+
+# --- every key has a control, and every control does what the key says ---------------
+
+
+def test_each_row_carries_one_control_per_key(client, task):
+    page = client.get("/comb").text
+    for key, action in KEYS.items():
+        assert f'<button name="action" value="{action}" data-key="{key}">' in page
+    assert f'<a href="/tasks/{task}/edit?next=comb" data-key="e">' in page
+    assert 'data-key="p" data-pick' in page and 'name="action" value="pick"' in page
+    assert '<button id="undo">' in page
+    assert f'action="/tasks/{task}/act"' in page
+    assert len(re.findall(r'data-key="', page)) == 9, "one control per key, no more"
+
+
+def test_the_keys_are_listed_under_the_question_mark(client):
+    page = client.get("/today").text
+    help_ = page[page.index('<details id="help"') :]
+    for key in ["j", "k", "t", "1", "w", "m", "p", "s", "d", "x", "e", "u", "r", "?"]:
+        assert f"<kbd>{key}</kbd>" in help_, key
+
+
+@pytest.mark.parametrize(
+    ("key", "days"), [("t", 0), ("1", 1), ("w", 7), ("m", 31)]  # 21 December + a month
+)  # fmt: skip
+def test_t_1_w_m_move_the_day(client, conn, task, key, days):
+    assert act(client, task, KEYS[key]).status == 303
+    moved = store.get(conn, task)
+    assert moved.do_on == TODAY + timedelta(days=days)
+    assert moved.status == "open" and not moved.parked
+    assert texts(client.get("/comb").text) == []  # the row has left the comb
+
+
+def test_p_picks_a_day(client, conn, task):
+    assert act(client, task, "pick", on="2027-02-14").headers["location"] == "/comb"
+    assert store.get(conn, task).do_on.isoformat() == "2027-02-14"
+    assert "Renew the car registration" in client.get("/later").text
+
+
+@pytest.mark.parametrize("on", ["2026-12-20", "not-a-date", ""])
+def test_p_refuses_a_day_that_is_past_or_unreadable(client, conn, task, on):
+    before = store.get(conn, task)
+    assert act(client, task, "pick", on=on).status == 303
+    assert store.get(conn, task) == before
+    page = client.get("/comb").text
+    assert 'role="status"' in page and ("today or later" in page or "not a day" in page)
+    assert 'role="status"' not in client.get("/comb").text  # shown once
+
+
+def test_s_parks_a_task_for_someday(client, conn, task):
+    act(client, task, "park")
+    parked = store.get(conn, task)
+    assert parked.parked and parked.do_on is None
+    assert texts(client.get("/someday").text) == ["Renew the car registration"]
+    assert texts(client.get("/comb").text) == []
+
+
+@pytest.mark.parametrize(("key", "status"), [("d", "done"), ("x", "dropped")])
+def test_d_and_x_close_a_task(client, conn, task, key, status):
+    act(client, task, KEYS[key])
+    closed = store.get(conn, task)
+    assert (closed.status, closed.closed_on) == (status, TODAY)
+    page = client.get("/closed").text
+    assert texts(page) == ["Renew the car registration"]
+    assert f"{status} 2026-12-21" in page
+    assert re.findall(r'data-key="(.)"', page) == ["r"]  # a closed row can only be reopened
+
+
+def test_r_reopens_a_closed_task(client, conn, task):
+    act(client, task, "done")
+    assert (
+        client.post(f"/tasks/{task}/act", {"action": "reopen", "next": "closed"}).headers[
+            "location"
+        ]
+        == "/closed"
+    )
+    reopened = store.get(conn, task)
+    assert (reopened.status, reopened.closed_on) == ("open", None)
+    assert texts(client.get("/closed").text) == []
+    assert texts(client.get("/comb").text) == ["Renew the car registration"]
+
+
+def test_u_undoes_the_latest_action_and_says_so(client, conn, task):
+    other = make(conn, "Another", do_on=TODAY)
+    act(client, task, "done")
+    act(client, other, "week")
+    assert client.post("/undo", {"next": "comb"}).headers["location"] == "/comb"
+    assert "Undid: move." in client.get("/comb").text
+    client.post("/undo", {"next": "comb"})
+    assert "Undid: done." in client.get("/comb").text
+    assert store.get(conn, task).status == "open"
+    client.post("/undo", {"next": "comb"})
+    client.post("/undo", {"next": "comb"})
+    client.post("/undo", {"next": "comb"})
+    assert "Nothing to undo." in client.get("/comb").text
+
+
+def test_e_edits_text_area_and_deadline(client, conn, task):
+    form = client.get(f"/tasks/{task}/edit?next=comb")
+    assert form.status == 200
+    assert 'name="text" value="Renew the car registration"' in form.text
+    assert 'value="personal" checked' in form.text
+    assert f'action="/tasks/{task}/edit"' in form.text
+
+    saved = client.post(
+        f"/tasks/{task}/edit",
+        {"text": "Renew the van registration", "area": "work", "deadline": "2026-12-24",
+         "next": "comb"},
+    )  # fmt: skip
+    assert saved.headers["location"] == "/comb"
+    edited = store.get(conn, task)
+    assert (edited.text, edited.area) == ("Renew the van registration", "work")
+    assert edited.deadline.isoformat() == "2026-12-24"
+    assert edited.do_on == TODAY - timedelta(days=12)  # editing does not move its day
+    assert "deadline in 3 days" in client.get("/comb").text
+
+    client.post(f"/tasks/{task}/edit", {"text": "Renew the van registration", "area": "work"})
+    assert store.get(conn, task).deadline is None  # an empty box removes the deadline
+
+
+def test_an_edit_that_cannot_be_saved_shows_the_form_again(client, conn, task):
+    refused = client.post(f"/tasks/{task}/edit", {"text": "  ", "area": "work", "next": "comb"})
+    assert refused.status == 400
+    assert "a task needs some text" in refused.text
+    assert f'action="/tasks/{task}/edit"' in refused.text
+    assert store.get(conn, task).text == "Renew the car registration"
+    assert client.get("/tasks/0000/edit").status == 404
+    assert client.post("/tasks/0000/edit", {"text": "x", "area": "work"}).status == 404
+
+
+def test_every_change_from_the_pages_is_logged_as_user_web(client, conn, task):
+    act(client, task, "week")
+    client.post("/tasks", {"text": "From the add box", "area": "work"})
+    client.post("/undo", {"next": "today"})
+    assert {row["source"] for row in conn.execute("SELECT source FROM changes")} == {
+        "user:cli",  # the fixture
+        "user:web",
+    }
+
+
+def test_an_action_on_a_task_that_is_gone_says_so_and_changes_nothing(client, conn, task):
+    act(client, task, "done")
+    assert act(client, task, "today").status == 303
+    assert "that task is not open" in client.get("/comb").text
+    assert act(client, "no-such-id", "today").status == 303
+    assert "there is no such task" in client.get("/comb").text
+    assert act(client, task, "explode").status == 303
+    assert store.get(conn, task).status == "done"
+
+
+# --- the pages ---------------------------------------------------------------------
+
+
+def test_the_start_page_is_the_comb_whenever_something_needs_a_decision(client, conn):
+    assert client.get("/").headers["location"] == "/today"
+    waiting = make(conn, "Overdue", do_on=TODAY - timedelta(days=1))
+    assert client.get("/").headers["location"] == "/comb"
+    act(client, waiting, "today")
+    assert client.get("/").headers["location"] == "/today"
+
+
+def test_the_comb_shows_each_row_in_order_with_a_count_of_what_is_left(client, conn):
+    make(conn, "No day")
+    make(conn, "Twelve days", "personal", do_on=TODAY - timedelta(days=12))
+    late = make(conn, "Deadline passed", do_on=TODAY - timedelta(days=1),
+                deadline=TODAY - timedelta(days=2))  # fmt: skip
+    page = client.get("/comb").text
+    assert texts(page) == ["Deadline passed", "Twelve days", "No day"]
+    assert '<strong id="left">3</strong> left to decide' in page
+    assert "12 days ago" in page and "no day" in page and "1 day ago" in page
+    assert '<span class="deadline soon">deadline passed 2 days ago</span>' in page
+    assert '<span class="area personal">personal</span>' in page
+    act(client, late, "week")
+    act(client, late, "tomorrow")
+    assert '<strong id="left">2</strong>' in client.get("/comb").text
+    assert "moved 2×" in client.get("/later").text
+    assert "Nothing needs a decision." not in page
+    for row in store.lists(conn, TODAY)["comb"]:
+        act(client, row.id, "done")
+    assert "Nothing needs a decision." in client.get("/comb").text
+
+
+def test_today_has_the_deadline_strip_then_tasks_by_area(client, conn):
+    make(conn, "Work today", "work", do_on=TODAY)
+    make(conn, "Personal today", "personal", do_on=TODAY)
+    make(conn, "Due soon, planned later", "work", do_on=TODAY + timedelta(days=30),
+         deadline=TODAY + timedelta(days=7))  # fmt: skip
+    make(conn, "Due today, for today", "personal", do_on=TODAY, deadline=TODAY)
+    make(conn, "Parked with a past deadline", parked=True, deadline=TODAY - timedelta(days=1))
+    make(conn, "Deadline far off", do_on=TODAY + timedelta(days=3),
+         deadline=TODAY + timedelta(days=8))  # fmt: skip
+    page = client.get("/today").text
+    assert re.findall(r"<h2>(\w+) ", page) == ["Deadlines", "Work", "Personal"]
+    assert texts(page) == [
+        "Parked with a past deadline",
+        "Due today, for today",  # in the strip, and not repeated under its area
+        "Due soon, planned later",
+        "Work today",
+        "Personal today",
+    ]
+    assert "deadline today" in page and "deadline in 7 days" in page
+    assert "deadline passed 1 day ago" in page
+    # A near deadline says so on its row on every page.
+    assert '<span class="deadline soon">deadline in 7 days</span>' in client.get("/later").text
+    assert '<span class="deadline">deadline 2026-12-29</span>' in client.get("/later").text
+
+
+def test_the_add_box_makes_a_task_for_today_unless_a_day_is_given(client, conn):
+    assert 'id="add"' in client.get("/today").text
+    assert (
+        client.post("/tasks", {"text": "Call the bank", "area": "personal"}).headers["location"]
+        == "/today"
+    )
+    client.post("/tasks", {"text": "Plan the offsite", "area": "work", "on": "2027-01-15"})
+    assert texts(client.get("/today").text) == ["Call the bank"]
+    assert texts(client.get("/later").text) == ["Plan the offsite"]
+    [today] = store.lists(conn, TODAY)["today"]
+    assert (today.do_on, today.area, today.source) == (TODAY, "personal", "manual")
+
+
+@pytest.mark.parametrize(
+    "form",
+    [{"text": "", "area": "work"}, {"text": "No area"}, {"text": "X", "area": "elsewhere"},
+     {"text": "Bad day", "area": "work", "on": "soon"}],
+)  # fmt: skip
+def test_the_add_box_refuses_what_it_cannot_use(client, conn, form):
+    assert client.post("/tasks", form).status == 303
+    assert conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0
+    assert 'role="status"' in client.get("/today").text
+
+
+def test_later_and_someday_are_plain_lists_with_the_same_keys(client, conn):
+    make(conn, "Far", do_on=TODAY + timedelta(days=40))
+    make(conn, "Near", do_on=TODAY + timedelta(days=2))
+    make(conn, "Parked", parked=True)
+    later, someday = client.get("/later").text, client.get("/someday").text
+    assert texts(later) == ["Near", "Far"] and texts(someday) == ["Parked"]
+    assert "in 2 days" in later and "someday" in someday
+    for page in (later, someday):
+        assert set(re.findall(r'data-key="(.)"', page)) == {*KEYS, "p", "e"}
+
+
+def test_recently_closed_shows_fourteen_days(client, conn, task, monkeypatch):
+    act(client, task, "drop")
+    assert texts(client.get("/closed").text) == ["Renew the car registration"]
+    monkeypatch.setattr(clock, "today", lambda: TODAY + timedelta(days=15))
+    assert texts(client.get("/closed").text) == []
+
+
+def test_the_area_switch_applies_to_every_page_and_is_remembered(client, conn, home):
+    make(conn, "Work overdue", "work", do_on=TODAY - timedelta(days=1))
+    make(conn, "Personal today", "personal", do_on=TODAY)
+    make(conn, "Personal parked", "personal", parked=True)
+    assert 'value="all" aria-pressed="true"' in client.get("/comb").text
+    assert (
+        client.post("/area", {"area": "personal", "next": "today"}).headers["location"] == "/today"
+    )
+
+    again = Client(create_app(home))  # a restart: the switch is in the store
+    assert 'value="personal" aria-pressed="true"' in again.get("/comb").text
+    assert texts(again.get("/comb").text) == []
+    assert texts(again.get("/today").text) == ["Personal today"]
+    assert texts(again.get("/someday").text) == ["Personal parked"]
+    assert again.get("/").headers["location"] == "/today"  # nothing personal needs a decision
+    assert '<option value="personal" selected>' in again.get("/today").text
+    assert (
+        ">Comb <span" in again.get("/today").text
+        and '<span class="count">0</span>' in again.get("/today").text
+    )
+
+    again.post("/area", {"area": "work", "next": "comb"})
+    assert texts(again.get("/comb").text) == ["Work overdue"]
+    again.post("/area", {"area": "nonsense", "next": "comb"})
+    assert 'value="all" aria-pressed="true"' in again.get("/comb").text
+
+
+def test_task_text_is_shown_as_text_never_as_markup(client, conn):
+    make(conn, 'See <script>alert(1)</script> & [the form](https://example.com/form) "now"')
+    page = client.get("/comb").text
+    assert "<script>alert" not in page
+    assert (
+        "&lt;script&gt;alert(1)&lt;/script&gt; &amp; [the form](https://example.com/form)" in page
+    )
+
+
+def test_no_page_loads_or_posts_to_another_host(client, conn, task):
+    make(conn, "With a link https://example.com/form", do_on=TODAY)
+    act(client, make(conn, "Closed"), "done")
+    pages = ["/comb", "/today", "/later", "/someday", "/closed", f"/tasks/{task}/edit", "/nowhere"]
+    for url in pages:
+        html = client.get(url).text
+        targets = re.findall(r'(?:src|href|action)="([^"]*)"', html)
+        assert targets, url
+        assert all(target.startswith("/") and not target.startswith("//") for target in targets)
+        assert "<style" not in html and "onclick" not in html and "<script>" not in html
+
+
+def test_a_redirect_never_leaves_the_app(client, task):
+    for target in ("https://example.com/", "//example.com", "../x", "tasks"):
+        assert act(client, task, "today", next=target).headers["location"] == "/comb"
+        assert client.post("/undo", {"next": target}).headers["location"] == "/comb"
+
+
+def test_a_write_from_another_site_changes_nothing(client, conn, task):
+    refused = client.post(
+        f"/tasks/{task}/act", {"action": "drop"}, headers={"origin": "http://evil.example"}
+    )
+    assert refused.status == 403
+    assert store.get(conn, task).status == "open"
+
+
+def test_a_failure_behind_a_page_shows_the_safe_error_page(client, conn, task, home):
+    conn.execute("ALTER TABLE tasks RENAME COLUMN text TO body")
+    for response in (client.get("/comb"), act(client, task, "done"), client.get("/")):
+        assert response.status == 500
+        assert re.search(r"unexpected \w+Error at mono/tasks/store\.py:\d+ in \w+", response.text)
+        assert "Renew the car registration" not in response.text
+    assert [entry["where"] for entry in safe.journal(home)] == ["web"] * 3

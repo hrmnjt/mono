@@ -1,0 +1,19 @@
+<header>
+  <nav class="pages" aria-label="Lists">
+    {% for name, title in pages.items() %}
+    <a href="/{{ name }}"{% if name == page %} aria-current="page"{% endif %}>{{ title }}{% if name in counts %} <span class="count">{{ counts[name] }}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+  <form class="areas" method="post" action="/area" aria-label="Area">
+    <input type="hidden" name="next" value="{{ page }}">
+    {% for name in ("all", "work", "personal") %}
+    <button name="area" value="{{ name }}" aria-pressed="{{ 'true' if name == area else 'false' }}">{{ name }}</button>
+    {% endfor %}
+  </form>
+  <form class="undo" method="post" action="/undo">
+    <input type="hidden" name="next" value="{{ page }}">
+    <button id="undo"><kbd>u</kbd> undo</button>
+  </form>
+</header>
+{% if flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
+<p class="flash" id="unanswered" role="alert" hidden>mono did not answer. Is <code>mono serve</code> still running?</p>

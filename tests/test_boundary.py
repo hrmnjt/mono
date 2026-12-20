@@ -184,7 +184,7 @@ def test_a_request_for_another_host_name_is_refused(home, host):
 
 @pytest.mark.parametrize("host", ["127.0.0.1:8321", "localhost:8321", "127.0.0.1", "LOCALHOST:9"])
 def test_loopback_names_are_served(home, host):
-    assert Client(web.create_app(home), host=host).get("/").status == 200
+    assert Client(web.create_app(home), host=host).get("/today").status == 200
 
 
 @pytest.mark.parametrize(
@@ -198,15 +198,25 @@ def test_loopback_names_are_served(home, host):
         {"origin": None},  # no Origin and nothing else to go on
         {"origin": None, "sec-fetch-site": "cross-site"},
         {"origin": None, "sec-fetch-site": "same-site"},
+        {"origin": None, "sec-fetch-site": "none"},
+        {"origin": "null", "sec-fetch-site": "cross-site"},  # a sandboxed frame elsewhere
+        {"origin": "http://evil.example", "sec-fetch-site": "same-origin"},  # the two disagree
+        {"sec-fetch-site": "cross-site"},  # our origin, but the browser says another site
     ],
 )
 def test_a_write_from_another_site_is_refused(client, headers):
-    assert client.post("/", headers=headers).status == 403
+    assert client.post("/undo", headers=headers).status == 403
 
 
 def test_a_write_from_the_app_itself_passes_the_fence(client):
-    assert client.post("/").status != 403
-    assert client.post("/", headers={"origin": None, "sec-fetch-site": "same-origin"}).status != 403
+    assert client.post("/undo").status == 303
+    same_origin = {"origin": None, "sec-fetch-site": "same-origin"}
+    assert client.post("/undo", headers=same_origin).status == 303
+    # A form posted without the script: the pages send no referrer, so a browser sends
+    # `Origin: null` with it. Seen in a real browser; without this no form works unscripted.
+    plain_form = {"origin": "null", "sec-fetch-site": "same-origin"}
+    assert client.post("/undo", headers=plain_form).status == 303
+    assert client.post("/undo", headers={"sec-fetch-site": "same-origin"}).status == 303
 
 
 @pytest.mark.parametrize("method", ["PUT", "DELETE", "PATCH", "OPTIONS"])
@@ -215,11 +225,11 @@ def test_other_methods_are_refused(client, method):
 
 
 def test_every_response_forbids_other_hosts(client):
-    for url in ("/", "/static/app.css", "/nothing-here"):
+    for url in ("/", "/today", "/static/app.css", "/nothing-here"):
         policy = client.get(url).headers["content-security-policy"]
         assert "default-src 'self'" in policy
         assert "http" not in policy
-    assert client.get("/").headers["cache-control"] == "no-store"
+    assert client.get("/today").headers["cache-control"] == "no-store"
 
 
 def test_no_page_refers_to_another_host():
@@ -233,7 +243,7 @@ def test_no_page_refers_to_another_host():
 def test_htmx_is_the_vendored_copy(client):
     vendored = SRC / "web" / "static" / "htmx.min.js"
     assert hashlib.sha256(vendored.read_bytes()).hexdigest() == HTMX_SHA256
-    assert 'src="/static/htmx.min.js"' in client.get("/").text
+    assert 'src="/static/htmx.min.js"' in client.get("/today").text
     assert client.get("/static/htmx.min.js").status == 200
 
 

@@ -153,11 +153,11 @@ def test_the_command_line_never_echoes_what_was_typed(run, home):
 def test_the_error_page_says_where_and_not_what(home, run, monkeypatch):
     boundary = create_app(home)
 
-    @boundary.app.get("/boom")
+    @boundary.app.get("/boom/now")
     async def boom():
         raise RuntimeError(f"could not store {MARK}")
 
-    response = Client(boundary).get("/boom")
+    response = Client(boundary).get("/boom/now")
     assert response.status == 500
     assert "unexpected RuntimeError at tests/test_leaks.py" in response.text
     assert "mono report" in response.text
@@ -182,7 +182,7 @@ def test_an_error_outside_the_routes_is_still_caught(home, monkeypatch):
 def test_unknown_addresses_and_safe_errors_get_a_plain_page(home):
     boundary = create_app(home)
 
-    @boundary.app.get("/refuse")
+    @boundary.app.get("/refuse/now")
     async def refuse():
         raise SafeError("task text is empty", line=3)
 
@@ -190,7 +190,7 @@ def test_unknown_addresses_and_safe_errors_get_a_plain_page(home):
     missing = client.get(f"/{MARK}")
     assert missing.status == 404
     assert_clean(missing.text)
-    refused = client.get("/refuse")
+    refused = client.get("/refuse/now")
     assert refused.status == 400
     assert "task text is empty (line 3)" in refused.text
 

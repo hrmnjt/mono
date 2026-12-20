@@ -1,1 +1,115 @@
-// mono
+// mono: the keyboard. One key per action. Each key presses a real control in
+// the page, so everything here also works by tabbing to that control.
+(function () {
+  "use strict";
+
+  document.documentElement.classList.remove("no-js");
+  let index = 0; // which row has the focus
+  let path = location.pathname;
+  let wantsAddBox = false;
+
+  const rows = () => Array.from(document.querySelectorAll("[data-row]"));
+  const typing = (el) => el instanceof Element && el.matches("input, select, textarea");
+
+  // Mark the focused row. After an action the row is gone, so the same index
+  // is now the next row: the focus moves on by itself.
+  function paint() {
+    if (location.pathname !== path) {
+      path = location.pathname;
+      index = 0;
+    }
+    const all = rows();
+    index = Math.max(0, Math.min(index, all.length - 1));
+    all.forEach((row, i) => row.classList.toggle("focus", i === index));
+    if (all[index]) all[index].scrollIntoView({ block: "nearest" });
+    if (wantsAddBox && focusAddBox()) wantsAddBox = false;
+  }
+
+  function press(selector, scope) {
+    const control = (scope || document).querySelector(selector);
+    if (control) control.click();
+    return Boolean(control);
+  }
+
+  function focusAddBox() {
+    const box = document.getElementById("add");
+    if (box) box.focus();
+    return Boolean(box);
+  }
+
+  function pickDay(row) {
+    const form = row.querySelector("form.pick");
+    form.hidden = false;
+    form.querySelector("input[type=date]").focus();
+  }
+
+  // h and l: the list before or after this one.
+  function turn(by) {
+    const links = Array.from(document.querySelectorAll("nav.pages a"));
+    const next = links[links.findIndex((a) => a.hasAttribute("aria-current")) + by];
+    if (next) next.click();
+  }
+
+  // a: all, work, personal, and round again.
+  function nextArea() {
+    const buttons = Array.from(document.querySelectorAll("form.areas button"));
+    const now = buttons.findIndex((b) => b.getAttribute("aria-pressed") === "true");
+    if (buttons.length) buttons[(now + 1) % buttons.length].click();
+  }
+
+  function escape() {
+    document.querySelectorAll("form.pick").forEach((form) => (form.hidden = true));
+    if (document.activeElement) document.activeElement.blur();
+    press("[data-cancel]");
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === "Escape") return escape();
+    // The add box is text, area, Enter. Browsers do not send a form from its list of
+    // choices, so Enter on the area list sends it here.
+    if (event.key === "Enter" && event.target instanceof HTMLSelectElement && event.target.form) {
+      event.preventDefault();
+      return event.target.form.requestSubmit();
+    }
+    if (typing(event.target)) return;
+    // A held key acts once, and a key pressed while the page waits for an answer is
+    // dropped: an action only ever lands on the row that is shown as focused.
+    if (event.repeat && event.key !== "j" && event.key !== "k") return;
+    if (document.querySelector(".htmx-request")) return;
+    const row = rows()[index];
+    const control = row && row.querySelector(`[data-key="${CSS.escape(event.key)}"]`);
+    if (event.key === "j") index += 1;
+    else if (event.key === "k") index -= 1;
+    else if (event.key === "u") press("#undo");
+    else if (event.key === "h") turn(-1);
+    else if (event.key === "l") turn(1);
+    else if (event.key === "a") nextArea();
+    else if (event.key === "?") press("#help summary");
+    else if (event.key === "n") {
+      wantsAddBox = !focusAddBox();
+      if (wantsAddBox) press('nav.pages a[href="/today"]');
+    } else if (control && control.hasAttribute("data-pick")) pickDay(row);
+    else if (control) control.click();
+    else return;
+    event.preventDefault();
+    paint();
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    const row = event.target.closest("[data-row]");
+    if (!row) return;
+    index = rows().indexOf(row);
+    paint();
+    if (event.target.closest("[data-pick]")) pickDay(row);
+  });
+
+  document.addEventListener("htmx:sendError", () => {
+    const note = document.getElementById("unanswered");
+    if (note) note.hidden = false;
+  });
+  document.addEventListener("DOMContentLoaded", paint);
+  document.addEventListener("htmx:afterSettle", paint);
+  window.addEventListener("pageshow", paint);
+})();

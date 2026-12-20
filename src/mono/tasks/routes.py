@@ -1,0 +1,178 @@
+"""The task pages. Every write is a form post that answers with a redirect to a page."""
+
+from datetime import date
+from pathlib import Path
+
+from fastapi import APIRouter, Request
+from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException
+from starlette.responses import RedirectResponse, Response
+
+from mono.core import clock, db
+from mono.core.safe import SafeError
+from mono.tasks import store
+
+WEB = "user:web"  # how the change log names this entry point
+PAGES = {
+    "comb": "Comb",
+    "today": "Today",
+    "later": "Later",
+    "someday": "Someday",
+    "closed": "Recently closed",
+}
+
+
+def _days(count: int) -> str:
+    return "1 day" if count == 1 else f"{count} days"
+
+
+def when(row: store.Row) -> str:
+    """How long since the task's day, in words."""
+    task = row.task
+    if task.closed_on:
+        return f"{task.status} {task.closed_on}"
+    if task.parked:
+        return "someday"
+    if row.days is None:
+        return "no day"
+    if row.days == 0:
+        return "today"
+    return f"{_days(row.days)} ago" if row.days > 0 else f"in {_days(-row.days)}"
+
+
+def deadline(row: store.Row) -> str:
+    left = row.deadline_in
+    if left is None:
+        return f"deadline {row.task.deadline}"
+    if left < 0:
+        return f"deadline passed {_days(-left)} ago"
+    return "deadline today" if left == 0 else f"deadline in {_days(left)}"
+
+
+def _day(value) -> date | None:
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError as exc:
+        raise SafeError("that is not a day mono can read") from exc
+
+
+def router(home: Path, templates: Jinja2Templates) -> APIRouter:
+    routes = APIRouter()
+    templates.env.filters.update(when=when, deadline=deadline)
+    flash: list[str] = []  # one message for the next page: one user, one process
+
+    def back(form) -> Response:
+        page = form.get("next") if form.get("next") in PAGES else "comb"
+        return RedirectResponse(f"/{page}", 303)
+
+    def context(conn, page: str) -> dict:
+        today, area = clock.today(), store.area_switch(conn)
+        found = store.lists(conn, today, area)
+        if page == "today":  # the deadline strip, then today's tasks by area
+            near = [
+                t
+                for name in store.LISTS
+                for t in found[name]
+                if store.deadline_in(t, today) is not None
+            ]
+            near.sort(key=lambda task: task.deadline)
+            rest = [task for task in found["today"] if task not in near]
+            by_area = [(a.capitalize(), [t for t in rest if t.area == a]) for a in store.AREAS]
+            sections = [("Deadlines", near), *by_area]
+        elif page == "closed":
+            sections = [(PAGES[page], store.closed(conn, today, area))]
+        else:
+            sections = [(PAGES[page], found[page])]
+        return {
+            "page": page,
+            "pages": PAGES,
+            "area": area or "all",
+            "today": today,
+            "counts": {name: len(found[name]) for name in store.LISTS},
+            "sections": [
+                (title, store.rows(conn, tasks, today)) for title, tasks in sections if tasks
+            ],
+            "flash": flash.pop() if flash else None,
+        }
+
+    @routes.get("/")
+    async def start() -> Response:
+        """The comb whenever anything needs a decision; otherwise today."""
+        with db.session(home) as conn:
+            waiting = store.lists(conn, clock.today(), store.area_switch(conn))["comb"]
+        return RedirectResponse("/comb" if waiting else "/today", 303)
+
+    @routes.get("/{page}")
+    async def show(request: Request, page: str) -> Response:
+        if page not in PAGES:
+            raise HTTPException(status_code=404)
+        with db.session(home) as conn:
+            return templates.TemplateResponse(request, "tasks.html", context(conn, page))
+
+    @routes.post("/tasks")
+    async def add(request: Request) -> Response:
+        form = await request.form()
+        try:
+            with db.session(home) as conn:
+                text, area = str(form.get("text", "")), str(form.get("area", ""))
+                store.add(conn, text, area, WEB, _day(form.get("on")))
+        except SafeError as exc:
+            flash.append(exc.safe())
+        return RedirectResponse("/today", 303)
+
+    @routes.post("/tasks/{task_id}/act")
+    async def act(request: Request, task_id: str) -> Response:
+        form = await request.form()
+        try:
+            with db.session(home) as conn:
+                store.act(conn, task_id, str(form.get("action", "")), WEB, _day(form.get("on")))
+        except SafeError as exc:
+            flash.append(exc.safe())
+        return back(form)
+
+    @routes.post("/undo")
+    async def undo(request: Request) -> Response:
+        with db.session(home) as conn:
+            undone = store.undo(conn, WEB)
+        flash.append(f"Undid: {undone[0]}." if undone else "Nothing to undo.")
+        return back(await request.form())
+
+    @routes.post("/area")
+    async def switch(request: Request) -> Response:
+        form = await request.form()
+        with db.session(home) as conn:
+            store.set_area_switch(conn, str(form.get("area", "")))
+        return back(form)
+
+    @routes.get("/tasks/{task_id}/edit")
+    async def edit_form(request: Request, task_id: str) -> Response:
+        with db.session(home) as conn:
+            task = store.get(conn, task_id)
+            page = request.query_params.get("next")
+            shown = context(conn, page if page in PAGES else "comb")
+        form = {"text": task.text, "area": task.area, "deadline": task.deadline or ""}
+        return templates.TemplateResponse(
+            request, "edit.html", shown | {"task_id": task.id, "form": form}
+        )
+
+    @routes.post("/tasks/{task_id}/edit")
+    async def edit(request: Request, task_id: str) -> Response:
+        form = await request.form()
+        with db.session(home) as conn:
+            try:
+                store.edit(
+                    conn, task_id, WEB, text=str(form.get("text", "")),
+                    area=str(form.get("area", "")), deadline=_day(form.get("deadline")),
+                )  # fmt: skip
+            except store.NoSuchTask:
+                raise
+            except SafeError as exc:  # show the form again, with what was typed
+                page = form.get("next") if form.get("next") in PAGES else "comb"
+                shown = context(conn, page) | {"task_id": task_id, "form": form}
+                shown["error"] = exc.safe()
+                return templates.TemplateResponse(request, "edit.html", shown, status_code=400)
+        return back(form)
+
+    return routes

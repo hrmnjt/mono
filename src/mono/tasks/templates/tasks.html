@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ pages[page] }} · mono{% endblock %}
+{% block body %}
+{% include "nav.html" %}
+<main>
+  {% if page == "today" %}
+  <form class="add" method="post" action="/tasks">
+    <input type="text" name="text" id="add" placeholder="A task for today" aria-label="New task" autocomplete="off" required>
+    <select name="area" aria-label="Area" required>
+      {% if area == "all" %}<option value="">area…</option>{% endif %}
+      <option value="work"{% if area == "work" %} selected{% endif %}>work</option>
+      <option value="personal"{% if area == "personal" %} selected{% endif %}>personal</option>
+    </select>
+    <input type="date" name="on" aria-label="Another day, if not today">
+    <button>Add</button>
+  </form>
+  {% endif %}
+  {% if page == "comb" %}
+  <p class="left"><strong id="left">{{ counts.comb }}</strong> left to decide</p>
+  {% endif %}
+  {% for title, rows in sections %}
+  <section>
+    {% if page == "today" %}<h2>{{ title }} <span class="count">{{ rows|length }}</span></h2>{% endif %}
+    <ol class="rows">
+      {% for row in rows %}
+      {% set task = row.task %}
+      <li class="row" data-row>
+        <p class="line">
+          <span class="text">{{ task.text }}</span>
+          <span class="area {{ task.area }}">{{ task.area }}</span>
+          <span class="when">{{ row|when }}</span>
+          {% if row.moved %}<span class="moved">moved {{ row.moved }}×</span>{% endif %}
+          {% if task.deadline %}<span class="deadline{% if row.deadline_in is not none %} soon{% endif %}">{{ row|deadline }}</span>{% endif %}
+        </p>
+        <form class="actions" method="post" action="/tasks/{{ task.id }}/act">
+          <input type="hidden" name="next" value="{{ page }}">
+          {% if task.status == "open" %}
+          <button name="action" value="today" data-key="t"><kbd>t</kbd> today</button>
+          <button name="action" value="tomorrow" data-key="1"><kbd>1</kbd> tomorrow</button>
+          <button name="action" value="week" data-key="w"><kbd>w</kbd> in 7 days</button>
+          <button name="action" value="month" data-key="m"><kbd>m</kbd> in a month</button>
+          <button type="button" data-key="p" data-pick><kbd>p</kbd> pick a day</button>
+          <button name="action" value="park" data-key="s"><kbd>s</kbd> someday</button>
+          <button name="action" value="done" data-key="d"><kbd>d</kbd> done</button>
+          <button name="action" value="drop" data-key="x"><kbd>x</kbd> drop</button>
+          <a href="/tasks/{{ task.id }}/edit?next={{ page }}" data-key="e"><kbd>e</kbd> edit</a>
+          {% else %}
+          <button name="action" value="reopen" data-key="r"><kbd>r</kbd> reopen</button>
+          {% endif %}
+        </form>
+        {% if task.status == "open" %}
+        <form class="pick" method="post" action="/tasks/{{ task.id }}/act" hidden>
+          <input type="hidden" name="next" value="{{ page }}">
+          <input type="hidden" name="action" value="pick">
+          <input type="date" name="on" min="{{ today }}" aria-label="The day" required>
+          <button>Set the day</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% else %}
+  <p class="quiet">{% if page == "comb" %}Nothing needs a decision.{% else %}Nothing here.{% endif %}</p>
+  {% endfor %}
+</main>
+{% include "keys.html" %}
+{% endblock %}

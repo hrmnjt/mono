@@ -1,1 +1,126 @@
-/* mono */
+/* mono. One column, system fonts, nothing loaded from anywhere else. */
+:root {
+  color-scheme: light dark;
+  --bg: #fbfaf8;
+  --fg: #1c1b19;
+  --quiet: #68655f;
+  --line: #e3e0d9;
+  --tint: #f0ede6;
+  --accent: #1f5f8b;
+  --warn: #a8381a;
+  --work: #2c5d8f;
+  --personal: #48733a;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17171b;
+    --fg: #e9e7e2;
+    --quiet: #9d998f;
+    --line: #2e2e36;
+    --tint: #222229;
+    --accent: #7fb6e0;
+    --warn: #f0906e;
+    --work: #8fbbe6;
+    --personal: #a3cf93;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 56rem;
+  padding: 0 1rem 4rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.quiet, small { color: var(--quiet); }
+.count { color: var(--quiet); font-size: 0.85em; font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* controls */
+button, input, select { font: inherit; color: inherit; }
+button, .actions a, input, select {
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--bg);
+  padding: 0.25rem 0.55rem;
+}
+button, .actions a { cursor: pointer; text-decoration: none; color: var(--fg); }
+button:hover, .actions a:hover { background: var(--tint); }
+kbd {
+  font: 0.8em var(--mono);
+  color: var(--quiet);
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 0.25rem;
+  padding: 0 0.3rem;
+}
+
+/* the bar at the top */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.pages { display: flex; flex: 1; flex-wrap: wrap; gap: 0.25rem; }
+.pages a { padding: 0.3rem 0.6rem; border-radius: 0.4rem; color: var(--quiet); text-decoration: none; }
+.pages a:hover { background: var(--tint); }
+.pages a[aria-current] { background: var(--tint); color: var(--fg); font-weight: 600; }
+.areas { display: flex; }
+.areas button { border-radius: 0; margin-left: -1px; }
+.areas button:first-of-type { border-radius: 0.4rem 0 0 0.4rem; margin-left: 0; }
+.areas button:last-of-type { border-radius: 0 0.4rem 0.4rem 0; }
+.areas button[aria-pressed="true"] { background: var(--tint); font-weight: 600; }
+.flash { margin: 0.75rem 0 0; padding: 0.4rem 0.7rem; background: var(--tint); border-left: 3px solid var(--accent); }
+
+/* lists */
+h2 {
+  margin: 1.5rem 0 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+.left { margin: 1rem 0 0; color: var(--quiet); }
+.left strong { color: var(--fg); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.row {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid transparent;
+  scroll-margin: 6rem 0 2rem; /* clear of the bar at the top when the focus scrolls */
+}
+.row.focus { background: var(--tint); border-left-color: var(--accent); }
+.line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; margin: 0; }
+.text { flex: 1 1 20rem; overflow-wrap: anywhere; }
+.area, .when, .moved, .deadline { font-size: 0.82rem; color: var(--quiet); white-space: nowrap; }
+.area.work { color: var(--work); }
+.area.personal { color: var(--personal); }
+.deadline.soon { color: var(--warn); font-weight: 600; }
+.actions, .pick { display: none; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.45rem; font-size: 0.85rem; }
+.row.focus .actions, .no-js .actions, .pick:not([hidden]), .no-js .pick { display: flex; }
+
+/* forms */
+.add { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0 0; }
+.add input[type="text"] { flex: 1 1 16rem; }
+.edit { display: grid; gap: 1rem; max-width: 36rem; }
+.edit label { display: grid; gap: 0.25rem; }
+.edit fieldset { display: flex; gap: 1.25rem; border: 1px solid var(--line); border-radius: 0.4rem; }
+.edit fieldset label { display: inline; }
+.edit p { margin: 0; }
+
+.keys { margin-top: 2.5rem; color: var(--quiet); font-size: 0.9rem; }
+.keys summary { cursor: pointer; }
+.keys dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
+.keys dd { margin: 0; }
+.error { padding-top: 3rem; }

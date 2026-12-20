@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Edit · mono{% endblock %}
+{% block body %}
+{% include "nav.html" %}
+<main>
+  <h2>Edit task</h2>
+  {% if error %}<p class="flash" role="alert">{{ error }}</p>{% endif %}
+  <form class="edit" method="post" action="/tasks/{{ task_id }}/edit">
+    <input type="hidden" name="next" value="{{ page }}">
+    <label>Text
+      <input type="text" name="text" value="{{ form.text }}" autocomplete="off" required autofocus>
+    </label>
+    <fieldset>
+      <legend>Area</legend>
+      <label><input type="radio" name="area" value="work"{% if form.area == "work" %} checked{% endif %} required> work</label>
+      <label><input type="radio" name="area" value="personal"{% if form.area == "personal" %} checked{% endif %}> personal</label>
+    </fieldset>
+    <label>Deadline
+      <input type="date" name="deadline" value="{{ form.deadline }}">
+      <small>A real outside deadline. Leave it empty when there is none.</small>
+    </label>
+    <p><button>Save</button> <a href="/{{ page }}" data-cancel>Cancel</a></p>
+  </form>
+</main>
+{% include "keys.html" %}
+{% endblock %}

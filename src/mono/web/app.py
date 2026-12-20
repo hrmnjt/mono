@@ -16,6 +16,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 import mono.tasks
 from mono.core import safe
+from mono.tasks import routes
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8321
@@ -78,10 +79,17 @@ class Boundary:
 
 
 def _same_site(headers: dict[str, str], host: str) -> bool:
-    origin = headers.get("origin")
-    if origin is not None:
-        return origin == f"http://{host}"
-    return headers.get("sec-fetch-site") == "same-origin"
+    """Whether a write comes from one of this app's own pages.
+
+    The browser sets both headers and a page cannot change them. One of them has to say
+    yes and neither may say no. A form posted without the script arrives with `Origin: null`,
+    because these pages send no referrer: then Sec-Fetch-Site is the one that says yes.
+    """
+    origin, site = headers.get("origin"), headers.get("sec-fetch-site")
+    ours = f"http://{host}"
+    if site not in (None, "same-origin") or origin not in (None, "null", ours):
+        return False
+    return site == "same-origin" or origin == ours
 
 
 def create_app(home: Path) -> Boundary:
@@ -101,7 +109,7 @@ def create_app(home: Path) -> Boundary:
 
     @app.exception_handler(safe.SafeError)
     async def refused(request: Request, exc: safe.SafeError) -> Response:
-        return error_page(400, exc.safe())
+        return error_page(exc.status, exc.safe())
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> Response:
@@ -111,10 +119,7 @@ def create_app(home: Path) -> Boundary:
     async def failed(request: Request, exc: Exception) -> Response:
         return error_page(500, safe.record(home, "web", exc))
 
-    @app.get("/")
-    async def start(request: Request) -> Response:
-        return templates.TemplateResponse(request, "base.html")
-
+    app.include_router(routes.router(home, templates))
     return Boundary(app, home, error_page)
 
 

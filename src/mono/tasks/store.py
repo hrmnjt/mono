@@ -296,6 +296,20 @@ def closed(conn, today: date, area: str | None = None) -> list[Task]:
     return [task for task in map(Task.from_row, rows) if area in (None, task.area)]
 
 
+def area_switch(conn) -> str | None:
+    """The remembered area filter: work, personal, or None for all."""
+    row = conn.execute("SELECT value FROM settings WHERE key = 'area'").fetchone()
+    return row["value"] if row and row["value"] in AREAS else None
+
+
+def set_area_switch(conn, area: str) -> None:
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES ('area', ?) "
+        "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        (area if area in AREAS else "all",),
+    )
+
+
 def deadline_in(task: Task, today: date) -> int | None:
     """Days to the deadline when it is past or within a week; otherwise None."""
     if task.deadline is None or (task.deadline - today).days > DEADLINE_SOON:
