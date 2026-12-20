@@ -11,7 +11,7 @@ from mono.core import clock, db, safe
 from mono.core.home import BACKUP_DIR, cloud_mark, open_to_others, read_config
 
 Check = tuple[str, str]  # (level, message); level is "ok", "warn" or "FAIL"
-Section = Callable[[Path, sqlite3.Connection], tuple[str, list[str]]]
+Section = tuple[str, Callable[[Path, sqlite3.Connection], list[str]]]  # (title, lines)
 STALE_BACKUP_DAYS = 7
 
 
@@ -86,12 +86,14 @@ def report(home: Path, checks=(), sections: Iterable[Section] = ()) -> list[str]
         "[doctor]",
         *(f"{level:<4} {message}" for level, message in doctor(home, checks)),
     ]
-    for section in sections:
+    for title, section in sections:
         try:
             with db.session(home) as conn:
-                title, body = section(home, conn)
+                body = section(home, conn)
+        except safe.SafeError as exc:
+            body = [exc.safe()]
         except Exception as exc:
-            title, body = "section failed", [safe.record(home, "report", exc)]
+            body = [safe.record(home, "report", exc)]
         lines += ["", f"[{title}]", *body]
     lines += ["", "[recent errors]"]
     recent = safe.journal(home)

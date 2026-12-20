@@ -331,7 +331,7 @@ def checks(home, conn) -> list[tuple[str, str]]:
     return [("FAIL", "the task table and the change log disagree; restore a backup")]
 
 
-def section(home, conn) -> tuple[str, list[str]]:
+def section(home, conn) -> list[str]:
     def grouped(table: str, column: str, where: str = "") -> str:
         sql = f"SELECT {column}, COUNT(*) FROM {table} {where} GROUP BY 1 ORDER BY 1"
         return ", ".join(f"{name} {n}" for name, n in conn.execute(sql)) or "none"
@@ -343,7 +343,7 @@ def section(home, conn) -> tuple[str, list[str]]:
     lengths = sorted(row[0] for row in conn.execute("SELECT length(text) FROM tasks"))
     shape = f"{lengths[0]}/{lengths[len(lengths) // 2]}/{lengths[-1]}" if lengths else "none"
     still_open = "WHERE status = 'open'"
-    return "tasks", [
+    return [
         f"by status: {grouped('tasks', 'status')}",
         f"open by area: {grouped('tasks', 'area', still_open)}",
         "open by list: " + ", ".join(f"{name} {len(in_lists[name])}" for name in LISTS),

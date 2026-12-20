@@ -193,3 +193,99 @@ def test_unknown_addresses_and_safe_errors_get_a_plain_page(home):
     refused = client.get("/refuse")
     assert refused.status == 400
     assert "task text is empty (line 3)" in refused.text
+
+
+# --- with the demo data: markers where real data would be -----------------------------
+
+from mono import demo as generator  # noqa: E402
+
+EVERY = generator.MARKERS
+NEVER_PRINTED = (generator.MARK_LINE, generator.MARK_TAG, generator.MARK_PHRASE)
+
+
+def test_the_markers_would_show_if_they_leaked(demo, run):
+    # A positive control: the marker in task text does reach the owner's screen.
+    home, _ = demo
+    applied = run("tasks", "import", "--apply", home=home)
+    assert generator.MARK_TEXT in applied.out
+    assert generator.MARK_TEXT in run("tasks", "list", home=home).out
+    assert generator.MARK_FILE in applied.out  # a file name, in normal output
+
+
+def test_a_line_that_cannot_be_read_is_named_by_place_and_reason_only(demo, run):
+    home, _ = demo
+    for command in (["tasks", "import"], ["tasks", "import", "--apply"], ["tasks", "list"]):
+        result = run(*command, home=home)
+        assert result.code == 0
+        assert_clean(result.text, *NEVER_PRINTED)
+    dry = run("tasks", "import", home=home).out
+    assert "the date after 📅 does not exist" in dry
+    assert "the checkbox mark is neither [ ] nor [x]" in dry
+    report = run("report", home=home).out
+    assert ":14 date: - [ ] xxxxxxx xxx xxxxxx xxxxxxxxxxx #xxxxxxxx 📅 9999-99-99" in report
+    assert "mark (Po): - [/] xxxxxxx xxxxxxx xxx xxxxx xxxxxxxxxxx #xxxx 📅 9999-99-99" in report
+    assert "extra[0]" not in report  # no unread line in the extra file: its name never shows
+    assert_clean(safe_outputs(run, home), *EVERY)
+
+
+def test_the_report_names_an_extra_file_by_its_position(demo, run):
+    home, notes = demo
+    extra = notes / "lists" / f"{generator.MARK_FILE}.md"
+    extra.write_text(extra.read_text() + f"- [?] {generator.MARK_LINE} #work\n")
+    report = run("report", home=home).out
+    assert "extra[0]:7 mark (Po): - [?] xxxxxxxxxxx #xxxx" in report
+    assert_clean(report, *EVERY)
+
+
+def test_a_broken_config_that_names_real_things(demo, run):
+    home, _ = demo
+    run("tasks", "import", "--apply", home=home)
+    config = home / "config.toml"
+    config.write_text(config.read_text() + f'\nwork = ["{generator.MARK_TAG}" oops\n')
+    for command in (
+        ["tasks", "import"],
+        ["tasks", "import", "--apply"],
+        ["--debug", "tasks", "import"],
+    ):
+        result = run(*command, home=home)
+        assert result.code == 2
+        assert "config.toml is not valid TOML (line" in result.err
+        assert_clean(result.text, *EVERY)
+    assert_clean(safe_outputs(run, home), *EVERY)
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "ALTER TABLE tasks RENAME COLUMN text TO body",
+        "CREATE TRIGGER refuse BEFORE INSERT ON tasks BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        "DROP INDEX tasks_by_status; DROP TRIGGER tasks_are_never_deleted; DROP TABLE changes",
+    ],
+)
+def test_a_database_error_with_real_tasks_in_the_store(demo, run, damage):
+    home, _ = demo
+    run("tasks", "import", "--apply", home=home)
+    run("tasks", "undo", home=home)  # so the next import has rows to write
+    raw = sqlite3.connect(home / "mono.db")
+    raw.executescript(damage)
+    raw.close()
+
+    add = run("tasks", "add", "Call", generator.MARK_TEXT, "--area", "work", home=home)
+    failed = [
+        add,
+        run("tasks", "import", "--apply", home=home),
+        run("--debug", "tasks", "import", "--apply", home=home),
+    ]
+    for result in failed:
+        assert result.code == 1
+        assert "mono: unexpected " in result.err and "detail.log" in result.err
+        assert_clean(result.text, *EVERY)
+    for command in (["tasks", "undo"], ["tasks", "done", "0000"], ["doctor"], ["report"]):
+        assert_clean(run(*command, home=home).text, *EVERY)
+
+    assert (home / "detail.log").is_file()
+    assert_clean((home / "errors.log").read_text(), *EVERY)
+    report = run("report", home=home).out
+    assert "cli tasks import: unexpected " in report
+    assert "mono/tasks/" in report  # where in the code, which is enough to start from
+    assert_clean(report, *EVERY)

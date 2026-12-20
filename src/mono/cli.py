@@ -7,15 +7,16 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+from mono import demo
 from mono.core import clock, db, report, safe
 from mono.core import home as homes
 from mono.core.safe import SafeError
-from mono.tasks import store
+from mono.tasks import importer, store
 from mono.web import app as web
 
 CLI = "user:cli"  # how the change log names this entry point
-CHECKS = (store.checks,)
-SECTIONS = (store.section,)
+CHECKS = (store.checks, importer.checks)
+SECTIONS = (("tasks", store.section), ("notes", importer.section))
 
 
 class _Parser(argparse.ArgumentParser):
@@ -29,7 +30,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _init(args, home: Path) -> int:
-    created = homes.create(home)
+    created = homes.create(home, importer.SETTINGS.format(folder='""', extra="[]"))
     with db.session(home) as conn:
         version = db.version(conn)
     print(f"{'Created the' if created else 'Already a'} data home. Schema version {version}.")
@@ -56,6 +57,25 @@ def _serve(args, home: Path) -> int:
         web.server(home, args.port).run()
     except SystemExit as exc:
         raise SafeError("the server could not start; is that port already in use?") from exc
+    return 0
+
+
+def _demo(args, home: None) -> int:
+    made, notes = demo.build(Path(args.dir), args.seed, clock.today())
+    print("An invented data home and notes folder are ready. To try them:\n")
+    print(f"  export MONO_HOME={made}")
+    print("  mono tasks import            # the dry run: read it first")
+    print("  mono tasks import --apply")
+    print("  mono serve")
+    return 0
+
+
+def _tasks_import(args, home: Path) -> int:
+    with db.session(homes.require(home)) as conn:
+        planned = importer.plan(conn, importer.settings(home))
+        if args.apply:
+            importer.apply(conn, planned)
+    print("\n".join(importer.render(planned, args.apply)))
     return 0
 
 
@@ -135,6 +155,10 @@ def _parser() -> _Parser:
         return sub
 
     command(commands, "init", _init, "create the data home, or bring one up to date")
+    made = command(commands, "demo", _demo, "write an invented data home and notes folder")
+    made.add_argument("dir", metavar="DIR", help="a new or empty folder outside any repository")
+    made.add_argument("--seed", type=int, default=1)
+    made.set_defaults(needs_home=False)
     serve = command(commands, "serve", _serve, "start the web app on 127.0.0.1")
     serve.add_argument("--port", type=int, default=web.DEFAULT_PORT)
     command(commands, "doctor", _doctor, "check the data home; safe to paste")
@@ -149,6 +173,8 @@ def _parser() -> _Parser:
         sub.set_defaults(**defaults)
         return sub
 
+    bring = task("import", _tasks_import, "read tasks from the notes; a dry run unless --apply")
+    bring.add_argument("--apply", action="store_true", help="create what the dry run listed")
     add = task("add", _tasks_add, "add a task; it is for today unless --on says otherwise")
     add.add_argument("text", nargs="+", metavar="TEXT")
     add.add_argument("--area", choices=store.AREAS, required=True)
@@ -175,7 +201,8 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     home = None
     try:
-        home = homes.locate(args.home)
+        if getattr(args, "needs_home", True):
+            home = homes.locate(args.home)
         return args.run(args, home)
     except KeyboardInterrupt:
         return 130
