@@ -86,6 +86,24 @@ in as a new task, and the old one is listed as no longer in the notes.
 undone stays in the table with a fourth, internal status, `void`. It appears
 in no list and is not exported to Taskwarrior.
 
+**The next occurrence.** Closing a repeating task writes two changes in one
+group: the close, from whoever closed it, and the creation of the next task,
+kind `next`, source `rule`. One undo takes both back. The next task copies the
+text, area, tags, rule, series and `source`. It does not copy the deadline,
+which belonged to that one occurrence, and it is not a line in the notes, so a
+later import never matches it.
+
+**A rule in words.** The edit form shows a rule with its day written out
+(`every week on Friday`, `every March on the 15th`), so what is shown reads
+back as the same rule. A phrase typed without a day takes it from the task's
+`do_on`. A task with no day cannot take such a phrase.
+
+**A repeating line that gets no rule.** An unknown phrase, or a phrase without
+a day on a line without `📅`, does not block the import. The task comes in
+without a rule, the phrase is kept beside it, and the import report lists the
+line by file and line number. `mono report` shows the phrase masked. The edit
+form shows the kept phrase, and a rule typed there replaces it.
+
 **Reopening a repeating occurrence.** If its series already has another open
 task, the reopened task leaves the series and loses its rule. Undo, used
 straight after the slip, reverses the close exactly.

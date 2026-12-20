@@ -17,12 +17,6 @@ CLI = "user:cli"
 MOVES = ("today", "tomorrow", "week", "month", "park", "pick")
 
 
-@pytest.fixture
-def conn(home):
-    with db.session(home) as conn:
-        yield conn
-
-
 def last_seq(conn) -> int:
     return conn.execute("SELECT COALESCE(MAX(seq), 0) FROM changes").fetchone()[0]
 

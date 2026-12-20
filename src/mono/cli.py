@@ -116,10 +116,11 @@ def _tasks_act(args, home: Path) -> int:
         task = store.find(conn, args.id)
         if args.action == "pick":
             on = args.to or clock.today() + timedelta(days=args.days)
-            store.act(conn, task.id, "pick", CLI, on)
+            following = store.act(conn, task.id, "pick", CLI, on)
         else:
-            store.act(conn, task.id, args.action, CLI)
-    print(f"{task.id[:8]}: {args.where.split()[-1]}.")
+            following = store.act(conn, task.id, args.action, CLI)
+    repeats = f" It repeats: the next one is for {following}." if following else ""
+    print(f"{task.id[:8]}: {args.where.split()[-1]}.{repeats}")
     return 0
 
 

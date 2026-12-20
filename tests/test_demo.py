@@ -54,7 +54,8 @@ def test_the_notes_have_the_shapes_and_proportions_in_the_spec(demo):
     with db.session(home) as conn:
         planned = importer.plan(conn, importer.settings(home))
     finished = sum(counts["finished"] for counts in planned.files.values())
-    unread = [reason for _, reason, _ in planned.notes]
+    unread = [reason for _, reason, _ in planned.notes if reason in importer.UNREAD]
+    no_rule = [reason for _, reason, _ in planned.notes if reason in importer.NO_RULE]
     still_open = len(planned.create) + len(unread)
     tagged = finished + still_open
     shapes = planned.shapes
@@ -73,6 +74,8 @@ def test_the_notes_have_the_shapes_and_proportions_in_the_spec(demo):
     assert re.search(r"^\t- \[ \] .* #\w+", text, re.M), "a tab-indented task"
     assert re.search(r"- \[ \] Review the #work budget draft", text), "a tag mid-text"
     assert "🔁 every fortnight" in text, "an unknown repeat phrase"
+    assert sorted(no_rule) == ["noday", "phrase"]  # both still come in, without a rule
+    assert sum(1 for line in planned.create if line.rule) == len(generator.REPEATS)
     assert "-02-30" in text, "an impossible date"
     assert (
         "\r\n"

@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 import pytest
 
 from mono import cli
-from mono.core import clock
+from mono.core import clock, db
 from mono.core.home import in_git_work_tree
 from mono.web.app import create_app
 
@@ -60,6 +60,13 @@ def home(tmp_path, run) -> Path:
     assert not in_git_work_tree(path), "run the tests with a temp folder outside any repository"
     assert run("init", home=path).code == 0
     return path
+
+
+@pytest.fixture
+def conn(home):
+    """The store of a fresh data home, open for the length of a test."""
+    with db.session(home) as conn:
+        yield conn
 
 
 @pytest.fixture

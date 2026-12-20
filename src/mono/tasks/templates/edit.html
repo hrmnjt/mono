@@ -5,7 +5,7 @@
 <main>
   <h2>Edit task</h2>
   {% if error %}<p class="flash" role="alert">{{ error }}</p>{% endif %}
-  <form class="edit" method="post" action="/tasks/{{ task_id }}/edit">
+  <form class="edit" method="post" action="/tasks/{{ task.id }}/edit">
     <input type="hidden" name="next" value="{{ page }}">
     <label>Text
       <input type="text" name="text" value="{{ form.text }}" autocomplete="off" required autofocus>
@@ -18,6 +18,13 @@
     <label>Deadline
       <input type="date" name="deadline" value="{{ form.deadline }}">
       <small>A real outside deadline. Leave it empty when there is none.</small>
+    </label>
+    <label>Repeat
+      <input type="text" name="repeat" value="{{ form.repeat }}" autocomplete="off" placeholder="does not repeat">
+      <small>every day · every week [on Friday] · every month [on the 15th] · every year ·
+        every March [on the 15th]. Without a day, it takes the task's own. To end a series,
+        empty this, then drop the task.</small>
+      {% if task.repeat_phrase %}<small>The notes say “{{ task.repeat_phrase }}”, which mono does not know.</small>{% endif %}
     </label>
     <p><button>Save</button> <a href="/{{ page }}" data-cancel>Cancel</a></p>
   </form>

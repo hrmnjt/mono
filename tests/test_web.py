@@ -10,7 +10,7 @@ from datetime import timedelta
 
 import pytest
 
-from mono.core import clock, db, safe
+from mono.core import clock, safe
 from mono.tasks import store
 from mono.web.app import create_app
 from tests.conftest import TODAY, Client
@@ -20,12 +20,6 @@ KEYS = {  # key -> the action its control posts
     "t": "today", "1": "tomorrow", "w": "week", "m": "month", "s": "park", "d": "done",
     "x": "drop",
 }  # fmt: skip
-
-
-@pytest.fixture
-def conn(home):
-    with db.session(home) as conn:
-        yield conn
 
 
 @pytest.fixture

@@ -60,7 +60,7 @@ def _day(value) -> date | None:
 
 def router(home: Path, templates: Jinja2Templates) -> APIRouter:
     routes = APIRouter()
-    templates.env.filters.update(when=when, deadline=deadline)
+    templates.env.filters.update(when=when, deadline=deadline, repeats=store.repeat_phrase)
     flash: list[str] = []  # one message for the next page: one user, one process
 
     def back(form) -> Response:
@@ -127,7 +127,10 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         form = await request.form()
         try:
             with db.session(home) as conn:
-                store.act(conn, task_id, str(form.get("action", "")), WEB, _day(form.get("on")))
+                action = str(form.get("action", ""))
+                following = store.act(conn, task_id, action, WEB, _day(form.get("on")))
+            if following:
+                flash.append(f"It repeats: the next one is for {following}.")
         except SafeError as exc:
             flash.append(exc.safe())
         return back(form)
@@ -146,33 +149,39 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             store.set_area_switch(conn, str(form.get("area", "")))
         return back(form)
 
+    def edit_page(request, conn, task_id: str, form, error: str | None = None) -> Response:
+        task = store.get(conn, task_id)
+        if task.status == "void":
+            raise store.NoSuchTask("there is no such task")
+        form = form or {
+            "text": task.text, "area": task.area, "deadline": task.deadline or "",
+            "repeat": store.repeat_phrase(task), "next": request.query_params.get("next"),
+        }  # fmt: skip
+        page = form.get("next") if form.get("next") in PAGES else "comb"
+        shown = context(conn, page) | {"task": task, "form": form, "error": error}
+        status = 400 if error else 200
+        return templates.TemplateResponse(request, "edit.html", shown, status_code=status)
+
     @routes.get("/tasks/{task_id}/edit")
     async def edit_form(request: Request, task_id: str) -> Response:
         with db.session(home) as conn:
-            task = store.get(conn, task_id)
-            page = request.query_params.get("next")
-            shown = context(conn, page if page in PAGES else "comb")
-        form = {"text": task.text, "area": task.area, "deadline": task.deadline or ""}
-        return templates.TemplateResponse(
-            request, "edit.html", shown | {"task_id": task.id, "form": form}
-        )
+            return edit_page(request, conn, task_id, None)
 
     @routes.post("/tasks/{task_id}/edit")
     async def edit(request: Request, task_id: str) -> Response:
         form = await request.form()
+        repeat = form.get("repeat")  # absent leaves the rule alone; empty removes it
         with db.session(home) as conn:
             try:
                 store.edit(
                     conn, task_id, WEB, text=str(form.get("text", "")),
                     area=str(form.get("area", "")), deadline=_day(form.get("deadline")),
+                    repeat=None if repeat is None else str(repeat),
                 )  # fmt: skip
             except store.NoSuchTask:
                 raise
             except SafeError as exc:  # show the form again, with what was typed
-                page = form.get("next") if form.get("next") in PAGES else "comb"
-                shown = context(conn, page) | {"task_id": task_id, "form": form}
-                shown["error"] = exc.safe()
-                return templates.TemplateResponse(request, "edit.html", shown, status_code=400)
+                return edit_page(request, conn, task_id, form, exc.safe())
         return back(form)
 
     return routes

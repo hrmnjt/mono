@@ -6,17 +6,11 @@ from datetime import date, timedelta
 
 import pytest
 
-from mono.core import clock, db
+from mono.core import clock
 from mono.tasks import store
 from tests.conftest import TODAY
 
 CLI = "user:cli"
-
-
-@pytest.fixture
-def conn(home):
-    with db.session(home) as conn:
-        yield conn
 
 
 def make(conn, text="A task", area="work", status="open", **given) -> str:

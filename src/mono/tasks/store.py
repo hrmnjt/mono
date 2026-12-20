@@ -1,6 +1,5 @@
 """Tasks: the model, the one function that changes them, undo, and the four lists."""
 
-import calendar
 import json
 import re
 import sqlite3
@@ -9,7 +8,8 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from mono.core import clock, db
-from mono.core.safe import SafeError
+from mono.core.safe import SafeError, mask
+from mono.tasks import repeat as repeats
 
 AREAS = ("work", "personal")
 LISTS = ("comb", "today", "later", "someday")
@@ -90,6 +90,9 @@ def write(conn, changes: list[tuple[str, str, dict]], source: str, undoes: str |
     Each change is (task id, kind, {field: new value}); an id not seen before is
     a creation. Everything in one call is one group, and a group is one undo
     step. Returns the group id, or None when nothing actually changed.
+
+    The next occurrence of a repeating task (kind `next`) is logged as made by
+    its rule, in the group of the decision that caused it.
     """
     group, at, logged = new_id(), clock.now().isoformat(), 0
     with db.transaction(conn):
@@ -119,8 +122,8 @@ def write(conn, changes: list[tuple[str, str, dict]], source: str, undoes: str |
             conn.execute(
                 "INSERT INTO changes (at, task_id, kind, before, after, source, grp, undoes) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (at, task_id, kind, before, json.dumps(new, ensure_ascii=False), source, group,
-                 undoes),
+                (at, task_id, kind, before, json.dumps(new, ensure_ascii=False),
+                 "rule" if kind == "next" else source, group, undoes),
             )  # fmt: skip
             logged += 1
     return group if logged else None
@@ -195,20 +198,38 @@ def add(conn, text: str, area: str, source: str, do_on: date | None = None, dead
     return task_id
 
 
-def act(conn, task_id: str, action: str, source: str, on: date | None = None) -> None:
-    """One decision about one task: the actions behind the keys."""
+def act(conn, task_id: str, action: str, source: str, on: date | None = None) -> date | None:
+    """One decision about one task: the actions behind the keys.
+
+    Closing a repeating task also makes its next occurrence, and returns that day.
+    """
     today, task = clock.today(), get(conn, task_id)
     if action == "reopen":
         if task.status not in ("done", "dropped"):
             raise SafeError("that task is not closed", task=task.id)
-        write(conn, [(task.id, "reopen", {"status": "open", "closed_on": None})], source)
-        return
+        back = {"status": "open", "closed_on": None}
+        others = "SELECT 1 FROM tasks WHERE series = ? AND status = 'open'"
+        if task.series and conn.execute(others, (task.series,)).fetchone():
+            back |= {"repeat": None, "series": None}  # the series has gone on without it
+        write(conn, [(task.id, "reopen", back)], source)
+        return None
     if task.status != "open":
         raise SafeError("that task is not open", task=task.id)
     if action in ("done", "drop"):
         closed = {"status": "done" if action == "done" else "dropped", "closed_on": today}
-        write(conn, [(task.id, action, closed)], source)
-    elif action == "park":
+        changes = [(task.id, action, closed)]
+        if task.repeat:
+            # After today and after the day it was for, so closing one early does
+            # not bring the same occurrence back, and missed ones are skipped.
+            after = max(today, task.do_on or today)
+            following = fields(
+                task.text, task.area, do_on=repeats.next_after(task.repeat, after),
+                repeat=task.repeat, series=task.series, tags=list(task.tags), source=task.source,
+            )  # fmt: skip
+            changes.append((new_id(), "next", following))
+        write(conn, changes, source)  # closed first: a series has one open task at any moment
+        return following["do_on"] if task.repeat else None
+    if action == "park":
         write(conn, [(task.id, "park", {"do_on": None, "parked": True})], source)
     else:
         if action in ("today", "tomorrow", "week"):
@@ -220,21 +241,38 @@ def act(conn, task_id: str, action: str, source: str, on: date | None = None) ->
         if on is None or on < today:
             raise SafeError("pick a day that is today or later")
         write(conn, [(task.id, "move", {"do_on": on, "parked": False})], source)
+    return None
 
 
-def edit(conn, task_id: str, source: str, *, text: str, area: str, deadline: date | None) -> None:
+def edit(
+    conn, task_id: str, source: str, *, text: str, area: str, deadline: date | None,
+    repeat: str | None = None,
+) -> None:  # fmt: skip
+    """Change the text, area, deadline and repeat. `repeat` is a phrase; None leaves it alone."""
     task = get(conn, task_id)
     if task.status == "void":
         raise NoSuchTask("there is no such task")
     new = fields(text, area)
     changed = {"text": new["text"], "area": new["area"], "deadline": deadline}
+    typed = " ".join((repeat or "").split())
+    if repeat is not None and typed.lower() != repeat_phrase(task).lower():
+        if typed:  # a new rule; a phrase that leaves the day open takes it from do_on
+            rule = repeats.parse(typed, task.do_on)
+            changed |= {"repeat": rule, "repeat_phrase": None, "series": task.series or new_id()}
+        else:  # the way to end a series: remove the rule, then drop the task
+            changed |= {"repeat": None}
     write(conn, [(task.id, "edit", changed)], source)
+
+
+def repeat_phrase(task: Task) -> str:
+    """The task's rule in words, or nothing."""
+    return repeats.phrase(task.repeat) if task.repeat else ""
 
 
 def month_later(day: date) -> date:
     """The same day next month, or that month's last day when it is shorter."""
     year, month = (day.year, day.month + 1) if day.month < 12 else (day.year + 1, 1)
-    return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+    return repeats.day_in(year, month, day.day)
 
 
 # --- reading ------------------------------------------------------------------------
@@ -357,6 +395,9 @@ def section(home, conn) -> list[str]:
     lengths = sorted(row[0] for row in conn.execute("SELECT length(text) FROM tasks"))
     shape = f"{lengths[0]}/{lengths[len(lengths) // 2]}/{lengths[-1]}" if lengths else "none"
     still_open = "WHERE status = 'open'"
+    kept = conn.execute(
+        f"SELECT id, repeat_phrase FROM tasks {still_open} AND repeat_phrase IS NOT NULL"
+    )
     return [
         f"by status: {grouped('tasks', 'status')}",
         f"open by area: {grouped('tasks', 'area', still_open)}",
@@ -369,4 +410,6 @@ def section(home, conn) -> list[str]:
         f"changes by source: {grouped('changes', 'source')}",
         f"groups: {count('DISTINCT grp', 'changes')}, "
         f"undone: {count('DISTINCT undoes', 'changes')}",
+        "repeat phrases kept without a rule, masked:",
+        *(f"  task {row['id'][:8]}: {mask(row['repeat_phrase'])}" for row in kept),
     ]

@@ -29,6 +29,7 @@
           <span class="text">{{ task.text }}</span>
           <span class="area {{ task.area }}">{{ task.area }}</span>
           <span class="when">{{ row|when }}</span>
+          {% if task.repeat %}<span class="repeat">{{ task|repeats }}</span>{% endif %}
           {% if row.moved %}<span class="moved">moved {{ row.moved }}×</span>{% endif %}
           {% if task.deadline %}<span class="deadline{% if row.deadline_in is not none %} soon{% endif %}">{{ row|deadline }}</span>{% endif %}
         </p>

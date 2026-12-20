@@ -16,7 +16,7 @@ from pathlib import Path
 
 from mono.core.home import in_git_work_tree, read_config
 from mono.core.safe import SafeError, mask
-from mono.tasks import store
+from mono.tasks import repeat, store
 
 SETTINGS = """
 [notes]
@@ -65,8 +65,11 @@ REASONS = {
     "changed": "edited in the notes after import; not imported again",
     "gone": "no longer in the notes (edited, moved or deleted); still open here",
     "occurrence": "a newer occurrence of a repeating task mono already has; not imported",
+    "phrase": "a repeat phrase mono does not know; the phrase is kept beside the task",
+    "noday": "it repeats, but neither the phrase nor a 📅 gives the day; the phrase is kept",
 }
 UNREAD = ("mark", "date", "field", "areas", "empty")
+NO_RULE = ("phrase", "noday")  # imported, but without a repeat rule
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,7 @@ class Line:
     tags: tuple[str, ...] = ()
     day: date | None = None
     phrase: str | None = None
+    rule: dict | None = None  # the repeat rule, when the phrase is one mono knows
     problem: str | None = None  # a key of REASONS when the line cannot be read
 
 
@@ -304,9 +308,16 @@ def plan(conn, config: Settings) -> Plan:
     for line in fresh:
         if line.phrase and (line.file, line.text) in repeating:
             out.notes.append((line, "occurrence", None))
-        else:
-            out.files[line.file]["new"] += 1
-            out.create.append(line)
+            continue
+        out.files[line.file]["new"] += 1
+        out.create.append(line)
+        if line.phrase:  # an unknown phrase does not block the import
+            try:
+                line.rule = repeat.parse(line.phrase, line.day)
+            except repeat.NeedsDay:
+                out.notes.append((line, "noday", None))
+            except repeat.Unknown:
+                out.notes.append((line, "phrase", None))
     return out
 
 
@@ -316,8 +327,9 @@ def apply(conn, planned: Plan) -> int:
     for line in planned.create:
         origin = json.dumps({"file": line.file, "line": line.number, "text": line.text})
         new = store.fields(
-            line.text, line.area, do_on=line.day, tags=list(line.tags),
-            repeat_phrase=line.phrase, source=origin, source_key=line.key,
+            line.text, line.area, do_on=line.day, tags=list(line.tags), repeat=line.rule,
+            repeat_phrase=None if line.rule else line.phrase,
+            series=store.new_id() if line.rule else None, source=origin, source_key=line.key,
         )  # fmt: skip
         changes.append((store.new_id(), "create", new))
     if changes:
@@ -331,7 +343,8 @@ def apply(conn, planned: Plan) -> int:
 def render(planned: Plan, applied: bool) -> list[str]:
     """The import report for the terminal. It shows task text: it is for the owner."""
     unread = [note for note in planned.notes if note[1] in UNREAD]
-    changed = [note for note in planned.notes if note[1] not in UNREAD]
+    no_rule = [note for note in planned.notes if note[1] in NO_RULE]
+    changed = [note for note in planned.notes if note[1] not in UNREAD + NO_RULE]
     out = [f"Files with tagged lines ({sum(1 for c in planned.files.values() if c)})"]
     for name, counts in planned.files.items():
         if counts:
@@ -345,6 +358,7 @@ def render(planned: Plan, applied: bool) -> list[str]:
     out += ["", "Finished lines are skipped in this phase: only open tasks come in."]
     for title, notes in (
         ("Lines mono could not read", unread),
+        ("Repeating lines that come in without a repeat rule", no_rule),
         ("Changed in the notes since import: listed, not acted on", changed),
     ):
         out += ["", f"{title} ({len(notes)})"]
@@ -361,7 +375,8 @@ def render(planned: Plan, applied: bool) -> list[str]:
         "",
         f"{'Created' if applied else 'Would create'} {len(planned.create)} tasks: "
         + ", ".join(f"{area} {by_area[area]}" for area in store.AREAS)
-        + f". Unread lines: {len(unread)}. Changed since import: {len(changed)}.",
+        + f". Unread lines: {len(unread)}. Without a repeat rule: {len(no_rule)}. "
+        f"Changed since import: {len(changed)}.",
         f"Fields dropped: {', '.join(dropped) or 'none'}.",
     ]
     if not applied:
@@ -411,6 +426,10 @@ def section(home: Path, conn) -> list[str]:
             # A masked mark always looks like [x]; say what kind of character it is.
             kind = f" ({unicodedata.category(line.mark)})" if reason == "mark" else ""
             out.append(f"  {place(line)} {reason}{kind}: {mask(line.raw)}")
+    out.append("repeat phrases without a rule, masked:")
+    for line, reason, _ in planned.notes:
+        if reason in NO_RULE:
+            out.append(f"  {place(line)} {reason}: {mask(line.phrase)}")
     return out
 
 

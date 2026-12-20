@@ -103,7 +103,7 @@ h2 {
 .row.focus { background: var(--tint); border-left-color: var(--accent); }
 .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; margin: 0; }
 .text { flex: 1 1 20rem; overflow-wrap: anywhere; }
-.area, .when, .moved, .deadline { font-size: 0.82rem; color: var(--quiet); white-space: nowrap; }
+.area, .when, .repeat, .moved, .deadline { font-size: 0.82rem; color: var(--quiet); white-space: nowrap; }
 .area.work { color: var(--work); }
 .area.personal { color: var(--personal); }
 .deadline.soon { color: var(--warn); font-weight: 600; }
