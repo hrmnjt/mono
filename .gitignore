@@ -1,0 +1,24 @@
+# Data never belongs in this repository (see AGENTS.md). These patterns are a
+# second fence: the first is that mono refuses a data home inside a work tree.
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+backups/
+exports/
+*-export*.json
+detail.log*
+errors.log*
+config.toml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv*/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/

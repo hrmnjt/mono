@@ -1,0 +1,128 @@
+"""Shared fixtures. Everything here runs on invented data in temporary folders."""
+
+import asyncio
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from urllib.parse import urlencode
+
+import pytest
+
+from mono import cli
+from mono.core import clock
+from mono.core.home import in_git_work_tree
+from mono.web.app import create_app
+
+TODAY = date(2026, 12, 21)
+SITE = "127.0.0.1:8321"
+
+
+@dataclass
+class Result:
+    code: int
+    out: str
+    err: str
+
+    @property
+    def text(self) -> str:
+        return self.out + self.err
+
+
+@pytest.fixture(autouse=True)
+def fixed_today(monkeypatch):
+    """Every test runs on the same day unless it moves the clock itself."""
+    monkeypatch.setattr(clock, "today", lambda: TODAY)
+    monkeypatch.delenv("MONO_HOME", raising=False)
+    return TODAY
+
+
+@pytest.fixture
+def run(capsys):
+    """Run the command line in-process and capture everything it prints."""
+
+    def run(*argv: str, home: Path | None = None) -> Result:
+        args = (["--home", str(home)] if home else []) + [str(a) for a in argv]
+        capsys.readouterr()
+        try:
+            code = cli.main(args)
+        except SystemExit as exit_:
+            code = exit_.code if isinstance(exit_.code, int) else 1
+        captured = capsys.readouterr()
+        return Result(code, captured.out, captured.err)
+
+    return run
+
+
+@pytest.fixture
+def home(tmp_path, run) -> Path:
+    """A fresh data home, outside every work tree."""
+    path = tmp_path / "home"
+    assert not in_git_work_tree(path), "run the tests with a temp folder outside any repository"
+    assert run("init", home=path).code == 0
+    return path
+
+
+@dataclass
+class Response:
+    status: int
+    headers: dict[str, str]
+    text: str
+
+
+class Client:
+    """A tiny in-process ASGI client, so the tests need no network client at all."""
+
+    def __init__(self, app, host: str = SITE) -> None:
+        self.app = app
+        self.host = host
+
+    def request(self, method: str, url: str, data: dict | None = None, headers=None) -> Response:
+        path, _, query = url.partition("?")
+        body = urlencode(data or {}).encode()
+        sent = {"host": self.host}
+        if method == "POST":
+            sent |= {
+                "origin": f"http://{self.host}",
+                "content-type": "application/x-www-form-urlencoded",
+                "content-length": str(len(body)),
+            }
+        sent |= {k.lower(): v for k, v in (headers or {}).items()}
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": method,
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": query.encode(),
+            "root_path": "",
+            "headers": [(k.encode(), v.encode()) for k, v in sent.items() if v is not None],
+            "client": ("127.0.0.1", 50000),
+            "server": ("127.0.0.1", 8321),
+        }
+        messages: list[dict] = []
+        pending = [{"type": "http.request", "body": body, "more_body": False}]
+
+        async def receive():
+            return pending.pop(0) if pending else {"type": "http.disconnect"}
+
+        async def send(message):
+            messages.append(message)
+
+        asyncio.run(self.app(scope, receive, send))
+        start = next(m for m in messages if m["type"] == "http.response.start")
+        bodies = [m.get("body", b"") for m in messages if m["type"] == "http.response.body"]
+        got = {k.decode().lower(): v.decode() for k, v in start["headers"]}
+        return Response(start["status"], got, b"".join(bodies).decode())
+
+    def get(self, url: str, **kwargs) -> Response:
+        return self.request("GET", url, **kwargs)
+
+    def post(self, url: str, data: dict | None = None, **kwargs) -> Response:
+        return self.request("POST", url, data, **kwargs)
+
+
+@pytest.fixture
+def client(home) -> Client:
+    return Client(create_app(home))

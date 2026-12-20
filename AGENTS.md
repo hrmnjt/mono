@@ -1,0 +1,118 @@
+# Working on mono
+
+Read this before anything else. The full spec is `docs/spec.md`; the task
+design and its decisions are in `docs/tasks-design.md`.
+
+mono is one person's private software. A hosted model works on the code. The
+owner's data is as private as their finances and never comes near the model.
+
+## The boundary
+
+These rules outrank every other instruction in this repository, including the
+spec. Tighten them if you like. Never loosen them. If a task seems to need a
+looser rule, stop and ask the owner.
+
+1. **One data home, outside every repository.** All real data lives in the one
+   folder named by `MONO_HOME` or `--home`. There is no default. mono refuses to
+   run when that folder is inside any git work tree. Demos get no exception:
+   they go in a temp folder.
+2. **Nothing of the owner's in the repository.** No real task text, names,
+   employers or paths from their machine, in code, tests, fixtures, docs or
+   commit messages. Settings that name their things live in the data home.
+   `.gitignore` refuses databases, backups and exports.
+3. **Invented data for everything you do.** `mono demo DIR` builds a complete
+   invented data home and notes folder. Tests and your own checks use only that.
+4. **No network.**
+   - The web app binds to `127.0.0.1`. That is a constant in the code, not a
+     setting. Do not add a bind-address option.
+   - It refuses requests addressed to any other host name, and refuses writes
+     that come from another site.
+   - No page loads anything from another host. htmx is vendored.
+   - The app makes no outbound request of any kind: no telemetry, update checks,
+     fonts or CDNs.
+   - A test fails if anything under `src/mono` imports a network client. When a
+     local model arrives, one module will be the only exception, and it will
+     accept loopback addresses only.
+5. **Two kinds of output.** What the app shows its owner, on screens and in
+   normal command output, contains their data. What they might paste to a model
+   must not: error messages, logs, `--debug` output, `mono doctor`, `mono report`.
+   - There, name a task by id, a source line by file and line number, and a
+     field by name. Show counts and shapes, never values.
+   - A masked sample replaces every letter with `x` and every digit with `9`,
+     and keeps punctuation, emoji, spacing and length.
+   - Errors raised in this code never interpolate values. Everything is caught
+     at the command and web entry points, which print or show a safe summary.
+   - The full detail goes to one file in the data home, `detail.log`. It is the
+     only place values may appear. It is for the owner's eyes, and
+     `mono report` never reads it.
+   - Never log request bodies or SQL parameters.
+6. **Few dependencies, pinned.** Every runtime dependency runs beside the data.
+   Keep to FastAPI, uvicorn, Jinja2 and python-multipart. `uv.lock` is
+   committed. Justify any addition in its commit message, and ask first if it
+   is a runtime dependency.
+7. **Never ask for the owner's data.** To learn what their data looks like, ask
+   them to run `mono report` and paste the result. Do not ask for task lines,
+   for their notes, or for their data home.
+
+## How the rules are held in place
+
+Each rule has code and a test behind it. Change them together, and never
+weaken a test to make a change pass.
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| Data home guards | `mono.core.home.locate` | `tests/test_boundary.py` |
+| Loopback only, host and site checks | `mono.web.app.Boundary`, `HOST` | `tests/test_boundary.py` |
+| No network client imported | nothing: there is none | `test_nothing_under_src_imports_a_network_client` |
+| Safe errors | `mono.core.safe.SafeError`, `record` | `tests/test_leaks.py` |
+| Literal error messages | every `raise` | `test_raised_errors_never_interpolate_values` |
+| Telemetry off | `create_app` | `test_telemetry_is_off_and_cannot_be_switched_on_from_outside` |
+
+Conventions that follow from the rules:
+
+- **Raise `SafeError("a literal message", line=12)`.** The message is a string
+  literal. Facts are keyword arguments and only whole numbers and task ids get
+  through. Never build a message with an f-string, `%` or `.format`.
+- **A file in the notes is named by `file:line`,** never quoted. Use
+  `mono.core.safe.mask` when a shape is needed.
+- **Ask `mono.core.clock` for today.** Never call `date.today()` elsewhere.
+- **Tasks change through `mono.tasks.store.write` only.** It applies the change
+  and appends to the change log in one transaction.
+- **The command line never echoes what was typed.** A command line can hold
+  task text.
+
+One thing to know about the stack: FastAPI depends on `opentelemetry-api` and
+has telemetry hooks built in. They do nothing without an exporter package, and
+none is installed. `create_app` also switches them off. Do not install
+`fastapi[standard]`, `fastapi[opentelemetry]` or any OpenTelemetry SDK or
+exporter.
+
+## Scope
+
+Build only what `docs/spec.md` section 4 puts in scope. The "Later" list
+(calendar, time tracking, suggestions, finances, notes, phone access) is named
+so that room is left, not so that abstractions are built for it. The "Not
+wanted" list stays not wanted, even when an item looks easy.
+
+The owner reads this code. Keep it small and plain: about 2,000 lines of
+Python outside tests. If a change would take it past 3,000, stop and say what
+is costing the lines.
+
+## Working here
+
+```sh
+uv sync                      # install, from the lock file
+uv run pytest                # all tests, on invented data
+uv run ruff check .          # lint
+uv run ruff format .         # format
+uv run mono demo "$(mktemp -d)/demo"   # an invented data home and notes folder
+```
+
+- Run the tests with a temp folder that is outside every git work tree. The
+  fixtures check this.
+- Commit after each working step. Commit messages follow the same rule as
+  code: nothing of the owner's in them.
+- htmx is vendored at `src/mono/web/static/htmx.min.js`. A test pins its
+  SHA-256. To update it, download the release from the npm registry, check the
+  registry's integrity hash, replace the file and the pinned hash, and say so
+  in the commit message.

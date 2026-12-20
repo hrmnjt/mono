@@ -1,0 +1,37 @@
+[project]
+name = "mono"
+version = "0.1.0"
+description = "One private place for my tasks, and later more. Local only."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.168.3",
+    "uvicorn==0.58.0",
+    "jinja2==3.1.6",
+    "python-multipart==0.0.37",
+]
+
+[project.scripts]
+mono = "mono.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+    "python-dateutil==4.0.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

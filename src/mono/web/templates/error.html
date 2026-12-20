@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}mono: {{ status }}{% endblock %}
+{% block body %}
+<main class="error">
+  <h1>{{ status }}</h1>
+  <p>{{ summary }}</p>
+  {% if status >= 500 %}
+  <p class="quiet">The full detail is in <code>detail.log</code> in the data home. That file can
+    hold your data, so keep it to yourself. To get help, paste the output of
+    <code>mono report</code> instead.</p>
+  {% endif %}
+  <p><a href="/">Back to the start</a></p>
+</main>
+{% endblock %}
