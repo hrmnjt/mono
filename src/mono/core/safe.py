@@ -29,6 +29,8 @@ class SafeError(Exception):
     leak a value by accident.
     """
 
+    status = 400  # what the web app answers with
+
     def __init__(self, message: str, **facts: int | str) -> None:
         super().__init__(message)
         self.message = message

@@ -18,7 +18,68 @@ KEEP_BACKUPS = 30
 # Numbered, forward-only. Migration N is MIGRATIONS[N - 1]; the file records the
 # highest one applied in PRAGMA user_version. Never edit an entry once it has
 # shipped: add a new one.
-MIGRATIONS: tuple[tuple[str, ...], ...] = ()
+MIGRATIONS: tuple[tuple[str, ...], ...] = (
+    (  # 1: tasks and their change log
+        """
+        CREATE TABLE tasks (
+            id            TEXT PRIMARY KEY,
+            text          TEXT NOT NULL CHECK (length(text) > 0),
+            area          TEXT NOT NULL CHECK (area IN ('work', 'personal')),
+            status        TEXT NOT NULL CHECK (status IN ('open', 'done', 'dropped', 'void')),
+            do_on         TEXT,
+            parked        INTEGER NOT NULL DEFAULT 0 CHECK (parked IN (0, 1)),
+            deadline      TEXT,
+            repeat        TEXT,
+            repeat_phrase TEXT,
+            series        TEXT,
+            tags          TEXT NOT NULL DEFAULT '[]',
+            source        TEXT NOT NULL DEFAULT 'manual',
+            source_key    TEXT,
+            closed_on     TEXT,
+            CHECK (parked = 0 OR do_on IS NULL),
+            CHECK ((status IN ('done', 'dropped')) = (closed_on IS NOT NULL))
+        ) STRICT
+        """,
+        "CREATE INDEX tasks_by_status ON tasks (status)",
+        # A line in the notes is imported once.
+        """
+        CREATE UNIQUE INDEX tasks_by_source_key ON tasks (source_key)
+        WHERE source_key IS NOT NULL AND status != 'void'
+        """,
+        # Repeating tasks never pile up.
+        """
+        CREATE UNIQUE INDEX one_open_task_per_series ON tasks (series)
+        WHERE series IS NOT NULL AND status = 'open'
+        """,
+        """
+        CREATE TRIGGER tasks_are_never_deleted BEFORE DELETE ON tasks
+        BEGIN SELECT RAISE(ABORT, 'tasks are never deleted'); END
+        """,
+        """
+        CREATE TABLE changes (
+            seq     INTEGER PRIMARY KEY AUTOINCREMENT,
+            at      TEXT NOT NULL,
+            task_id TEXT NOT NULL REFERENCES tasks (id),
+            kind    TEXT NOT NULL,
+            before  TEXT,
+            after   TEXT NOT NULL,
+            source  TEXT NOT NULL CHECK (source IN ('user:web', 'user:cli', 'import', 'rule')),
+            grp     TEXT NOT NULL,
+            undoes  TEXT
+        ) STRICT
+        """,
+        "CREATE INDEX changes_by_task ON changes (task_id)",
+        "CREATE INDEX changes_by_group ON changes (grp)",
+        """
+        CREATE TRIGGER changes_are_never_rewritten BEFORE UPDATE ON changes
+        BEGIN SELECT RAISE(ABORT, 'the change log is append-only'); END
+        """,
+        """
+        CREATE TRIGGER changes_are_never_removed BEFORE DELETE ON changes
+        BEGIN SELECT RAISE(ABORT, 'the change log is append-only'); END
+        """,
+    ),
+)
 
 
 def _connect(path: Path) -> sqlite3.Connection:

@@ -4,12 +4,18 @@ import argparse
 import os
 import re
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
-from mono.core import db, report, safe
+from mono.core import clock, db, report, safe
 from mono.core import home as homes
 from mono.core.safe import SafeError
+from mono.tasks import store
 from mono.web import app as web
+
+CLI = "user:cli"  # how the change log names this entry point
+CHECKS = (store.checks,)
+SECTIONS = (store.section,)
 
 
 class _Parser(argparse.ArgumentParser):
@@ -31,14 +37,14 @@ def _init(args, home: Path) -> int:
 
 
 def _doctor(args, home: Path) -> int:
-    checks = report.doctor(homes.require(home))
+    checks = report.doctor(homes.require(home), CHECKS)
     for level, message in checks:
         print(f"{level:<4} {message}")
     return 1 if any(level == "FAIL" for level, _ in checks) else 0
 
 
 def _report(args, home: Path) -> int:
-    print("\n".join(report.report(homes.require(home))))
+    print("\n".join(report.report(homes.require(home), CHECKS, SECTIONS)))
     return 0
 
 
@@ -50,6 +56,57 @@ def _serve(args, home: Path) -> int:
         web.server(home, args.port).run()
     except SystemExit as exc:
         raise SafeError("the server could not start; is that port already in use?") from exc
+    return 0
+
+
+def _tasks_add(args, home: Path) -> int:
+    with db.session(homes.require(home)) as conn:
+        task_id = store.add(conn, " ".join(args.text), args.area, CLI, args.on, args.deadline)
+    print(f"Added {task_id[:8]}.")
+    return 0
+
+
+def _tasks_list(args, home: Path) -> int:
+    today, area = clock.today(), None if args.area == "all" else args.area
+    with db.session(homes.require(home)) as conn:
+        found = store.lists(conn, today, area) | {"closed": store.closed(conn, today, area)}
+        for name in [args.list] if args.list else store.LISTS:
+            rows = store.rows(conn, found[name], today)
+            print(f"{name} ({len(rows)})")
+            for row in rows:
+                print(f"  {_line(row)}")
+    return 0
+
+
+def _line(row: store.Row) -> str:
+    task, notes = row.task, []
+    if row.moved:
+        notes.append(f"moved {row.moved}x")
+    if task.deadline:
+        notes.append(f"deadline {task.deadline}{'!' if row.deadline_in is not None else ''}")
+    if task.closed_on:
+        notes.append(f"{task.status} {task.closed_on}")
+    when = task.do_on.isoformat() if task.do_on else "no day"
+    tail = f"  [{', '.join(notes)}]" if notes else ""
+    return f"{task.id[:8]}  {task.area:<8}  {when:<10}  {task.text}{tail}"
+
+
+def _tasks_act(args, home: Path) -> int:
+    with db.session(homes.require(home)) as conn:
+        task = store.find(conn, args.id)
+        if args.action == "pick":
+            on = args.to or clock.today() + timedelta(days=args.days)
+            store.act(conn, task.id, "pick", CLI, on)
+        else:
+            store.act(conn, task.id, args.action, CLI)
+    print(f"{task.id[:8]}: {args.where.split()[-1]}.")
+    return 0
+
+
+def _tasks_undo(args, home: Path) -> int:
+    with db.session(homes.require(home)) as conn:
+        undone = store.undo(conn, CLI)
+    print(f"Undid: {undone[0]} ({undone[1]} tasks)." if undone else "Nothing to undo.")
     return 0
 
 
@@ -82,6 +139,34 @@ def _parser() -> _Parser:
     serve.add_argument("--port", type=int, default=web.DEFAULT_PORT)
     command(commands, "doctor", _doctor, "check the data home; safe to paste")
     command(commands, "report", _report, "counts and shapes for debugging; safe to paste")
+
+    tasks = commands.add_parser("tasks", help="work with tasks").add_subparsers(
+        metavar="ACTION", required=True
+    )
+
+    def task(name: str, run, text: str, **defaults):
+        sub = command(tasks, name, run, text, where=f"tasks {name}")
+        sub.set_defaults(**defaults)
+        return sub
+
+    add = task("add", _tasks_add, "add a task; it is for today unless --on says otherwise")
+    add.add_argument("text", nargs="+", metavar="TEXT")
+    add.add_argument("--area", choices=store.AREAS, required=True)
+    add.add_argument("--on", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    add.add_argument("--deadline", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    listing = task("list", _tasks_list, "show the lists; this prints your tasks")
+    listing.add_argument("--area", choices=("all", *store.AREAS), default="all")
+    listing.add_argument("--list", choices=(*store.LISTS, "closed"))
+    for name, action, text in (
+        ("done", "done", "mark a task done"),
+        ("drop", "drop", "drop a task"),
+        ("postpone", "pick", "move a task's day; tomorrow unless --to or --days says otherwise"),
+    ):
+        sub = task(name, _tasks_act, text, action=action)
+        sub.add_argument("id", metavar="ID", help="a task id, or any unique start of one")
+    sub.add_argument("--to", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    sub.add_argument("--days", type=int, default=1)
+    task("undo", _tasks_undo, "reverse the latest change that has not been undone")
     return parser
 
 
