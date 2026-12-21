@@ -116,6 +116,10 @@ uv run mono demo "$(mktemp -d)/demo"   # an invented data home and notes folder
   fixtures check this.
 - Commit after each working step. Commit messages follow the same rule as
   code: nothing of the owner's in them.
+- `main` takes changes through pull requests only: work on a branch. The rule
+  is a GitHub ruleset, and `.github/rulesets/main.json` is a copy of it for
+  the record. GitHub does not read that file. After changing the rule in the
+  repository's settings, update the copy.
 - htmx is vendored at `src/mono/web/static/htmx.min.js`. A test pins its
   SHA-256. To update it, download the release from the npm registry, check the
   registry's integrity hash, replace the file and the pinned hash, and say so
