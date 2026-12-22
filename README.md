@@ -325,9 +325,11 @@ task, then drop the task.
 ## Backups
 
 `mono backup` makes a consistent copy of the store in `backups/` in the data
-home and keeps the last 30. mono also makes a copy there before it changes
-the store's layout after an update. `mono doctor` says how old the newest
-copy is.
+home and keeps the last 30. mono also makes that copy itself, so there is one
+without anyone remembering: when `mono serve` starts, and as a page is shown,
+whenever the newest copy is more than a day old. If it cannot, the page says
+so. It makes another copy before it changes the store's layout after an
+update. `mono doctor` says how old the newest copy is.
 
 **Those copies are on the same disk as the data. Backing up off this machine,
 encrypted, is your job.** mono makes no network connection and will not do it

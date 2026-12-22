@@ -2,10 +2,17 @@
 
 import sqlite3
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
+import pytest
+
+from mono import cli
 from mono.core import clock, db
 from mono.core import home as homes
+from mono.core.home import cloud_mark
 from mono.tasks import store
+from mono.web.app import create_app
+from tests.conftest import Client
 from tests.test_lists import CLI, make
 
 
@@ -85,3 +92,93 @@ def test_backup_keeps_the_last_thirty(home, monkeypatch):
     kept = sorted((home / "backups").glob("mono-*.db"))
     assert kept == made[4:]  # the oldest four went
     assert old.exists()  # a copy from before a migration is never one of the thirty
+
+
+# --- the daily copy, made without being asked for ------------------------------------------
+
+
+def copies(home) -> list[str]:
+    return sorted(path.name for path in (home / "backups").glob("mono-*.db"))
+
+
+def test_showing_a_page_makes_one_backup_a_day(home, conn, monkeypatch):
+    start = datetime(2026, 12, 21, 9, 0, tzinfo=UTC)
+    monkeypatch.setattr(clock, "now", lambda: start)
+    client = Client(create_app(home))
+    assert client.get("/today").status == 200
+    assert copies(home) == []  # an empty store: there is nothing to keep yet
+
+    make(conn, "Kept safe")
+    assert client.get("/today").status == 200
+    assert copies(home) == ["mono-20261221T090000.000000Z.db"]
+    for minutes in (1, 600, 1439):  # the rest of the day: the one copy will do
+        monkeypatch.setattr(clock, "now", lambda m=minutes: start + timedelta(minutes=m))
+        client.get("/comb")
+        client.post("/undo", {"next": "comb"})
+    assert len(copies(home)) == 1
+    monkeypatch.setattr(clock, "now", lambda: start + timedelta(days=1))
+    client.get("/later")
+    assert copies(home) == ["mono-20261221T090000.000000Z.db", "mono-20261222T090000.000000Z.db"]
+    newest = home / "backups" / copies(home)[-1]
+    assert newest.stat().st_mode & 0o777 == 0o600
+    saved = sqlite3.connect(newest)
+    assert saved.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    saved.close()
+    # A copy asked for by hand counts as the day's copy too.
+    monkeypatch.setattr(clock, "now", lambda: start + timedelta(days=3))
+    db.backup(home)
+    client.get("/today")
+    assert len(copies(home)) == 3
+
+
+def test_a_daily_backup_that_fails_is_said_on_the_page_and_stops_nothing(
+    home, conn, monkeypatch, run
+):
+    make(conn, "Kept safe")
+
+    def full_disk(home):
+        raise OSError("mzqleakdisk: no space left on device")
+
+    monkeypatch.setattr(db, "backup", full_disk)
+    client = Client(create_app(home))
+    page = client.get("/comb")
+    assert page.status == 200 and "Kept safe" in page.text
+    assert "mono could not make its daily backup. Run `mono backup` to see why." in page.text
+    assert "mzqleakdisk" not in page.text
+    assert "mzqleakdisk" in (home / "detail.log").read_text()  # the owner's file has the detail
+    assert "mzqleakdisk" not in run("report", home=home).text
+
+
+def test_serve_makes_the_days_backup_as_it_starts(home, conn, run, monkeypatch):
+    # A server that does not listen: this is about what `serve` does before it starts one.
+    monkeypatch.setattr(cli.web, "server", lambda home, port: SimpleNamespace(run=lambda: None))
+    make(conn, "Kept safe")
+    first = run("serve", home=home)
+    assert first.code == 0 and "Made today's backup in backups/ in the data home." in first.out
+    assert len(copies(home)) == 1
+    again = run("serve", home=home)  # started again the same day: the copy is there already
+    assert again.code == 0 and "Made today's backup" not in again.out
+    assert len(copies(home)) == 1
+
+
+@pytest.mark.parametrize(
+    ("folder", "mark"),
+    [
+        ("Dropbox", "Dropbox"),
+        ("dropbox", "Dropbox"),
+        ("Dropbox (Personal)", "Dropbox"),
+        ("OneDrive - Example Ltd", "OneDrive"),
+        ("iCloud~com~example~notes", "iCloud"),
+        ("GoogleDrive-someone@example.com", "GoogleDrive"),
+        ("MEGAsync", "MEGAsync"),
+        ("MEGA", "MEGA"),
+        ("megan", None),  # a name that only begins like one
+        ("omega-data", None),  # or only contains one
+        ("notebox syncing", None),
+        ("Dropboxes", None),
+        ("my-dropbox", None),
+        ("plain", None),
+    ],
+)
+def test_a_cloud_folder_is_known_by_its_whole_name(tmp_path, folder, mark):
+    assert cloud_mark(tmp_path / folder / "home") == mark
