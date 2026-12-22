@@ -390,6 +390,97 @@ def test_editing_an_imported_line_is_listed_and_not_imported_again(home, notes, 
     assert [(t.text, t.do_on, t.tags) for t in imported(home)] == before
 
 
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("📅 2026-12-20", "📅 2026-12-28"),
+        ("Renew the car registration", "Renew the car registration and the insurance"),
+    ],
+)
+@pytest.mark.parametrize("close", ["done", "drop"])
+def test_an_edited_line_does_not_come_back_once_its_task_is_closed(
+    home, notes, run, old, new, close
+):
+    run("tasks", "import", "--apply", home=home)
+    task = next(t for t in imported(home) if t.text == "Renew the car registration")
+    run("tasks", close, task.id[:8], home=home)
+    edit(notes, old, new)
+    planned = dry(home)
+    assert planned.create == [] and planned.notes == []  # closed here: nothing to say
+    assert planned.files["daily/20261221.md"]["already imported"] == 4
+    assert "Created 0 tasks" in run("tasks", "import", "--apply", home=home).out
+    assert len(imported(home)) == 4
+
+
+def test_a_closed_task_claims_an_edited_line_in_its_own_file_only(home, notes, run):
+    run("tasks", "import", "--apply", home=home)
+    task = next(t for t in imported(home) if t.text == "Renew the car registration")
+    run("tasks", "done", task.id[:8], home=home)
+    edit(notes, "- [ ] Renew the car registration #personal 📅 2026-12-20\n", "")
+    # The same words on another day's page are a task for that day, not the old one.
+    (notes.parent / "20270621.md").write_text("- [ ] Renew the car registration #personal\n")
+    planned = dry(home)
+    assert [(line.file, line.text) for line in planned.create] == [
+        ("daily/20270621.md", "Renew the car registration")
+    ]
+    assert planned.notes == []
+
+
+def test_an_open_task_is_matched_before_a_closed_one(home, notes, run):
+    run("tasks", "import", "--apply", home=home)
+    first, second = (t for t in imported(home) if t.text == "Chase the missing invoice")
+    run("tasks", "done", first.id[:8], home=home)
+    # Both lines get a date. One is left for each task, and only the open one is listed.
+    notes.write_text(
+        notes.read_text().replace(
+            "- [ ] Chase the missing invoice #work\n",
+            "- [ ] Chase the missing invoice #work 📅 2026-12-23\n",
+        )
+    )
+    planned = dry(home)
+    assert planned.create == []
+    assert [(reason, task) for _, reason, task in planned.notes] == [("changed", second.id)]
+
+
+@pytest.mark.parametrize("close", [None, "done"])
+def test_another_task_written_where_an_imported_one_was_comes_in(home, notes, run, close):
+    run("tasks", "import", "--apply", home=home)
+    task = next(t for t in imported(home) if t.text == "Renew the car registration")
+    if close:
+        run("tasks", close, task.id[:8], home=home)
+    edit(
+        notes,
+        "- [ ] Renew the car registration #personal 📅 2026-12-20\n",
+        "- [ ] Collect the dry cleaning #personal\n",
+    )
+    planned = dry(home)
+    assert [(line.number, line.text) for line in planned.create] == [
+        (2, "Collect the dry cleaning")
+    ]
+    assert notes_of(planned) == ([] if close else [(2, "gone")])
+    assert "Created 1 tasks" in run("tasks", "import", "--apply", home=home).out
+    assert dry(home).create == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "alike"),
+    [
+        ("Renew the car registration", "Renew the van registration", True),
+        ("Renew the car registration", "Renew the car registration and the insurance", True),
+        ("Call the dentist", "Phone the dentist to rebook", True),
+        ("Buy mlik", "Buy milk!", False),  # too short to tell: it comes in, and both show
+        ("Taxes", "taxes!", True),
+        ("Buy milk", "Buy stamps", False),
+        ("Water the plants", "Email the landlord", False),
+        ("Ask about the parking permit", "Collect the dry cleaning", False),
+        ("🙂", "🙂", False),  # no words at all
+    ],
+)
+def test_what_counts_as_the_same_line_edited(old, new, alike):
+    assert importer._alike(old, new) is alike
+    assert importer._alike(new, old) is alike
+
+
 def test_a_deleted_line_is_listed_as_gone(home, notes, run):
     run("tasks", "import", "--apply", home=home)
     edit(notes, "- [ ] Renew the car registration #personal 📅 2026-12-20\n", "")
@@ -479,6 +570,35 @@ def test_bad_settings_name_the_setting_and_never_its_value(home, tmp_path, run, 
     assert "mzqleakvalue" not in result.text + run("doctor", home=home).text
 
 
+def test_a_daily_folder_that_is_not_there_stops_the_import(home, notes, run):
+    run("tasks", "import", "--apply", home=home)
+    config = home / "config.toml"
+    config.write_text(config.read_text().replace('daily = "daily"', 'daily = "mzqleakvalue"'))
+    result = run("tasks", "import", home=home)
+    assert result.code == 2
+    assert "config.toml: notes.daily is not a folder in the notes folder" in result.err
+    doctor = run("doctor", home=home)
+    assert "warn import is not ready: config.toml: notes.daily is not a folder" in doctor.out
+    assert "mzqleakvalue" not in result.text + doctor.text + run("report", home=home).text
+
+
+def test_a_daily_folder_with_no_daily_notes_is_said_out_loud(home, notes, run):
+    notes.rename(notes.with_name("Monday.md"))  # not named like a daily note
+    result = run("tasks", "import", home=home)
+    assert result.code == 0
+    assert "Daily notes found: 0. Other files: 0." in result.out
+    assert "No daily notes were found. They are files named like 20261221.md" in result.out
+    assert "Would create 0 tasks" in result.out
+    doctor = run("doctor", home=home).out
+    assert "warn the notes folder has no daily notes: files named like 20261221.md" in doctor
+
+
+def test_the_dry_run_says_how_many_files_it_found(demo, run):
+    home, _ = demo
+    assert "Daily notes found: 200. Other files: 1." in run("tasks", "import", home=home).out
+    assert "ok   the notes folder is set and can be read" in run("doctor", home=home).out
+
+
 def test_a_file_that_cannot_be_read_does_not_stop_the_import(home, notes, run):
     (notes.parent / "20261222.md").write_bytes(b"\xff\xfe- [ ] not utf-8 #work\n")
     config = (home / "config.toml").read_text().replace("extra = []", 'extra = ["missing.md"]')
@@ -488,7 +608,8 @@ def test_a_file_that_cannot_be_read_does_not_stop_the_import(home, notes, run):
     assert "daily/20261222.md: could not be read" in result.out
     assert "missing.md: could not be read" in result.out
     assert "Created 4 tasks" in result.out
-    assert "files read: 1, unreadable: 2" in run("report", home=home).out
+    assert "Daily notes found: 2. Other files: 1." in result.out
+    assert "files read: 1, daily notes: 2, unreadable: 2" in run("report", home=home).out
 
 
 def test_an_extra_file_is_read_once_even_when_it_is_also_a_daily_note(home, notes, run):
