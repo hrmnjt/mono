@@ -243,7 +243,9 @@ def test_e_edits_text_area_and_deadline(client, conn, task):
     assert (edited.text, edited.area) == ("Renew the van registration", "work")
     assert edited.deadline.isoformat() == "2026-12-24"
     assert edited.do_on == TODAY - timedelta(days=12)  # editing does not move its day
-    assert "deadline in 3 days" in client.get("/comb").text
+    page = client.get("/comb").text
+    assert '<span class="deadline soon">deadline Thu 24 Dec, in 3 days</span>' in page
+    assert '<span class="when">Wed 9 Dec · 12 days ago</span>' in page
 
     client.post(f"/tasks/{task}/edit", {"text": "Renew the van registration", "area": "work"})
     assert store.get(conn, task).deadline is None  # an empty box removes the deadline
@@ -298,8 +300,12 @@ def test_the_comb_shows_each_row_in_order_with_a_count_of_what_is_left(client, c
     page = client.get("/comb").text
     assert texts(page) == ["Deadline passed", "Twelve days", "No day"]
     assert '<strong id="left">3</strong> left to decide' in page
-    assert "12 days ago" in page and "no day" in page and "1 day ago" in page
-    assert '<span class="deadline soon">deadline passed 2 days ago</span>' in page
+    assert re.findall(r'<span class="when">(.*?)</span>', page) == [
+        "Sun 20 Dec · 1 day ago",
+        "Wed 9 Dec · 12 days ago",
+        "no day",
+    ]
+    assert '<span class="deadline soon">deadline Sat 19 Dec, passed 2 days ago</span>' in page
     assert '<span class="area personal">personal</span>' in page
     act(client, late, "week")
     act(client, late, "tomorrow")
@@ -329,11 +335,12 @@ def test_today_has_the_deadline_strip_then_tasks_by_area(client, conn):
         "Work today",
         "Personal today",
     ]
-    assert "deadline today" in page and "deadline in 7 days" in page
-    assert "deadline passed 1 day ago" in page
+    assert "deadline today" in page and "deadline Mon 28 Dec, in 7 days" in page
+    assert "deadline Sun 20 Dec, passed 1 day ago" in page
     # A near deadline says so on its row on every page.
-    assert '<span class="deadline soon">deadline in 7 days</span>' in client.get("/later").text
-    assert '<span class="deadline">deadline 2026-12-29</span>' in client.get("/later").text
+    later = client.get("/later").text
+    assert '<span class="deadline soon">deadline Mon 28 Dec, in 7 days</span>' in later
+    assert '<span class="deadline">deadline Tue 29 Dec</span>' in later
 
 
 def test_the_add_box_makes_a_task_for_today_unless_a_day_is_given(client, conn):
@@ -385,7 +392,12 @@ def test_later_and_someday_are_plain_lists_with_the_same_keys(client, conn):
     make(conn, "Parked", parked=True)
     later, someday = client.get("/later").text, client.get("/someday").text
     assert texts(later) == ["Near", "Far"] and texts(someday) == ["Parked"]
-    assert "in 2 days" in later and "someday" in someday
+    # A row in Later says which day, not only how far off: the week is planned from here.
+    assert re.findall(r'<span class="when">(.*?)</span>', later) == [
+        "Wed 23 Dec · in 2 days",
+        "Sat 30 Jan 2027 · in 40 days",  # another year says so
+    ]
+    assert re.findall(r'<span class="when">(.*?)</span>', someday) == ["someday"]
     for page in (later, someday):
         assert set(re.findall(r'data-key="(.)"', page)) == {*KEYS, "p", "e"}
 

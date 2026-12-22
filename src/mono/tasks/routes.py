@@ -30,8 +30,13 @@ def _days(count: int) -> str:
     return "1 day" if count == 1 else f"{count} days"
 
 
-def when(row: store.Row) -> str:
-    """How long since the task's day, in words."""
+def _date(day: date, today: date) -> str:
+    """A day as a row shows it: Thu 24 Dec, with the year when it is not this one."""
+    return f"{day:%a} {day.day} {day:%b}" + ("" if day.year == today.year else f" {day.year}")
+
+
+def when(row: store.Row, today: date) -> str:
+    """The task's day and how far off it is, in words. A count alone does not say which day."""
     task = row.task
     if task.closed_on:
         return f"{task.status} {task.closed_on}"
@@ -41,16 +46,21 @@ def when(row: store.Row) -> str:
         return "no day"
     if row.days == 0:
         return "today"
-    return f"{_days(row.days)} ago" if row.days > 0 else f"in {_days(-row.days)}"
+    away = f"{_days(row.days)} ago" if row.days > 0 else f"in {_days(-row.days)}"
+    return f"{_date(task.do_on, today)} · {away}"
 
 
-def deadline(row: store.Row) -> str:
-    left = row.deadline_in
+def deadline(row: store.Row, today: date) -> str:
+    left, day = row.deadline_in, _date(row.task.deadline, today)
     if left is None:
-        return f"deadline {row.task.deadline}"
-    if left < 0:
-        return f"deadline passed {_days(-left)} ago"
-    return "deadline today" if left == 0 else f"deadline in {_days(left)}"
+        return f"deadline {day}"
+    if left == 0:
+        return "deadline today"
+    return (
+        f"deadline {day}, passed {_days(-left)} ago"
+        if left < 0
+        else f"deadline {day}, in {_days(left)}"
+    )
 
 
 def weekday(day: date) -> str:
