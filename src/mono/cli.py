@@ -68,9 +68,11 @@ def _report(args, home: Path) -> int:
 
 
 def _serve(args, home: Path) -> int:
-    with db.session(homes.require(home)):
-        pass  # bring the store up to date now, so a failure shows here
+    with db.session(homes.require(home)) as conn:  # brought up to date now: a failure shows here
+        copied = db.backup_if_due(home, conn)
     tunnel = web.tunnel_host(home)  # a setting that cannot be used stops it here
+    if copied:
+        print(f"Made today's backup in {homes.BACKUP_DIR}/ in the data home.")
     print(f"mono is at http://{web.HOST}:{args.port}/ (Ctrl+C stops it)")
     if tunnel:
         print("It also answers to the tunnel host name in config.toml.")

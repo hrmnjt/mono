@@ -9,7 +9,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import RedirectResponse, Response
 
 from mono.calendar import events
-from mono.core import clock, db
+from mono.core import clock, db, safe
 from mono.core.safe import SafeError
 from mono.tasks import store
 from mono.time import spans
@@ -115,7 +115,16 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         page = form.get("next") if form.get("next") in PAGES else "comb"
         return RedirectResponse(f"/{page}", 303)
 
+    def keep_a_copy(conn) -> None:
+        """The daily backup, made as a page is shown. A failure is said and stops nothing."""
+        try:
+            db.backup_if_due(home, conn)
+        except Exception as exc:
+            safe.record(home, "backup", exc)
+            say("mono could not make its daily backup. Run `mono backup` to see why.")
+
     def context(conn, page: str, back: int = 0) -> dict:
+        keep_a_copy(conn)
         today, area = clock.today(), store.area_switch(conn)
         found = store.lists(conn, today, area)
         timing = page == "time"

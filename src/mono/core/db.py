@@ -7,6 +7,7 @@ module; this module owns the file and its history.
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from mono.core import clock
@@ -14,6 +15,8 @@ from mono.core.home import BACKUP_DIR, DB_FILE
 from mono.core.safe import SafeError
 
 KEEP_BACKUPS = 30
+BACKUP_EVERY = timedelta(days=1)  # how often a copy is made without being asked for
+_STAMP = "%Y%m%dT%H%M%S.%fZ"  # in a backup's name: names in this shape sort by time
 
 # Numbered, forward-only. Migration N is MIGRATIONS[N - 1]; the file records the
 # highest one applied in PRAGMA user_version. Never edit an entry once it has
@@ -172,7 +175,8 @@ def backup(home: Path, label: str = "mono") -> Path:
     """A consistent copy in backups/, through SQLite's backup API. Keeps the last 30."""
     folder = home / BACKUP_DIR
     folder.mkdir(mode=0o700, exist_ok=True)
-    target = folder / f"{label}-{clock.now().strftime('%Y%m%dT%H%M%S.%fZ')}.db"
+    target = folder / f"{label}-{clock.now().strftime(_STAMP)}.db"
+    target.touch(mode=0o600)  # for the owner alone, whatever the process allows by default
     source = _connect(home / DB_FILE)
     copy = sqlite3.connect(target)
     try:
@@ -184,3 +188,21 @@ def backup(home: Path, label: str = "mono") -> Path:
         for old in sorted(folder.glob("mono-*.db"))[:-KEEP_BACKUPS]:
             old.unlink()
     return target
+
+
+def backup_if_due(home: Path, conn: sqlite3.Connection) -> Path | None:
+    """The daily copy: a backup, unless one was made in the last day or there is nothing to keep.
+
+    `mono serve` calls this when it starts and the pages call it as they are shown, so
+    copies exist without anyone having to remember `mono backup`.
+    """
+    newest = max((path.name for path in (home / BACKUP_DIR).glob("mono-*.db")), default="")
+    try:
+        made = datetime.strptime(newest, f"mono-{_STAMP}.db").replace(tzinfo=UTC)
+    except ValueError:
+        made = None
+    if made and clock.now() - made < BACKUP_EVERY:
+        return None
+    if conn.execute("SELECT 1 FROM tasks LIMIT 1").fetchone() is None:
+        return None
+    return backup(home)

@@ -33,6 +33,7 @@ _CLOUD_MARKS = (
     "Nextcloud",
     "ownCloud",
     "MEGA",
+    "MEGAsync",
     "Syncthing",
 )
 
@@ -95,10 +96,16 @@ def open_to_others(home: Path) -> int:
 
 
 def cloud_mark(home: Path) -> str | None:
-    """The name of a cloud-sync folder the data home seems to sit in, if any."""
+    """The name of a cloud-sync folder the data home seems to sit in, if any.
+
+    A folder counts when its name is one of the marks, or begins with one and goes on
+    with something that is not a letter or a digit: `Dropbox (Personal)`, `OneDrive - Work`,
+    `iCloud~com~example`. A name that only contains a mark, like `omega-data`, does not.
+    """
     for part in home.parts:
         for mark in _CLOUD_MARKS:
-            if mark.lower() in part.lower():
+            name, rest = part[: len(mark)], part[len(mark) : len(mark) + 1]
+            if name.lower() == mark.lower() and not rest.isalnum():
                 return mark
     if sys.platform == "darwin":
         try:
