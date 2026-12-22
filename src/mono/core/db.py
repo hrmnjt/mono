@@ -82,6 +82,19 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     (  # 2: what the web app remembers between visits, such as the area switch
         "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
     ),
+    (  # 3: time tracking. A span is a stretch of time on one task; stop is empty while it runs
+        """
+        CREATE TABLE spans (
+            id      INTEGER PRIMARY KEY,
+            task_id TEXT NOT NULL REFERENCES tasks (id),
+            start   TEXT NOT NULL,
+            stop    TEXT,
+            CHECK (stop IS NULL OR stop > start)
+        ) STRICT
+        """,
+        "CREATE INDEX spans_by_start ON spans (start)",
+        "CREATE UNIQUE INDEX one_clock_runs ON spans ((stop IS NULL)) WHERE stop IS NULL",
+    ),
 )
 
 

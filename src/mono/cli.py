@@ -12,11 +12,12 @@ from mono.core import clock, db, report, safe
 from mono.core import home as homes
 from mono.core.safe import SafeError
 from mono.tasks import export, importer, store
+from mono.time import spans
 from mono.web import app as web
 
 CLI = "user:cli"  # how the change log names this entry point
 CHECKS = (store.checks, importer.checks)
-SECTIONS = (("tasks", store.section), ("notes", importer.section))
+SECTIONS = (("tasks", store.section), ("notes", importer.section), ("time", spans.section))
 
 
 class _Parser(argparse.ArgumentParser):
@@ -128,8 +129,9 @@ def _tasks_act(args, home: Path) -> int:
             following = store.act(conn, task.id, "pick", CLI, on)
         else:
             following = store.act(conn, task.id, args.action, CLI)
-    repeats = f" It repeats: the next one is for {following}." if following else ""
-    print(f"{task.id[:8]}: {args.where.split()[-1]}.{repeats}")
+        kept = spans.stopped(spans.settle(conn))
+    repeats = f"It repeats: the next one is for {following}." if following else ""
+    print(" ".join(filter(None, [f"{task.id[:8]}: {args.where.split()[-1]}.", repeats, kept])))
     return 0
 
 
@@ -157,7 +159,33 @@ def _tasks_restore(args, home: Path) -> int:
 def _tasks_undo(args, home: Path) -> int:
     with db.session(homes.require(home)) as conn:
         undone = store.undo(conn, CLI)
-    print(f"Undid: {undone[0]} ({undone[1]} tasks)." if undone else "Nothing to undo.")
+        kept = spans.stopped(spans.settle(conn))
+    said = f"Undid: {undone[0]} ({undone[1]} tasks)." if undone else "Nothing to undo."
+    print(" ".join(filter(None, [said, kept])))
+    return 0
+
+
+def _time_start(args, home: Path) -> int:
+    with db.session(homes.require(home)) as conn:
+        task = store.find(conn, args.id)
+        kept = spans.stopped(spans.start(conn, task.id))
+    print(" ".join(filter(None, [kept, f"The clock is on {task.id[:8]}."])))
+    return 0
+
+
+def _time_stop(args, home: Path) -> int:
+    with db.session(homes.require(home)) as conn:
+        kept = spans.stopped(spans.stop(conn))
+    print(kept or "The clock was not running.")
+    return 0
+
+
+def _time_list(args, home: Path) -> int:
+    with db.session(homes.require(home)) as conn:
+        for day in spans.days(conn, clock.today()):
+            print(f"{day.day}  {spans.words(day.minutes)}")
+            for task, minutes, _ in day.tasks:
+                print(f"  {task.id[:8]}  {task.area:<8}  {spans.words(minutes):>7}  {task.text}")
     return 0
 
 
@@ -230,6 +258,16 @@ def _parser() -> _Parser:
     out.add_argument("--out", type=Path, metavar="FILE", help="default: exports/ in the data home")
     back = task("restore", _tasks_restore, "read a mono export into a new, empty data home")
     back.add_argument("file", type=Path, metavar="FILE")
+
+    time = commands.add_parser("time", help="track time on tasks").add_subparsers(
+        metavar="ACTION", required=True
+    )
+    start = command(time, "start", _time_start, "start the clock on a task", "time start")
+    start.add_argument("id", metavar="ID", help="a task id, or any unique start of one")
+    command(time, "stop", _time_stop, "stop the clock", "time stop")
+    command(
+        time, "list", _time_list, "the last two weeks by day; this prints your tasks", "time list"
+    )
     return parser
 
 

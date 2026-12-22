@@ -18,7 +18,7 @@ from tests.test_lists import make
 
 KEYS = {  # key -> the action its control posts
     "t": "today", "1": "tomorrow", "w": "week", "m": "month", "s": "park", "d": "done",
-    "x": "drop",
+    "x": "drop", "c": "clock",
 }  # fmt: skip
 
 
@@ -47,13 +47,13 @@ def test_each_row_carries_one_control_per_key(client, task):
     assert 'data-key="p" data-pick' in page and 'name="action" value="pick"' in page
     assert '<button id="undo">' in page
     assert f'action="/tasks/{task}/act"' in page
-    assert len(re.findall(r'data-key="', page)) == 9, "one control per key, no more"
+    assert len(re.findall(r'data-key="', page)) == 10, "one control per key, no more"
 
 
 def test_the_keys_are_listed_under_the_question_mark(client):
     page = client.get("/today").text
     help_ = page[page.index('<details id="help"') :]
-    for key in ["j", "k", "t", "1", "w", "m", "p", "s", "d", "x", "e", "u", "r", "?"]:
+    for key in ["j", "k", "t", "1", "w", "m", "p", "s", "d", "x", "e", "c", "C", "u", "r", "?"]:
         assert f"<kbd>{key}</kbd>" in help_, key
 
 
@@ -323,7 +323,8 @@ def test_task_text_is_shown_as_text_never_as_markup(client, conn):
 def test_no_page_loads_or_posts_to_another_host(client, conn, task):
     make(conn, "With a link https://example.com/form", do_on=TODAY)
     act(client, make(conn, "Closed"), "done")
-    pages = ["/comb", "/today", "/later", "/someday", "/closed", f"/tasks/{task}/edit", "/nowhere"]
+    pages = ["/comb", "/today", "/later", "/someday", "/closed", "/time",
+             f"/tasks/{task}/edit", "/nowhere"]  # fmt: skip
     for url in pages:
         html = client.get(url).text
         targets = re.findall(r'(?:src|href|action)="([^"]*)"', html)

@@ -82,6 +82,7 @@
     if (event.key === "j") index += 1;
     else if (event.key === "k") index -= 1;
     else if (event.key === "u") press("#undo");
+    else if (event.key === "C") press("#stop");
     else if (event.key === "h") turn(-1);
     else if (event.key === "l") turn(1);
     else if (event.key === "a") nextArea();

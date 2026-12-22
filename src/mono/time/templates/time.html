@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ pages[page] }} · mono{% endblock %}
+{% block body %}
+{% include "nav.html" %}
+<main>
+  {% for day in days %}
+  <section>
+    <h2>{{ day.day|weekday }} <span class="count">{{ day.minutes|duration }}{% for name, minutes in day.areas.items() if minutes and area == "all" %} · {{ name }} {{ minutes|duration }}{% endfor %}</span></h2>
+    <ol class="rows">
+      {% for task, minutes, spans in day.tasks %}
+      <li class="row">
+        <p class="line">
+          <span class="text">{{ task.text }}</span>
+          <span class="area {{ task.area }}">{{ task.area }}</span>
+          <span class="timed">{{ minutes|duration }}</span>
+        </p>
+        {% for span in spans %}
+        <form class="span" method="post" action="/time/{{ span.id }}">
+          <input type="time" name="start" value="{{ span.start|hhmm }}" aria-label="Started" required>
+          <span>to</span>
+          <input type="time" name="stop" value="{{ span.stop|hhmm if span.stop else '' }}" aria-label="Stopped"{% if span.stop %} required{% endif %}>
+          <span class="timed">{{ span.minutes|duration }}{% if not span.stop %}, running{% endif %}</span>
+          <button>Save</button>
+          <button name="remove" value="1" formnovalidate>Remove</button>
+        </form>
+        {% endfor %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% else %}
+  <p class="quiet">No time on the clock in the last two weeks. Press <kbd>c</kbd> on a task to start it.</p>
+  {% endfor %}
+  {% if days %}
+  <p class="quiet">A span belongs to the day it began. An end earlier than the start is the next day.
+    Give a running span an end to stop it there.</p>
+  {% endif %}
+</main>
+{% include "keys.html" %}
+{% endblock %}
