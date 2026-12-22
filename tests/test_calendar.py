@@ -176,6 +176,15 @@ def test_an_event_that_cannot_be_read_is_named_by_file_and_line_and_the_rest_is_
     assert (calendar.files, calendar.unreadable, calendar.gaps) == (3, 1, 6)
 
 
+def test_a_file_that_stops_in_the_middle_of_an_event_is_a_gap_not_a_silence(folder):
+    whole = event("SUMMARY:Fine", "DTSTART;VALUE=DATE:20261221", uid="a")
+    cut = ["BEGIN:VEVENT", "UID:b", f"SUMMARY:{MARK}", "DTSTART;VALUE=DATE:20261221"]
+    (folder / "a.ics").write_text("\r\n".join(["BEGIN:VCALENDAR", *whole, *cut]), newline="")
+    calendar = events.read(folder)
+    assert shown(folder) == ["all day Fine"]
+    assert calendar.problems == [(0, 7)] and calendar.gaps == 1
+
+
 def test_lines_that_are_not_properties_are_passed_over(folder):
     lines = ["nonsense", "", "BEGIN:VEVENT", ":::", "SUMMARY:Fine", "DTSTART;VALUE=DATE:20261221",
              "END:VEVENT", "END:X", ""]  # fmt: skip

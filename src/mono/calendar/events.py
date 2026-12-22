@@ -166,6 +166,8 @@ def _parse(text: str, file: int, into: Calendar) -> None:
                 key.upper(): quoted or plain for key, quoted, plain in PARAM.findall(found[2])
             }
             props.setdefault(name, []).append((params, value))
+    if "VEVENT" in inside:  # the file stops in the middle of an event
+        into.problems.append((file, began))
 
 
 def _event(props: dict, file: int, line: int, into: Calendar) -> None:
