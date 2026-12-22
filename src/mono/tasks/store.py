@@ -1,4 +1,4 @@
-"""Tasks: the model, the one function that changes them, undo, and the four lists."""
+"""Tasks: the model, the one function that changes them, undo and redo, and the four lists."""
 
 import json
 import re
@@ -6,6 +6,7 @@ import sqlite3
 import uuid
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import NamedTuple
 
 from mono.core import clock, db
 from mono.core.safe import SafeError, mask
@@ -19,7 +20,10 @@ FIELDS = (
     "text", "area", "status", "do_on", "parked", "deadline", "repeat", "repeat_phrase",
     "series", "tags", "source", "source_key", "closed_on",
 )  # fmt: skip
-_NOT_UNDONE = "grp NOT IN (SELECT undoes FROM changes WHERE undoes IS NOT NULL)"
+# A group is undone while an undo of it stands. A redo is logged as the undo of that
+# undo, and from then on the undo no longer stands.
+_UNDOES = "SELECT undoes FROM changes WHERE undoes IS NOT NULL"
+_NOT_UNDONE = f"grp NOT IN ({_UNDOES} AND grp NOT IN ({_UNDOES}))"
 
 
 class NoSuchTask(SafeError):
@@ -56,6 +60,14 @@ class Task:
         )  # fmt: skip
 
 
+class Undone(NamedTuple):
+    """The decision an undo took back, or a redo put back."""
+
+    kind: str  # of its first change; "import" for an import
+    tasks: int  # how many tasks it touched
+    task: str  # the task it was about: the first of them
+
+
 @dataclass(frozen=True)
 class Row:
     """A task as a list shows it."""
@@ -81,7 +93,7 @@ def stored(value):
     return value
 
 
-# --- the one write function, and undo ----------------------------------------------
+# --- the one write function, undo and redo -----------------------------------------
 
 
 def write(conn, changes: list[tuple[str, str, dict]], source: str, undoes: str | None = None):
@@ -129,28 +141,86 @@ def write(conn, changes: list[tuple[str, str, dict]], source: str, undoes: str |
     return group if logged else None
 
 
-def undo(conn, source: str) -> tuple[str, int] | None:
-    """Reverse the latest group not yet undone, as a new group. The log is never rewritten.
+def _reverse(conn, group: str, kind: str, source: str) -> None:
+    """Put back what was there before a group, as a new group that says which one it undoes."""
+    steps = conn.execute(
+        "SELECT task_id, before FROM changes WHERE grp = ? ORDER BY seq DESC", (group,)
+    ).fetchall()
+    reversal = []
+    for step in steps:
+        # A creation has nothing before it, and nothing is ever deleted, so the
+        # task becomes void.
+        back = json.loads(step["before"]) if step["before"] else {"status": "void"}
+        reversal.append((step["task_id"], kind, back))
+    write(conn, reversal, source, undoes=group)
 
-    Returns what was undone as (kind, number of tasks), or None when there is nothing left.
+
+def _decision(conn, group: str) -> Undone:
+    steps = conn.execute(
+        "SELECT task_id, kind, source FROM changes WHERE grp = ? ORDER BY seq", (group,)
+    ).fetchall()
+    kind = "import" if steps[0]["source"] == "import" else steps[0]["kind"]
+    return Undone(kind, len({step["task_id"] for step in steps}), steps[0]["task_id"])
+
+
+def undo(conn, source: str) -> Undone | None:
+    """Reverse the latest decision not yet undone, as a new group. The log is never rewritten.
+
+    Returns the decision that was undone, or None when there is nothing left.
     """
     latest = conn.execute(
         f"SELECT grp FROM changes WHERE undoes IS NULL AND {_NOT_UNDONE} ORDER BY seq DESC LIMIT 1"
     ).fetchone()
     if latest is None:
         return None
-    steps = conn.execute(
-        "SELECT task_id, kind, before FROM changes WHERE grp = ? ORDER BY seq DESC",
-        (latest["grp"],),
-    ).fetchall()
-    reversal = []
-    for step in steps:
-        # Put back what was there. A creation has nothing before it, and nothing
-        # is ever deleted, so the task becomes void.
-        back = json.loads(step["before"]) if step["before"] else {"status": "void"}
-        reversal.append((step["task_id"], "undo", back))
-    write(conn, reversal, source, undoes=latest["grp"])
-    return steps[-1]["kind"], len({step["task_id"] for step in steps})
+    _reverse(conn, latest["grp"], "undo", source)
+    return _decision(conn, latest["grp"])
+
+
+def redoable(conn) -> str | None:
+    """The undo that a redo would take back, if there is one.
+
+    It is the latest undo that still stands, and only while no decision has been
+    made after it: a new decision is the end of what can be put back.
+    """
+    latest = conn.execute(
+        "SELECT grp, MAX(seq) AS last FROM changes "
+        "WHERE undoes IN (SELECT grp FROM changes WHERE undoes IS NULL) "  # it undid a decision
+        f"AND grp NOT IN ({_UNDOES}) "  # and has not been taken back itself
+        "GROUP BY grp ORDER BY last DESC LIMIT 1"
+    ).fetchone()
+    if latest is None:
+        return None
+    since = "SELECT 1 FROM changes WHERE undoes IS NULL AND seq > ? LIMIT 1"
+    return None if conn.execute(since, (latest["last"],)).fetchone() else latest["grp"]
+
+
+def redo(conn, source: str) -> Undone | None:
+    """Take the latest undo back: one `u` too many is not the end of a task.
+
+    Logged as the undo of that undo, in a new group. Returns the decision that is
+    back in force, or None when there is nothing to put back.
+    """
+    group = redoable(conn)
+    if group is None:
+        return None
+    decision = conn.execute("SELECT undoes FROM changes WHERE grp = ?", (group,)).fetchone()[0]
+    _reverse(conn, group, "redo", source)
+    return _decision(conn, decision)
+
+
+def told(conn, verb: str, what: Undone | None, by_text: bool) -> str:
+    """One sentence about an undo or a redo.
+
+    A screen names the task by its text. The command line names it by its id.
+    """
+    if what is None:
+        return f"Nothing to {verb}."
+    did = {"undo": "Undid", "redo": "Redid"}[verb]
+    if what.kind == "import":
+        return f"{did} the import of {what.tasks} tasks."
+    name = f"“{get(conn, what.task).text}”" if by_text else f"task {what.task[:8]}"
+    return f"{did} {what.kind}: {name}."
 
 
 def replay(conn, upto: int | None = None) -> dict[str, dict]:
@@ -409,7 +479,8 @@ def section(home, conn) -> list[str]:
         f"changes by kind: {grouped('changes', 'kind')}",
         f"changes by source: {grouped('changes', 'source')}",
         f"groups: {count('DISTINCT grp', 'changes')}, "
-        f"undone: {count('DISTINCT undoes', 'changes')}",
+        f"undone: {count('DISTINCT undoes', 'changes', "WHERE kind = 'undo'")}, "
+        f"put back by redo: {count('DISTINCT undoes', 'changes', "WHERE kind = 'redo'")}",
         "repeat phrases kept without a rule, masked:",
         *(f"  task {row['id'][:8]}: {mask(row['repeat_phrase'])}" for row in kept),
     ]

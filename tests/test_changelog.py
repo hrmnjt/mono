@@ -83,15 +83,15 @@ def test_undo_reverses_the_latest_group_not_yet_undone_as_a_new_group(conn):
     store.act(conn, b, "done", CLI)
     rows_before = last_seq(conn)
 
-    assert store.undo(conn, CLI) == ("done", 1)
+    assert store.undo(conn, CLI)[:2] == ("done", 1)
     assert store.get(conn, b).status == "open"
-    assert store.undo(conn, CLI) == ("move", 1)  # not the undo itself: no redo ping-pong
+    assert store.undo(conn, CLI)[:2] == ("move", 1)  # not the undo itself: no redo ping-pong
     assert store.get(conn, a).do_on == TODAY
     store.act(conn, a, "park", CLI)
-    assert store.undo(conn, CLI) == ("park", 1)
-    assert store.undo(conn, CLI) == ("create", 1)
+    assert store.undo(conn, CLI)[:2] == ("park", 1)
+    assert store.undo(conn, CLI)[:2] == ("create", 1)
     assert store.get(conn, b).status == "void"
-    assert store.undo(conn, CLI) == ("create", 1)
+    assert store.undo(conn, CLI)[:2] == ("create", 1)
     assert store.undo(conn, CLI) is None
 
     log = conn.execute("SELECT kind, undoes, grp FROM changes ORDER BY seq").fetchall()
@@ -99,6 +99,120 @@ def test_undo_reverses_the_latest_group_not_yet_undone_as_a_new_group(conn):
     assert all(row["undoes"] is None for row in log if row["kind"] != "undo")
     undone = [row["undoes"] for row in log if row["kind"] == "undo"]
     assert len(undone) == len(set(undone)) == 5, "each group is undone once, in a group of its own"
+
+
+# --- redo: taking an undo back -----------------------------------------------------------
+
+
+def test_redo_takes_back_the_latest_undo_and_undo_can_take_it_back_again(conn):
+    a = store.add(conn, "First", "work", CLI)
+    assert store.redoable(conn) is None and store.redo(conn, CLI) is None
+    store.act(conn, a, "done", CLI)
+    closed = store.snapshot(conn)
+    assert store.undo(conn, CLI) == ("done", 1, a)
+    opened = store.snapshot(conn)
+    assert store.redo(conn, CLI) == ("done", 1, a)  # the decision that is back
+    assert store.snapshot(conn) == closed and store.redo(conn, CLI) is None
+    assert store.undo(conn, CLI) == ("done", 1, a)  # the same decision, undone a second time
+    assert store.snapshot(conn) == opened
+    assert store.redo(conn, CLI) == ("done", 1, a)
+    assert store.snapshot(conn) == closed == store.replay(conn)
+
+    log = conn.execute("SELECT kind, grp, undoes FROM changes ORDER BY seq").fetchall()
+    assert [row["kind"] for row in log] == ["create", "done", "undo", "redo", "undo", "redo"]
+    done, first_undo, first_redo, second_undo, second_redo = (row["grp"] for row in log[1:])
+    # A redo is the undo of an undo, in a group of its own. Nothing is rewritten.
+    assert [row["undoes"] for row in log] == [None, None, done, first_undo, done, second_undo]
+    assert len({done, first_undo, first_redo, second_undo, second_redo}) == 5
+
+
+def test_redo_goes_as_deep_as_the_undos_did_and_in_the_opposite_order(conn):
+    a = store.add(conn, "First", "work", CLI)
+    states = [store.snapshot(conn)]
+    for action in ("week", "park", "done"):
+        store.act(conn, a, action, CLI)
+        states.append(store.snapshot(conn))
+    for expected in (("done", 2), ("park", 1), ("move", 0)):
+        assert store.undo(conn, CLI)[0] == expected[0]
+        assert store.snapshot(conn) == states[expected[1]]
+    for expected in (("move", 1), ("park", 2), ("done", 3)):
+        assert store.redo(conn, CLI)[0] == expected[0]
+        assert store.snapshot(conn) == states[expected[1]]
+    assert store.redo(conn, CLI) is None
+    assert store.undo(conn, CLI)[0] == "done"  # and undo carries on from there
+
+
+def test_a_new_decision_ends_what_redo_can_put_back(conn):
+    a = store.add(conn, "First", "work", CLI)
+    b = store.add(conn, "Second", "work", CLI)
+    store.act(conn, a, "week", CLI)
+    store.undo(conn, CLI)
+    store.act(conn, b, "park", CLI)  # a new decision: the undone move is history now
+    assert store.redoable(conn) is None and store.redo(conn, CLI) is None
+    assert store.get(conn, a).do_on == TODAY
+    assert store.undo(conn, CLI)[:2] == ("park", 1)
+    assert store.redo(conn, CLI)[:2] == ("park", 1)  # this one can come back
+    assert store.redo(conn, CLI) is None  # the older one still cannot
+    assert store.get(conn, a).do_on == TODAY and store.get(conn, b).parked
+
+
+def test_redo_brings_back_a_task_whose_creation_was_undone(conn):
+    a = store.add(conn, "Typed with care", "work", CLI)
+    store.undo(conn, CLI)  # one `u` too many
+    assert store.get(conn, a).status == "void"
+    assert store.redo(conn, CLI) == ("create", 1, a)
+    assert store.get(conn, a).status == "open" and store.lists(conn, TODAY)["today"][0].id == a
+    assert store.replay(conn) == store.snapshot(conn)
+
+
+def test_a_move_that_was_undone_and_put_back_counts_once(conn):
+    a = store.add(conn, "First", "work", CLI)
+    moved = lambda: store.rows(conn, [store.get(conn, a)], TODAY)[0].moved  # noqa: E731
+    store.act(conn, a, "week", CLI)
+    assert moved() == 1
+    store.undo(conn, CLI)
+    assert moved() == 0
+    store.redo(conn, CLI)
+    assert moved() == 1
+    store.undo(conn, CLI)
+    assert moved() == 0
+
+
+@pytest.mark.parametrize("seed", range(25))
+def test_any_run_of_decisions_undos_and_redos_walks_one_line_of_states(conn, seed):
+    """Undo steps back along the states the tasks have been in, and redo steps forward again."""
+    rng = random.Random(1000 + seed)
+    line = [store.snapshot(conn)]  # the states in order, from the empty store
+    for n in range(4):  # each of these is a decision too, and can be undone
+        make(conn, f"Start {n}", do_on=TODAY - timedelta(days=n), parked=False)
+        line.append(store.snapshot(conn))
+
+    def same(then: dict) -> bool:
+        # A task made after `then` is void, not gone: nothing is ever deleted.
+        now = store.snapshot(conn)
+        return all(now[task] == then[task] for task in then) and all(
+            now[task]["status"] == "void" for task in now if task not in then
+        )
+
+    at, redos = len(line) - 1, 0  # where we stand on the line
+    for _ in range(150):
+        roll = rng.random()
+        if roll < 0.25:
+            undone = store.undo(conn, CLI)
+            assert (undone is not None) == (at > 0)
+            at -= undone is not None
+        elif roll < 0.45:
+            redone = store.redo(conn, CLI)
+            assert (redone is not None) == (at < len(line) - 1)
+            at += redone is not None
+            redos += redone is not None
+        elif random_action(conn, rng):
+            line = [*line[: at + 1], store.snapshot(conn)]  # what was undone is left behind
+            at += 1
+        assert same(line[at])
+        assert (store.redoable(conn) is not None) == (at < len(line) - 1)
+        assert store.replay(conn) == store.snapshot(conn)
+    assert redos > 0  # the walk did reach redo
 
 
 def test_a_task_whose_creation_is_undone_is_void_and_gone_from_view(conn):
@@ -125,7 +239,7 @@ def test_one_action_is_one_group_and_a_group_is_all_or_nothing(conn):
     group = store.write(conn, [(a, "move", {"do_on": TODAY}), (b, "park", {"parked": True})], CLI)
     rows = conn.execute("SELECT * FROM changes WHERE grp = ?", (group,)).fetchall()
     assert len(rows) == 2 and len({row["at"] for row in rows}) == 1
-    assert store.undo(conn, CLI) == ("move", 2)
+    assert store.undo(conn, CLI)[:2] == ("move", 2)
     assert store.snapshot(conn) == before
 
 
@@ -144,7 +258,7 @@ def test_an_action_that_changes_nothing_logs_nothing(conn):
     seq = last_seq(conn)
     store.act(conn, task_id, "today", CLI)
     assert last_seq(conn) == seq
-    assert store.undo(conn, CLI) == ("create", 1)
+    assert store.undo(conn, CLI)[:2] == ("create", 1)
 
 
 def test_the_log_cannot_be_rewritten_and_tasks_cannot_be_deleted(conn):
@@ -173,7 +287,12 @@ def test_the_command_line_calls_the_same_functions(home, run):
     assert "2026-12-24" in run("tasks", "list", "--list", "later", home=home).out
     assert run("tasks", "done", short, home=home).code == 0
     assert "done 2026-12-21" in run("tasks", "list", "--list", "closed", home=home).out
-    assert "Undid: done (1 tasks)." in run("tasks", "undo", home=home).out
+    assert run("tasks", "redo", home=home).out == "Nothing to redo.\n"
+    assert run("tasks", "undo", home=home).out == f"Undid done: task {short}.\n"
+    assert "done 2026-12-21" not in run("tasks", "list", "--list", "closed", home=home).out
+    assert run("tasks", "redo", home=home).out == f"Redid done: task {short}.\n"
+    assert "done 2026-12-21" in run("tasks", "list", "--list", "closed", home=home).out
+    assert run("tasks", "undo", home=home).out == f"Undid done: task {short}.\n"
     assert run("tasks", "drop", short, home=home).code == 0
     assert run("tasks", "drop", short, home=home).code == 2  # not open any more
     with db.session(home) as conn:

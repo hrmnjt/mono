@@ -224,7 +224,7 @@ def test_a_task_without_a_rule_has_no_successor(conn):
 def test_undo_takes_the_close_and_its_successor_back_together(conn):
     first = repeating(conn, do_on=date(2026, 12, 18))
     store.act(conn, first, "done", CLI)
-    assert store.undo(conn, CLI) == ("done", 2)
+    assert store.undo(conn, CLI)[:2] == ("done", 2)
     original, successor = series_of(conn, first)
     assert (original.status, original.closed_on, successor.status) == ("open", None, "void")
     assert store.replay(conn) == store.snapshot(conn)

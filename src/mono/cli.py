@@ -189,10 +189,11 @@ def _tasks_restore(args, home: Path) -> int:
 
 
 def _tasks_undo(args, home: Path) -> int:
+    """`mono tasks undo` and `mono tasks redo`."""
     with db.session(homes.require(home)) as conn:
-        undone = store.undo(conn, CLI)
+        step = store.undo if args.verb == "undo" else store.redo
+        said = store.told(conn, args.verb, step(conn, CLI), by_text=False)
         kept = spans.stopped(spans.settle(conn))
-    said = f"Undid: {undone[0]} ({undone[1]} tasks)." if undone else "Nothing to undo."
     print(" ".join(filter(None, [said, kept])))
     return 0
 
@@ -298,7 +299,10 @@ def _parser() -> _Parser:
         sub.add_argument("id", metavar="ID", help="a task id, or any unique start of one")
     sub.add_argument("--to", type=date.fromisoformat, metavar="YYYY-MM-DD")
     sub.add_argument("--days", type=int, default=1)
-    task("undo", _tasks_undo, "reverse the latest change that has not been undone")
+    task("undo", _tasks_undo, "reverse the latest change that has not been undone", verb="undo")
+    task(
+        "redo", _tasks_undo, "take back the latest undo, if nothing was changed since", verb="redo"
+    )
     out = task("export", _tasks_export, "write every task and the change log to a file")
     out.add_argument("--format", choices=("mono", "taskwarrior"), default="mono")
     out.add_argument("--out", type=Path, metavar="FILE", help="default: exports/ in the data home")

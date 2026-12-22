@@ -11,7 +11,8 @@ task that has gone stale.
   list.
 - **Repeating tasks never pile up.** Closing one creates the next, and a
   series has one open task at a time.
-- **Every change is logged and can be undone.** Nothing is ever deleted.
+- **Every change is logged and can be undone.** Nothing is ever deleted, and
+  an undo too many can be taken back.
 - **It imports from Markdown notes once,** read-only, and then it is where
   tasks change.
 - **The calendar is on the Today page,** read-only, from `.ics` files in a
@@ -77,6 +78,7 @@ uv run mono report                  # counts and shapes, safe to paste
 uv run mono tasks list
 uv run mono tasks add "Call the bank" --area personal
 uv run mono tasks undo
+uv run mono tasks redo              # takes that undo back
 uv run mono backup
 uv run mono tasks export
 uv run mono tasks export --format taskwarrior
@@ -306,7 +308,8 @@ buttons, and with the script switched off every row shows its own.
 | `e` | Edit text, area, deadline, repeat |
 | `c` | Start the clock on this task, or stop it |
 | `C` | Stop the clock, from any page |
-| `u` | Undo |
+| `u` | Undo: it says what was undone |
+| `U` | Redo: put back what the last undo took away |
 | `r` | Reopen, in Recently closed |
 | `n` | New task: text, area, Enter |
 | `h` `l` | Previous, next list |

@@ -183,7 +183,17 @@ def test_one_key_decides_the_focused_row_and_the_focus_moves_on(page):
     expect(page.locator(".row.focus .text")).to_have_text(texts[1])  # the next row has the focus
     page.keyboard.press("u")
     expect_left(page, start)
-    expect(flash(page)).to_contain_text("Undid: move.")
+    expect(flash(page)).to_have_text(f"Undid move: “{texts[0]}”.")
+    expect(page.locator(".row.focus .text")).to_have_text(texts[0])
+    page.keyboard.press("U")  # redo: the move is back, and so is the count
+    expect_left(page, start - 1)
+    expect(flash(page)).to_have_text(f"Redid move: “{texts[0]}”.")
+    expect(page.locator("#redo")).to_have_count(0)
+    page.keyboard.press("U")  # nothing more to put back: the key has nothing to press
+    expect_left(page, start - 1)
+    page.keyboard.press("u")
+    expect_left(page, start)
+    expect(page.locator("#redo")).to_have_count(1)
     expect(page.locator(".row.focus .text")).to_have_text(texts[0])
 
     for gone, key in enumerate("twmsdx", start=1):  # one row each, from the top
@@ -255,7 +265,7 @@ def test_u_reaches_undo_from_any_list_and_r_reopens(page):
     expect(page.locator(".row")).to_have_count(closed - 1)
     page.keyboard.press("u")
     expect(page.locator(".row")).to_have_count(closed)
-    expect(flash(page)).to_contain_text("Undid: reopen.")
+    expect(flash(page)).to_contain_text("Undid reopen: “")
 
 
 # --- the edit form ---------------------------------------------------------------------

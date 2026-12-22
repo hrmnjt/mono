@@ -101,6 +101,21 @@ like `20261221.md` does not stop it, but the dry run and `mono doctor` say so.
 undone stays in the table with a fourth, internal status, `void`. It appears
 in no list and is not exported to Taskwarrior.
 
+**Undo says what it undid.** On a page: the decision and the task's text, or
+"the import of 78 tasks". On the command line: the decision and the task's
+id. Undo reaches whatever was decided last, from any page, the command line
+or another device, so one word was not enough to know what had just changed.
+
+**Redo.** `U` takes the latest undo back, so one `u` too many does not lose a
+task that was just typed or edited. A void task is in no list, and there was
+no other way to it. Redo is logged like everything else: a new group, kind
+`redo`, whose `undoes` names the undo it takes back. Nothing in the log is
+rewritten. From then on that undo no longer stands, so the decision counts
+again, and the next `u` undoes it again. Redo goes as deep as the undos did,
+in the opposite order. A new decision ends it: what was undone before that
+decision cannot be put back, because the tasks have moved on. The button is
+on the page only while there is something to put back.
+
 **The next occurrence.** Closing a repeating task writes two changes in one
 group: the close, from whoever closed it, and the creation of the next task,
 kind `next`, source `rule`. One undo takes both back. The next task copies the
