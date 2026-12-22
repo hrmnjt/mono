@@ -447,8 +447,16 @@ def rows(conn, tasks: list[Task], today: date) -> list[Row]:
 # --- for `mono doctor` and `mono report`: counts and shapes, never values ---------------
 
 
+def sound(conn) -> bool:
+    """Whether every task is what its change log says it is."""
+    return replay(conn) == snapshot(conn)
+
+
+db.SOUND.append(sound)  # an update to the store is refused if it would break this
+
+
 def checks(home, conn) -> list[tuple[str, str]]:
-    if replay(conn) == snapshot(conn):
+    if sound(conn):
         return [("ok", "every task matches its change log")]
     return [("FAIL", "the task table and the change log disagree; restore a backup")]
 

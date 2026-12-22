@@ -5,18 +5,21 @@ module; this module owns the file and its history.
 """
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from mono.core import clock
+from mono.core import clock, safe
 from mono.core.home import BACKUP_DIR, DB_FILE
 from mono.core.safe import SafeError
 
 KEEP_BACKUPS = 30
 BACKUP_EVERY = timedelta(days=1)  # how often a copy is made without being asked for
 _STAMP = "%Y%m%dT%H%M%S.%fZ"  # in a backup's name: names in this shape sort by time
+# How each part tells that its data is whole. A part adds its own check here, and an
+# update to the store has to pass them all on a copy before the store itself is touched.
+SOUND: list[Callable[[sqlite3.Connection], bool]] = []
 
 # Numbered, forward-only. Migration N is MIGRATIONS[N - 1]; the file records the
 # highest one applied in PRAGMA user_version. Never edit an entry once it has
@@ -140,7 +143,11 @@ def version(conn: sqlite3.Connection) -> int:
 def open_db(
     home: Path, migrations: tuple[tuple[str, ...], ...] | None = None
 ) -> sqlite3.Connection:
-    """Open the store, bringing it up to date first. An existing store is backed up before."""
+    """Open the store, bringing it up to date first.
+
+    An existing store is backed up before an update, and the update is tried on a
+    copy first. If the copy does not come through whole, the store is not touched.
+    """
     steps = MIGRATIONS if migrations is None else migrations
     conn = _connect(home / DB_FILE)
     try:
@@ -149,16 +156,58 @@ def open_db(
             raise SafeError("the data home was written by a newer mono than this one")
         if current < len(steps):
             if current:
+                _rehearse(home, steps)  # raises, and leaves nothing behind, if it fails
                 backup(home, label=f"before-migration-{current + 1}")
-            for number in range(current + 1, len(steps) + 1):
-                with transaction(conn):
-                    for statement in steps[number - 1]:
-                        conn.execute(statement)
-                    conn.execute(f"PRAGMA user_version = {number}")
+            _migrate(conn, steps)
     except BaseException:
         conn.close()
         raise
     return conn
+
+
+def _migrate(conn: sqlite3.Connection, steps: tuple[tuple[str, ...], ...]) -> None:
+    """Apply the migrations a store has not had yet. Each one is all or nothing."""
+    for number in range(version(conn) + 1, len(steps) + 1):
+        with transaction(conn):
+            for statement in steps[number - 1]:
+                conn.execute(statement)
+            conn.execute(f"PRAGMA user_version = {number}")
+
+
+def sound(conn: sqlite3.Connection) -> bool:
+    """Whether a store is whole: SQLite's own checks, then what each part knows of its data."""
+    if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+        return False
+    if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+        return False
+    return all(check(conn) for check in SOUND)
+
+
+def _rehearse(home: Path, steps: tuple[tuple[str, ...], ...]) -> None:
+    """Try an update on a copy of the store, and refuse it if the copy does not come through.
+
+    A migration is only ever tested on invented data. This is where it first meets the
+    owner's, so it meets a copy. The store itself is still as it was when this raises.
+    """
+    trial = backup(home, label="trial")
+    passed = False
+    try:
+        copy = _connect(trial)
+        try:
+            _migrate(copy, steps)
+            passed = sound(copy)
+        finally:
+            copy.close()
+    except Exception as exc:
+        safe.record(home, "migration", exc)  # the detail is for the owner's file only
+    finally:
+        for left in trial.parent.glob(f"{trial.name}*"):  # the copy, and a journal beside it
+            left.unlink()
+    if not passed:
+        raise SafeError(
+            "this version's change to the store failed on a copy, so the store was not touched; "
+            "go back to the mono you had before, and run `mono report`"
+        )
 
 
 @contextmanager

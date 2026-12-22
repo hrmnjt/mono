@@ -10,6 +10,7 @@ from mono import cli
 from mono.core import clock, db
 from mono.core import home as homes
 from mono.core.home import cloud_mark
+from mono.core.safe import SafeError
 from mono.tasks import store
 from mono.web.app import create_app
 from tests.conftest import Client
@@ -182,3 +183,116 @@ def test_serve_makes_the_days_backup_as_it_starts(home, conn, run, monkeypatch):
 )
 def test_a_cloud_folder_is_known_by_its_whole_name(tmp_path, folder, mark):
     assert cloud_mark(tmp_path / folder / "home") == mark
+
+
+# --- an update to the store is tried on a copy first -----------------------------------------
+
+MARK = "mzqleakstore"
+GOOD = ("CREATE TABLE extra (n INTEGER) STRICT",)
+REFUSED = "this version's change to the store failed on a copy, so the store was not touched"
+
+
+def raw(home, sql: str) -> list[tuple]:
+    conn = sqlite3.connect(home / "mono.db")
+    try:
+        return conn.execute(sql).fetchall()
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def lived(home):
+    """A data home at this version with a few tasks and some history."""
+    with db.session(home) as conn:
+        first = make(conn, f"Renew the passport {MARK}")
+        make(conn, f"Renew the passport {MARK}", "personal")
+        store.act(conn, first, "week", CLI)
+    return home
+
+
+def test_a_good_update_is_applied_after_it_passed_on_a_copy(lived, monkeypatch):
+    now = len(db.MIGRATIONS)
+    monkeypatch.setattr(db, "MIGRATIONS", (*db.MIGRATIONS, GOOD, ("ALTER TABLE extra ADD m TEXT",)))
+    with db.session(lived) as conn:
+        assert db.version(conn) == now + 2 and db.sound(conn)
+        assert conn.execute("SELECT n, m FROM extra").fetchall() == []
+    # One copy from before the update is kept. The copy it was tried on is gone.
+    left = sorted(path.name.split("-2026")[0] for path in (lived / "backups").iterdir())
+    assert left == [f"before-migration-{now + 1}"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "UPDATE tasks SET text = 'changed by the update'",  # the tasks no longer match their log
+        "CREATE UNIQUE INDEX one_of_each ON tasks (text)",  # fails on data the tests never had
+        "DELETE FROM settings; DROP TABLE no_such_table",  # fails part of the way through
+        "UPDATE tasks SET area = 'elsewhere'",  # breaks a rule of the table
+    ],
+)
+def test_an_update_that_fails_on_a_copy_leaves_the_store_untouched(lived, run, monkeypatch, bad):
+    now = len(db.MIGRATIONS)
+    before = raw(lived, "SELECT * FROM tasks") + raw(lived, "SELECT * FROM changes")
+    monkeypatch.setattr(db, "MIGRATIONS", (*db.MIGRATIONS, GOOD, tuple(bad.split("; "))))
+
+    for command in (["tasks", "list"], ["tasks", "add", "x", "--area", "work"]):
+        result = run(*command, home=lived)
+        assert result.code == 2 and REFUSED in result.err, command
+        assert "go back to the mono you had before, and run `mono report`" in result.err
+    # A backup can still be made: it copies the store as it is and updates nothing.
+    assert run("backup", home=lived).code == 0
+    [copy] = (lived / "backups").glob("mono-*.db")
+    saved = sqlite3.connect(copy)
+    assert saved.execute("PRAGMA user_version").fetchone()[0] == now
+    saved.close()
+    assert raw(lived, "PRAGMA user_version") == [(now,)]  # not even the good half was applied
+    assert raw(lived, "SELECT * FROM tasks") + raw(lived, "SELECT * FROM changes") == before
+    assert raw(lived, "SELECT name FROM sqlite_master WHERE name = 'extra'") == []
+    # However often it is tried, nothing piles up: no trial copy, no copy "from before".
+    assert [path.name for path in (lived / "backups").iterdir() if "mono-" not in path.name] == []
+
+    # What can be pasted says that it happened and where, and holds nothing of the owner's.
+    doctor, report = run("doctor", home=lived), run("report", home=lived)
+    assert f"FAIL the store cannot be checked: {REFUSED}" in doctor.out
+    assert " migration: " in report.out or "FAIL the store cannot be checked" in report.out
+    assert MARK not in doctor.text + report.text + (lived / "errors.log").read_text()
+
+    # The mono from before still opens it, and a later, mended update goes through.
+    monkeypatch.undo()
+    with db.session(lived) as conn:
+        assert db.version(conn) == now and db.sound(conn)
+    monkeypatch.setattr(db, "MIGRATIONS", (*db.MIGRATIONS, GOOD))
+    with db.session(lived) as conn:
+        assert db.version(conn) == now + 1
+
+
+def test_serve_does_not_start_on_an_update_that_failed_on_a_copy(lived, run, monkeypatch):
+    started = []
+    monkeypatch.setattr(cli.web, "server", lambda home, port: started.append(port))
+    monkeypatch.setattr(db, "MIGRATIONS", (*db.MIGRATIONS, ("UPDATE tasks SET text = 'x'",)))
+    result = run("serve", home=lived)
+    assert result.code == 2 and REFUSED in result.err and started == []
+
+
+@pytest.mark.parametrize("verdict", [False, "raises"])
+def test_each_part_has_a_say_in_whether_an_update_went_well(lived, monkeypatch, verdict):
+    def my_data_is_whole(conn) -> bool:
+        if verdict == "raises":
+            raise RuntimeError(f"cannot tell {MARK}")
+        return verdict
+
+    monkeypatch.setattr(db, "SOUND", [*db.SOUND, my_data_is_whole])
+    monkeypatch.setattr(db, "MIGRATIONS", (*db.MIGRATIONS, GOOD))
+    with pytest.raises(SafeError, match=REFUSED):
+        db.session(lived).__enter__()
+    assert raw(lived, "PRAGMA user_version") == [(len(db.MIGRATIONS) - 1,)]
+    assert store.sound in db.SOUND  # the tasks are one of the parts that are asked
+
+
+def test_a_new_data_home_needs_no_rehearsal(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "SOUND", [lambda conn: False])  # would refuse any update
+    fresh = tmp_path / "fresh"
+    homes.create(fresh)
+    with db.session(fresh) as conn:  # nothing is there to lose, so nothing is tried first
+        assert db.version(conn) == len(db.MIGRATIONS)
+    assert list((fresh / "backups").iterdir()) == []
