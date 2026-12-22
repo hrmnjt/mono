@@ -54,8 +54,12 @@ def doctor(home: Path, checks: Iterable[Callable[[Path, sqlite3.Connection], lis
                 )
             else:
                 out.append(("ok", "the store passes SQLite's integrity checks"))
-            for check in checks:
-                out.extend(check(home, conn))
+            for check in checks:  # each part's own: one that fails does not hide the rest
+                try:
+                    out.extend(check(home, conn))
+                except Exception as exc:
+                    summary = safe.record(home, "doctor", exc)
+                    out.append(("FAIL", f"a check could not be made: {summary}"))
     except Exception as exc:
         out.append(("FAIL", f"the store cannot be checked: {safe.record(home, 'doctor', exc)}"))
     out.append(_backups(home))

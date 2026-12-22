@@ -114,3 +114,26 @@ Taskwarrior has no field for it.
 **Reports.** `mono report` counts spans, tasks and days, gives the shortest,
 middle and longest span in minutes, and counts spans over 12 hours, which
 usually mean a clock was left running. It never says what was timed.
+
+### When time tracking cannot be read
+
+The clock is on every page and the totals are on every row, so a fault in time
+tracking would otherwise be a fault in everything. It is kept apart instead,
+as the calendar is on the Today page.
+
+- A page asks `spans.glance` for the clock and the totals. If that fails, the
+  page shows its tasks, says in one safe line that time tracking could not be
+  read, and leaves out the clock bar, the totals and the `c` button. A button
+  that would only fail is not offered.
+- After a task changes, `spans.after` stops a clock whose task is no longer
+  open. The task has changed by then. If the clock cannot be checked, the
+  message says so beside what did happen: a change that was made is never
+  reported as an error.
+- `mono tasks list` lists the tasks without times and says why on standard
+  error. `mono tasks done`, `undo` and the rest do their work and say the
+  clock could not be checked.
+- The Time page and the `mono time` commands are time tracking itself. They
+  fail with the usual safe line.
+- Each failure is recorded as `time` in the journal that `mono report` reads,
+  with the detail in the owner's file only.
+

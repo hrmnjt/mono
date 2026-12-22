@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from mono import cli
-from mono.core import clock, db
+from mono.core import clock, db, report
 from mono.core import home as homes
 from mono.core.home import cloud_mark
 from mono.core.safe import SafeError
@@ -296,3 +296,18 @@ def test_a_new_data_home_needs_no_rehearsal(tmp_path, monkeypatch):
     with db.session(fresh) as conn:  # nothing is there to lose, so nothing is tried first
         assert db.version(conn) == len(db.MIGRATIONS)
     assert list((fresh / "backups").iterdir()) == []
+
+
+def test_a_check_that_fails_does_not_hide_the_checks_after_it(lived):
+    def broken(home, conn):
+        raise RuntimeError(f"cannot check {MARK}")
+
+    def fine(home, conn):
+        return [("ok", "a part after the broken one was still checked")]
+
+    lines = report.doctor(lived, (broken, store.checks, fine))
+    assert ("ok", "every task matches its change log") in lines
+    assert ("ok", "a part after the broken one was still checked") in lines
+    [failed] = [message for level, message in lines if level == "FAIL"]
+    assert failed.startswith("a check could not be made: unexpected RuntimeError at ")
+    assert MARK not in str(lines) and MARK in (lived / "detail.log").read_text()
