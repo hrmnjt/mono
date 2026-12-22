@@ -36,6 +36,11 @@ def texts(html: str) -> list[str]:
     return re.findall(r'<span class="text">(.*?)</span>', html)
 
 
+def said(client, page: str = "/comb") -> list[str]:
+    """What the page says about the write before it."""
+    return re.findall(r'<p class="flash" role="status">(.*?)</p>', client.get(page).text)
+
+
 # --- every key has a control, and every control does what the key says ---------------
 
 
@@ -130,6 +135,49 @@ def test_u_undoes_the_latest_action_and_says_so(client, conn, task):
     client.post("/undo", {"next": "comb"})
     client.post("/undo", {"next": "comb"})
     assert "Nothing to undo." in client.get("/comb").text
+
+
+def test_messages_come_out_in_the_order_things_happened_and_only_once(client, conn, task):
+    """Two writes whose pages never loaded: a closed tab, two tabs, or two devices."""
+    make(conn, "Added by mistake", do_on=TODAY)
+    client.post("/undo", {"next": "comb"})
+    act(client, task, "fly")
+    assert said(client) == ["Undid: create.", "that is not an action mono knows"]
+    assert said(client) == [] and said(client, "/later") == []  # nothing waits for a later page
+
+
+def test_a_message_whose_page_never_loaded_is_not_shown_long_after(client, conn, task, at):
+    at("09:00:00")
+    act(client, task, "fly")
+    at("09:00:50")
+    act(client, task, "fly")
+    at("09:01:10")  # the first has waited over a minute, the second has not
+    assert said(client) == ["that is not an action mono knows"]
+    act(client, task, "fly")
+    at("17:00")
+    assert said(client) == []
+
+
+def test_reopening_a_repeating_task_says_what_became_of_its_repeat(client, conn):
+    task = make(conn, "Send the weekly update", "work", do_on=TODAY, repeat={"every": "day"},
+                series=store.new_id())  # fmt: skip
+    act(client, task, "done")
+    assert said(client) == ["It repeats: the next one is for 2026-12-22."]
+    client.post(f"/tasks/{task}/act", {"action": "reopen", "next": "closed"})
+    assert said(client, "/closed") == [
+        "Reopened without its repeat, because the next one in the series is already open. "
+        "To put it back as it was, undo this now."
+    ]
+    assert store.get(conn, task).repeat is None
+    # When the series has not gone on, the task keeps its rule and there is nothing to say.
+    following = next(t for t in store.lists(conn, TODAY)["later"] if t.series)
+    act(client, following.id, "drop")
+    client.post("/undo", {"next": "comb"})
+    ended = make(conn, "Water the plants", "personal", do_on=TODAY, repeat={"every": "day"},
+                 series=store.new_id(), status="done")  # fmt: skip
+    said(client)
+    client.post(f"/tasks/{ended}/act", {"action": "reopen", "next": "closed"})
+    assert said(client, "/closed") == [] and store.get(conn, ended).repeat == {"every": "day"}
 
 
 def test_e_edits_text_area_and_deadline(client, conn, task):
@@ -253,6 +301,25 @@ def test_the_add_box_makes_a_task_for_today_unless_a_day_is_given(client, conn):
     assert texts(client.get("/later").text) == ["Plan the offsite"]
     [today] = store.lists(conn, TODAY)["today"]
     assert (today.do_on, today.area, today.source) == (TODAY, "personal", "manual")
+
+
+def test_adding_a_task_that_will_not_be_on_the_page_says_where_it_went(client, conn):
+    client.post("/tasks", {"text": "For today", "area": "work"})
+    assert said(client, "/today") == []  # it is on the page: nothing to say
+    client.post("/tasks", {"text": "For the new year", "area": "work", "on": "2027-01-09"})
+    assert said(client, "/today") == ["Added for Saturday 9 January. It is in Later."]
+    client.post("/tasks", {"text": "Forgotten last week", "area": "work", "on": "2026-12-14"})
+    assert said(client, "/today") == [
+        "Added for Monday 14 December, which has passed. It is in the comb."
+    ]
+    client.post("/area", {"area": "work", "next": "today"})
+    client.post("/tasks", {"text": "Book the dentist", "area": "personal"})
+    hidden = "It is a personal task, and the area switch is hiding those."
+    assert said(client, "/today") == [hidden]
+    client.post("/tasks", {"text": "Renew the passport", "area": "personal", "on": "2027-01-09"})
+    assert said(client, "/today") == ["Added for Saturday 9 January. It is in Later.", hidden]
+    client.post("/tasks", {"text": "Send the report", "area": "work"})
+    assert said(client, "/today") == []
 
 
 @pytest.mark.parametrize(

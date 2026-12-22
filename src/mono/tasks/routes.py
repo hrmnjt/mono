@@ -1,6 +1,6 @@
 """The pages. Every write is a form post that answers with a redirect to a page."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Request
@@ -15,6 +15,7 @@ from mono.tasks import store
 from mono.time import spans
 
 WEB = "user:web"  # how the change log names this entry point
+SAID_WITHIN = timedelta(minutes=1)  # a message waits this long for the page that follows
 PAGES = {
     "comb": "Comb",
     "today": "Today",
@@ -82,11 +83,23 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         when=when, deadline=deadline, repeats=store.repeat_phrase, duration=spans.words,
         hhmm=lambda moment: f"{moment:%H:%M}", weekday=weekday, since=since,
     )  # fmt: skip
-    flash: list[str] = []  # one message for the next page: one user, one process
+    waiting: list[tuple[datetime, str]] = []  # messages for the next page: one user, one process
 
     def say(*messages: str) -> None:
+        """Keep a message for the page that follows this write."""
         if any(messages):
-            flash.append(" ".join(message for message in messages if message))
+            waiting.append((clock.now(), " ".join(message for message in messages if message)))
+
+    def said() -> list[str]:
+        """Everything waiting, in the order it happened. Nothing is kept for a later page.
+
+        The page that follows a write loads at once. A message still waiting after a
+        minute never had its page, and would only confuse the one it turned up on.
+        """
+        now = clock.now()
+        fresh = [message for at, message in waiting if abs(now - at) <= SAID_WITHIN]
+        waiting.clear()
+        return fresh
 
     def back(form) -> Response:
         page = form.get("next") if form.get("next") in PAGES else "comb"
@@ -122,7 +135,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             "sections": [
                 (title, store.rows(conn, tasks, today)) for title, tasks in sections if tasks
             ],
-            "flash": flash.pop() if flash else None,
+            "flash": said(),
             "clock": spans.running(conn),
             "timed": spans.totals(conn),
             "weeks": spans.weeks(conn, today, area, back) if timing else [],
@@ -163,9 +176,18 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         try:
             with db.session(home) as conn:
                 text, area = str(form.get("text", "")), str(form.get("area", ""))
-                store.add(conn, text, area, WEB, _day(form.get("on")))
+                today, switch = clock.today(), store.area_switch(conn)
+                day = _day(form.get("on")) or today
+                store.add(conn, text, area, WEB, day)
+                # This answers with the Today page. Say so when the task will not be on it.
+                if day > today:
+                    say(f"Added for {weekday(day)}. It is in Later.")
+                elif day < today:
+                    say(f"Added for {weekday(day)}, which has passed. It is in the comb.")
+                if switch not in (None, area):
+                    say(f"It is a {area} task, and the area switch is hiding those.")
         except SafeError as exc:
-            flash.append(exc.safe())
+            say(exc.safe())
         return RedirectResponse("/today", 303)
 
     @routes.post("/tasks/{task_id}/act")
@@ -183,11 +205,18 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                     late = "The clock was no longer on that task, so nothing was stopped."
                     say(late if kept is None else spans.stopped(kept))
                 else:
+                    was = store.get(conn, task_id)
                     following = store.act(conn, task_id, action, WEB, _day(form.get("on")))
                     repeats = f"It repeats: the next one is for {following}." if following else ""
-                    say(repeats, spans.stopped(spans.settle(conn)))
+                    alone = ""
+                    if action == "reopen" and was.repeat and not store.get(conn, task_id).repeat:
+                        alone = (
+                            "Reopened without its repeat, because the next one in the series "
+                            "is already open. To put it back as it was, undo this now."
+                        )
+                    say(repeats, alone, spans.stopped(spans.settle(conn)))
         except SafeError as exc:
-            flash.append(exc.safe())
+            say(exc.safe())
         return back(form)
 
     @routes.post("/undo")
@@ -211,7 +240,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 minutes = spans.add(conn, str(form.get("task", "")), day, start, stop)
                 say(f"Added {spans.words(minutes)} on {weekday(day)}.")
         except SafeError as exc:
-            flash.append(exc.safe())
+            say(exc.safe())
         return RedirectResponse("/time", 303)
 
     @routes.post("/time/{span_id}")
@@ -228,7 +257,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                     start, stop = str(form.get("start", "")), str(form.get("stop", ""))
                     spans.change(conn, int(span_id), start, stop, _day(form.get("day")))
         except SafeError as exc:
-            flash.append(exc.safe())
+            say(exc.safe())
         back = _back(form.get("back"))
         return RedirectResponse(f"/time?back={back}" if back else "/time", 303)
 
