@@ -98,6 +98,12 @@ Conventions that follow from the rules:
   change log, and undo does not reach it.
 - **Tasks change through `mono.tasks.store.write` only.** It applies the change
   and appends to the change log in one transaction.
+- **A migration is tried on a copy of the store before the store.** The tests
+  only ever see invented data, so `mono.core.db.open_db` runs the pending
+  migrations on a copy and asks every check in `db.SOUND` whether the copy is
+  whole. A part that keeps data adds its check to that list. A migration that
+  comes with a new part only adds tables and columns; changing what is already
+  there is a later migration of its own.
 - **An export holds every task.** It goes under `exports/` in the data home, or
   to a path outside every git work tree. `mono tasks restore` loads one into
   an empty store and is the only write that bypasses `store.write`: it puts

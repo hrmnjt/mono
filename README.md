@@ -328,8 +328,14 @@ task, then drop the task.
 home and keeps the last 30. mono also makes that copy itself, so there is one
 without anyone remembering: when `mono serve` starts, and as a page is shown,
 whenever the newest copy is more than a day old. If it cannot, the page says
-so. It makes another copy before it changes the store's layout after an
-update. `mono doctor` says how old the newest copy is.
+so. `mono doctor` says how old the newest copy is.
+
+When a new version of mono needs to change the store's layout, it tries the
+change on a copy first and checks the copy: SQLite's own checks, and every
+task against its change log. Only then does it keep a copy from before and
+change the store itself. If the copy does not come through, the store is left
+exactly as it was and mono says so and stops. Go back to the mono you had,
+which still opens the store, and run `mono report`.
 
 **Those copies are on the same disk as the data. Backing up off this machine,
 encrypted, is your job.** mono makes no network connection and will not do it
