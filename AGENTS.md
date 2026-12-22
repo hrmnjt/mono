@@ -120,6 +120,13 @@ uv run mono demo "$(mktemp -d)/demo"   # an invented data home and notes folder
   is a GitHub ruleset, and `.github/rulesets/main.json` is a copy of it for
   the record. GitHub does not read that file. After changing the rule in the
   repository's settings, update the copy.
+- `tests/test_browser.py` tries the pages in a real browser and is opt-in:
+  `uv run --group browser pytest tests/test_browser.py`. Run it after changing
+  `app.js`, a template or the site checks. Playwright is pinned in its own
+  dependency group, which `uv sync` does not install, and nothing under
+  `src/mono` imports it. Fetching a browser (`playwright install chromium`) is
+  a download made by a development tool at the owner's choice. The app itself
+  still makes no request.
 - htmx is vendored at `src/mono/web/static/htmx.min.js`. A test pins its
   SHA-256. To update it, download the release from the npm registry, check the
   registry's integrity hash, replace the file and the pinned hash, and say so
