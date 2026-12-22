@@ -16,6 +16,7 @@ from mono.core import db
 from mono.core import home as homes
 from mono.core.safe import SafeError
 from mono.tasks import importer, store
+from mono.web import app as web
 
 MARK_TEXT = "mzqleaktext"  # in ordinary task text: fine on screen, never in safe output
 MARK_LINE = "mzqleakline"  # in lines mono cannot read or must ignore: printed nowhere
@@ -63,7 +64,8 @@ def build(target: Path, seed: int, today: date) -> tuple[Path, Path]:
     homes.create(
         home,
         importer.SETTINGS.format(folder=json.dumps(str(notes)), extra=json.dumps([EXTRA]))
-        + events.SETTINGS.format(folder=json.dumps(str(target / CALENDAR))),
+        + events.SETTINGS.format(folder=json.dumps(str(target / CALENDAR)))
+        + web.SETTINGS.format(host='""'),
     )
     with db.session(home) as conn:  # a few tasks made in mono itself, so every page has a row
         day = lambda n: today + timedelta(days=n)  # noqa: E731

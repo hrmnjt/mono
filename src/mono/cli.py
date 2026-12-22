@@ -17,7 +17,7 @@ from mono.time import spans
 from mono.web import app as web
 
 CLI = "user:cli"  # how the change log names this entry point
-CHECKS = (store.checks, importer.checks, events.checks)
+CHECKS = (store.checks, importer.checks, events.checks, web.checks)
 SECTIONS = (
     ("tasks", store.section),
     ("notes", importer.section),
@@ -38,7 +38,8 @@ class _Parser(argparse.ArgumentParser):
 
 def _init(args, home: Path) -> int:
     settings = importer.SETTINGS.format(folder='""', extra="[]")
-    created = homes.create(home, settings + events.SETTINGS.format(folder='""'))
+    settings += events.SETTINGS.format(folder='""') + web.SETTINGS.format(host='""')
+    created = homes.create(home, settings)
     with db.session(home) as conn:
         version = db.version(conn)
     print(f"{'Created the' if created else 'Already a'} data home. Schema version {version}.")
@@ -69,7 +70,10 @@ def _report(args, home: Path) -> int:
 def _serve(args, home: Path) -> int:
     with db.session(homes.require(home)):
         pass  # bring the store up to date now, so a failure shows here
+    tunnel = web.tunnel_host(home)  # a setting that cannot be used stops it here
     print(f"mono is at http://{web.HOST}:{args.port}/ (Ctrl+C stops it)")
+    if tunnel:
+        print("It also answers to the tunnel host name in config.toml.")
     try:
         web.server(home, args.port).run()
     except SystemExit as exc:

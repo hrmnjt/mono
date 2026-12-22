@@ -30,7 +30,9 @@ The rules are in `AGENTS.md`, each with a test behind it. In short:
 - The data lives in one folder, the **data home**, named by `MONO_HOME` or
   `--home`. There is no default, and mono refuses a folder inside a git
   repository.
-- The web app listens on `127.0.0.1` only. That is fixed in the code. It
+- The web app listens on `127.0.0.1` only. That is fixed in the code. To use
+  it from another device you run a tunnel yourself, behind a sign-in: see
+  "Reaching mono from another device". It
   makes no outbound request of any kind, and no page loads anything from
   another host. htmx is a file in this repository. It never fetches a
   calendar: it reads files that are already on this machine.
@@ -203,6 +205,79 @@ uv run mono time start 3f2a      # a task id, or any unique start of one
 uv run mono time stop
 uv run mono time list            # this week and last; it prints your tasks
 ```
+
+## Reaching mono from another device
+
+mono stays on this machine, with its data. To open it from a phone or another
+computer, a tunnel on this machine can publish it under a host name of yours,
+with a sign-in in front. This is set up outside mono. What follows is for
+Cloudflare Tunnel with Cloudflare Access. It was written from Cloudflare's
+documentation and has not been run end to end, so check each step as you go.
+
+What changes when you do this:
+
+- Pages and what you type pass through Cloudflare's network. It decrypts them
+  on its side to pass them on, so it could read them. mono stores nothing
+  there, and the data home stays on this machine.
+- It works only while this machine is awake and both `mono serve` and the
+  tunnel are running.
+- Anyone who can pass the sign-in can read and change everything.
+
+Steps:
+
+1. **Put the sign-in in place first.** In Cloudflare Zero Trust, add a
+   self-hosted Access application for the host name you will use, such as
+   `mono.example.com`, with a policy that allows only you. Note the
+   application's Audience (AUD) tag and your team name.
+2. **Create the tunnel** on this machine with `cloudflared`, a program from
+   Cloudflare that you install yourself:
+
+   ```sh
+   cloudflared tunnel login
+   cloudflared tunnel create mono
+   cloudflared tunnel route dns mono mono.example.com
+   ```
+
+3. **Point it at mono and make it check the sign-in.** In the tunnel's
+   `config.yml`:
+
+   ```yaml
+   tunnel: <the tunnel's id>
+   credentials-file: <the path `tunnel create` printed>
+   ingress:
+     - hostname: mono.example.com
+       service: http://127.0.0.1:8321
+       originRequest:
+         access:
+           required: true
+           teamName: <your team name>
+           audTag:
+             - <the application's AUD tag>
+     - service: http_status:404
+   ```
+
+   The `access` part makes `cloudflared` verify each request's sign-in token
+   before it reaches mono. Do not leave it out: it is the lock.
+4. **Tell mono the name.** In `config.toml` in the data home:
+
+   ```toml
+   [tunnel]
+   host = "mono.example.com"
+   ```
+
+   Then start `mono serve` again, and run `cloudflared tunnel run mono`.
+5. **Check it.** Open the name in a private window: Cloudflare's sign-in must
+   come before anything of mono's. `mono doctor` warns that a tunnel is named,
+   as a reminder.
+
+mono still listens on `127.0.0.1` only. With the name set, it answers requests
+addressed to that one name as well, and only when they carry the token header
+Cloudflare Access adds. That catches a tunnel set up with no sign-in at all.
+It is a seat belt: mono does not verify the token, `cloudflared` does.
+
+If a page looks wrong through the tunnel, turn off Cloudflare features that
+rewrite pages or add scripts to them for that host name. mono's pages are
+meant to arrive as mono wrote them.
 
 ## Keys
 

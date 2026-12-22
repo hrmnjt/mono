@@ -219,6 +219,135 @@ def test_a_write_from_the_app_itself_passes_the_fence(client):
     assert client.post("/undo", headers={"sec-fetch-site": "same-origin"}).status == 303
 
 
+# --- the one other host name: a tunnel on this machine --------------------------------------
+
+TUNNEL = "mono.example.com"
+SIGNED_IN = {web.ACCESS_TOKEN: "a-token-the-tunnel-has-already-checked"}
+
+
+def name_the_tunnel(home, value: str = f'"{TUNNEL}"') -> None:
+    config = home / "config.toml"
+    text = config.read_text()
+    assert text.count('host = ""') == 1  # `mono init` leaves the tunnel unnamed
+    config.write_text(text.replace('host = ""', f"host = {value}"))
+
+
+@pytest.fixture
+def tunnelled(home) -> Client:
+    """The app as a tunnel reaches it: addressed by the name the owner set."""
+    name_the_tunnel(home)
+    return Client(web.create_app(home), host=TUNNEL)
+
+
+def test_with_no_tunnel_named_its_host_name_is_refused_like_any_other(home):
+    assert web.tunnel_host(home) is None
+    there = Client(web.create_app(home), host=TUNNEL)
+    assert there.get("/today", headers=SIGNED_IN).status == 421
+    assert there.post("/undo", headers=SIGNED_IN | {"origin": f"https://{TUNNEL}"}).status == 421
+
+
+def test_the_tunnel_name_is_served_once_the_owner_names_it(tunnelled, home):
+    assert tunnelled.get("/today", headers=SIGNED_IN).status == 200
+    shouted = Client(web.create_app(home), host=TUNNEL.upper())
+    assert shouted.get("/today", headers=SIGNED_IN).status == 200
+    # Loopback is served as before, and needs no token.
+    assert Client(web.create_app(home)).get("/today").status == 200
+
+
+@pytest.mark.parametrize("token", [None, ""])
+def test_a_request_through_the_tunnel_with_no_sign_in_token_is_refused(tunnelled, token):
+    for response in (
+        tunnelled.get("/today", headers={web.ACCESS_TOKEN: token}),
+        tunnelled.post("/undo", headers={web.ACCESS_TOKEN: token, "origin": f"https://{TUNNEL}"}),
+    ):
+        assert response.status == 403
+        assert response.text == "mono refuses a tunnel with no sign-in before it.\n"
+
+
+@pytest.mark.parametrize(
+    "host",
+    [f"{TUNNEL}:8321", f"{TUNNEL}:443", f"evil.{TUNNEL}", f"{TUNNEL}.evil.example",
+     f"x{TUNNEL}", "example.com", "evil.example", "192.168.1.20:8321", ""],
+)  # fmt: skip
+def test_naming_a_tunnel_lets_in_that_one_name_and_no_other(home, host):
+    name_the_tunnel(home)
+    assert Client(web.create_app(home), host=host).get("/today", headers=SIGNED_IN).status == 421
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"origin": f"https://{TUNNEL}"},
+        {"origin": f"https://{TUNNEL}", "sec-fetch-site": "same-origin"},
+        {"origin": "null", "sec-fetch-site": "same-origin"},  # a form sent without the script
+        {"origin": None, "sec-fetch-site": "same-origin"},
+    ],
+)
+def test_a_write_from_the_apps_own_page_passes_through_the_tunnel(tunnelled, headers):
+    assert tunnelled.post("/undo", headers=SIGNED_IN | headers).status == 303
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"origin": f"http://{TUNNEL}"},  # the tunnel's pages are https
+        {"origin": f"https://{TUNNEL}:8443"},
+        {"origin": f"https://evil.{TUNNEL}"},
+        {"origin": "https://evil.example"},
+        {"origin": "http://127.0.0.1:8321"},  # a page of the local app is another origin
+        {"origin": "null"},
+        {"origin": None},
+        {"origin": f"https://{TUNNEL}", "sec-fetch-site": "cross-site"},
+        {"origin": f"https://{TUNNEL}", "sec-fetch-site": "same-site"},  # a sibling host name
+        {"origin": "https://evil.example", "sec-fetch-site": "same-origin"},
+    ],
+)
+def test_a_write_from_another_site_is_refused_through_the_tunnel_too(tunnelled, headers):
+    assert tunnelled.post("/undo", headers=SIGNED_IN | headers).status == 403
+
+
+def test_a_page_reached_through_the_tunnel_cannot_write_to_the_local_address(tunnelled, home):
+    local = Client(web.create_app(home))
+    assert local.post("/undo", headers={"origin": f"https://{TUNNEL}"}).status == 403
+    assert local.post("/undo").status == 303
+
+
+def test_naming_a_tunnel_does_not_change_where_mono_listens(home):
+    name_the_tunnel(home)
+    server = web.server(home, port=0)
+    assert (server.config.host, server.config.proxy_headers) == ("127.0.0.1", False)
+    test_the_server_binds_to_loopback_only(home)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ['"https://mzqleakhost.example.com"', '"mzqleakhost.example.com:443"', '"mzqleakhost"',
+     '"mzqleakhost.example.com/path"', '"*.mzqleakhost.example.com"', '"mzqleakhost.localhost"',
+     '"mzqleakhost.local"', '"192.168.1.20"', '"127.0.0.1"', '"mzqleak host.example.com"',
+     '["mzqleakhost.example.com"]', "7"],
+)  # fmt: skip
+def test_a_tunnel_name_that_is_not_a_bare_host_name_stops_the_app(home, run, value):
+    name_the_tunnel(home, value)
+    with pytest.raises(web.safe.SafeError, match=r"config\.toml: tunnel\.host must be"):
+        web.create_app(home)
+    serve = run("--debug", "serve", home=home)
+    assert serve.code == 2 and "config.toml: tunnel.host must be" in serve.err
+    doctor = run("doctor", home=home)
+    assert doctor.code == 1 and "FAIL config.toml: tunnel.host must be" in doctor.out
+    assert "mzqleak" not in serve.text + doctor.text + run("report", home=home).text
+
+
+def test_doctor_says_a_tunnel_is_named_and_never_names_it(home, run):
+    assert "ok   mono answers to 127.0.0.1 and localhost only" in run("doctor", home=home).out
+    name_the_tunnel(home, '"Mono.Example.com "')  # case and stray spaces are forgiven
+    assert web.tunnel_host(home) == TUNNEL
+    said = run("doctor", home=home).out + run("report", home=home).out
+    assert "warn mono also answers to a tunnel's host name; keep a sign-in in front of it" in said
+    assert "example.com" not in said.lower()
+    (home / "config.toml").write_text("")  # a data home from before there was this setting
+    assert web.tunnel_host(home) is None
+
+
 @pytest.mark.parametrize("method", ["PUT", "DELETE", "PATCH", "OPTIONS"])
 def test_other_methods_are_refused(client, method):
     assert client.request(method, "/").status == 405
