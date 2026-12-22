@@ -4,6 +4,21 @@
 {% include "nav.html" %}
 {% macro total(minutes, areas) %}<span class="count">{{ minutes|duration }}{% for name, part in areas.items() if part and area == "all" %} · {{ name }} {{ part|duration }}{% endfor %}</span>{% endmacro %}
 <main>
+  <form class="add" method="post" action="/time" aria-label="Add time worked without the clock">
+    <select name="task" aria-label="Task" required>
+      <option value="">Add time on…</option>
+      {% for title, tasks in timeable if tasks %}
+      <optgroup label="{{ title }}">
+        {% for task in tasks %}<option value="{{ task.id }}">{{ task.text }}</option>{% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select>
+    <input type="date" name="day" value="{{ today }}" max="{{ today }}" aria-label="Day" required>
+    <input type="time" name="start" aria-label="Started" required>
+    <span>to</span>
+    <input type="time" name="stop" aria-label="Stopped" required>
+    <button>Add time</button>
+  </form>
   {% for week in weeks %}
   <section class="week">
     <h2>{{ week.title }} {{ total(week.minutes, week.areas) }}</h2>
@@ -19,10 +34,13 @@
         </p>
         {% for span in spans %}
         <form class="span" method="post" action="/time/{{ span.id }}">
+          <input type="hidden" name="back" value="{{ back }}">
+          <input type="date" name="day" value="{{ span.start.date() }}" max="{{ today }}" aria-label="Day" required>
           <input type="time" name="start" value="{{ span.start|hhmm }}" aria-label="Started" required>
           <span>to</span>
           <input type="time" name="stop" value="{{ span.stop|hhmm if span.stop else '' }}" aria-label="Stopped"{% if span.stop %} required{% endif %}>
           <span class="timed">{{ span.minutes|duration }}{% if not span.stop %}, running{% endif %}</span>
+          {% if span.long %}<span class="long">over 12 hours: was the clock left running?</span>{% endif %}
           <button>Save</button>
           <button name="remove" value="1" formnovalidate>Remove</button>
         </form>
@@ -33,12 +51,15 @@
     {% endfor %}
   </section>
   {% else %}
-  <p class="quiet">No time on the clock this week or last. Press <kbd>c</kbd> on a task to start it.</p>
+  <p class="quiet">{% if back %}No time in these two weeks.{% else %}No time on the clock this week or last. Press <kbd>c</kbd> on a task to start it.{% endif %}</p>
   {% endfor %}
-  {% if weeks %}
   <p class="quiet">A week begins on Monday. A span belongs to the day it began, and an end
     earlier than the start is the next day. Give a running span an end to stop it there.</p>
-  {% endif %}
+  <nav class="weeks" aria-label="Other weeks">
+    {% if earlier %}<a href="/time?back={{ back + 1 }}">Earlier weeks</a>{% endif %}
+    {% if back > 1 %}<a href="/time?back={{ back - 1 }}">Later weeks</a>{% endif %}
+    {% if back %}<a href="/time">This week and last</a>{% endif %}
+  </nav>
 </main>
 {% include "keys.html" %}
 {% endblock %}

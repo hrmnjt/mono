@@ -67,6 +67,13 @@ event has no area. It is not exported: the files are the owner's already.
 already on that task. Starting on another task stops the first. `C` stops it
 from any page. The store allows one running span, by a unique index.
 
+**A button does what it says.** The control behind `c` posts `start` or
+`stop`, whichever it showed, and the one behind `C` posts `stop` for the task
+it showed. Nothing toggles. A page can be out of date, because the clock can
+change from another tab, another device or the command line. A stop that
+arrives late does nothing and says so, and a start that arrives late leaves
+the clock where it already is.
+
 **A span.** A row in `spans`: a task, a start, and a stop that is empty while
 the clock runs. Moments are kept in UTC to the second and shown by the clock
 on this machine. A span belongs to the day it began here, even when it runs
@@ -82,10 +89,23 @@ page says how long it ran. Undoing the close reopens the task and leaves the
 clock stopped.
 
 **Putting it right.** The Time page shows this week and last, by day and task,
-with totals by area. Each span has its two times of day, a Save and a Remove.
-An end earlier than the start is the next day. Giving a running span an end
-stops it there, which is the fix for a clock left running. A time that has not
-come yet is refused. A week begins on Monday.
+with totals by area. Each span has its day, its two times of day, a Save and a
+Remove. An end earlier than the start is the next day. Giving a running span
+an end stops it there, which is the fix for a clock left running. A time that
+has not come yet is refused. A week begins on Monday.
+
+**A forgotten clock is never out of sight.** The first page always lists the
+running span, under its own week, however long ago it began. A span over 12
+hours is marked with the question of whether the clock was left running.
+
+**Earlier weeks.** The page steps back two weeks at a time (`/time?back=1`),
+and names a week by its Monday. The link is there only when there is earlier
+time to see.
+
+**Time without the clock.** A form at the top of the Time page adds a finished
+span: a task, a day, a start and an end. `mono time add` does the same. The
+task may be closed by now. The page says what was added, because a day far
+back is not on the page that follows.
 
 **Export.** mono's own export carries every span from format version 2, and a
 version 1 file still restores. The Taskwarrior export leaves time out:

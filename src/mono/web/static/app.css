@@ -109,7 +109,9 @@ h3 { margin: 1rem 0 0.25rem; font-size: 0.95rem; font-weight: 600; }
 .text { flex: 1 1 20rem; overflow-wrap: anywhere; }
 .area, .when, .repeat, .moved, .deadline, .timed, .running { font-size: 0.82rem; color: var(--quiet); white-space: nowrap; }
 .timed { font-variant-numeric: tabular-nums; }
-.running { color: var(--accent); font-weight: 600; }
+.running, .long { color: var(--accent); font-weight: 600; }
+.long { font-size: 0.82rem; }
+.weeks { display: flex; gap: 1rem; margin: 1rem 0 0; }
 .area.work { color: var(--work); }
 .area.personal { color: var(--personal); }
 .deadline.soon { color: var(--warn); font-weight: 600; }

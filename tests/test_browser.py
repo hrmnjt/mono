@@ -15,7 +15,7 @@ Without Playwright or without a browser, every test here is skipped and says why
 import os
 import threading
 import time
-from datetime import timedelta
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -385,6 +385,50 @@ def test_the_time_page_puts_a_forgotten_clock_right(page, demo, at):
     span.get_by_role("button", name="Remove").click()
     expect(page.locator("form.span")).to_have_count(0)
     expect(page.locator("main")).to_contain_text("No time on the clock this week or last.")
+
+
+def test_a_stop_key_on_a_page_that_is_out_of_date_never_starts_the_clock(page, demo):
+    page.keyboard.press("c")
+    expect(page.locator(".clock")).to_have_count(1)
+    with db.session(demo[0]) as conn:
+        spans.stop(conn)  # stopped from somewhere else; this page still shows it running
+    late = "The clock was no longer on that task, so nothing was stopped."
+    page.keyboard.press("C")
+    expect(flash(page)).to_have_text(late)
+    expect(page.locator(".clock")).to_have_count(0)
+    with db.session(demo[0]) as conn:
+        assert spans.running(conn) is None
+        spans.start(conn, conn.execute("SELECT id FROM tasks WHERE status = 'open'").fetchone()[0])
+    # Now it runs, on whichever task, and this page does not know. `c` on a row that
+    # says start moves the clock to that row; it does not stop anything by surprise.
+    page.keyboard.press("j")
+    focused = page.locator(".row.focus .text").inner_text()
+    page.keyboard.press("c")
+    expect(page.locator(".clock .text")).to_have_text(focused)
+
+
+def test_time_worked_without_the_clock_is_added_on_the_time_page(page, at):
+    at("17:00")
+    page.goto("/time")
+    form = page.locator("form.add")
+    wanted = form.locator("select[name=task] option").nth(3)
+    text = wanted.inner_text()
+    form.locator("select[name=task]").select_option(wanted.get_attribute("value"))
+    form.locator("input[name=start]").fill("09:00")
+    form.locator("input[name=stop]").fill("10:30")
+    form.get_by_role("button", name="Add time").click()
+    expect(flash(page)).to_contain_text("Added 1h 30m on ")
+    expect(page.locator("main .row .text")).to_have_text(text)
+    span = page.locator("form.span")
+    expect(span.locator(".timed")).to_have_text("1h 30m")
+    expect(page.locator(".clock")).to_have_count(0)  # added time is not a running clock
+    # The same span is moved to the day before from its own row.
+    day = span.locator("input[name=day]")
+    before = date.fromisoformat(day.input_value()) - timedelta(days=1)
+    day.fill(before.isoformat())
+    span.get_by_role("button", name="Save").click()
+    expect(page.locator("form.span input[name=day]")).to_have_value(before.isoformat())
+    expect(page.locator("main h3")).to_contain_text(f"{before:%A} {before.day} {before:%B}")
 
 
 def test_the_calendar_is_on_the_day_page_and_the_keys_pass_it_by(page):

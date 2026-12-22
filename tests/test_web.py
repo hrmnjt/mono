@@ -18,7 +18,7 @@ from tests.test_lists import make
 
 KEYS = {  # key -> the action its control posts
     "t": "today", "1": "tomorrow", "w": "week", "m": "month", "s": "park", "d": "done",
-    "x": "drop", "c": "clock",
+    "x": "drop", "c": "start",
 }  # fmt: skip
 
 

@@ -5,6 +5,7 @@ Moments are kept in UTC, to the second, and shown as the time of day here.
 
 The clock is not in the task change log and `u` does not undo it. A slip is put
 right by stopping within a minute, which keeps nothing, or on the Time page.
+Time worked without the clock is added on that page too.
 """
 
 from dataclasses import dataclass
@@ -35,6 +36,11 @@ class Span:
         """Whole minutes: what is counted and shown."""
         return self.seconds // 60
 
+    @property
+    def long(self) -> bool:
+        """Whether it is long enough to ask if the clock was left running."""
+        return self.minutes > LONG
+
 
 @dataclass(frozen=True)
 class Day:
@@ -46,7 +52,7 @@ class Day:
 
 @dataclass(frozen=True)
 class Week:
-    title: str  # "This week" or "Last week"
+    title: str  # "This week", "Last week", or "Week of 30 November"
     minutes: int
     areas: dict[str, int]
     days: list[Day]  # the days that have any time, newest first
@@ -75,13 +81,15 @@ def running(conn) -> Span | None:
     return next(iter(_spans(conn, "WHERE stop IS NULL")), None)
 
 
-def stop(conn) -> int | None:
-    """Stop the clock. Returns the minutes kept, or None when no clock was running.
+def stop(conn, task_id: str | None = None) -> int | None:
+    """Stop the clock. Returns the minutes kept, or None when there was nothing to stop.
 
+    Given a task, only a clock that is on that task is stopped. A page can be out of
+    date: the clock it shows may have stopped since, or moved to another task.
     Under a minute nothing is kept and 0 is returned: that is how a slip is undone.
     """
     span = running(conn)
-    if span is None:
+    if span is None or task_id not in (None, span.task.id):
         return None
     minutes = max(span.minutes, 0)
     if minutes:
@@ -110,45 +118,65 @@ def start(conn, task_id: str) -> int | None:
     return kept
 
 
-def press(conn, task_id: str) -> int | None:
-    """The clock key on a task: stop its clock if that is running, otherwise start one for it."""
-    was = running(conn)
-    return stop(conn) if was and was.task.id == task_id else start(conn, task_id)
-
-
 def settle(conn) -> int | None:
     """Stop the clock when its task is no longer open: done, dropped, or its creation undone."""
     span = running(conn)
     return stop(conn) if span and span.task.status != "open" else None
 
 
-def change(conn, span_id: int, start: str, end: str) -> None:
-    """Set a span's times of day, as typed on the Time page.
+def _times(day: date, start: str, end: str) -> tuple[datetime, datetime | None]:
+    """A day and two times of day, as typed, as the moments a span begins and ends.
 
-    The span stays on the day it began. An end earlier than the start is the next
-    day. Giving a running span an end stops it, which is how a forgotten clock is fixed.
+    The span begins on that day. An end earlier than the start is the next day.
     """
-    span = next(iter(_spans(conn, "WHERE spans.id = ?", (span_id,))), None)
-    if span is None:
-        raise SafeError("there is no such span of time")
     try:
-        begins = datetime.combine(span.start.date(), time.fromisoformat(start))
-        ends = datetime.combine(span.start.date(), time.fromisoformat(end)) if end else None
+        begins = datetime.combine(day, time.fromisoformat(start))
+        ends = datetime.combine(day, time.fromisoformat(end)) if end else None
     except ValueError as exc:
         raise SafeError("a time of day looks like 09:30") from exc
-    if ends is None and span.stop is not None:
-        raise SafeError("a finished span needs an end")
     if ends == begins:
-        raise SafeError("the end is the same as the start; remove the span instead")
+        raise SafeError("the end is the same as the start")
     if ends and ends < begins:
         ends += timedelta(days=1)
     begins, ends = clock.local(begins), ends and clock.local(ends)
     if max(begins, ends or begins) > clock.now():
         raise SafeError("that time has not come yet")
+    return begins, ends
+
+
+def change(conn, span_id: int, start: str, end: str, day: date | None = None) -> None:
+    """Set a span's times of day, and its day if one is given, as typed on the Time page.
+
+    Giving a running span an end stops it, which is how a forgotten clock is fixed.
+    """
+    span = next(iter(_spans(conn, "WHERE spans.id = ?", (span_id,))), None)
+    if span is None:
+        raise SafeError("there is no such span of time")
+    begins, ends = _times(day or span.start.date(), start, end)
+    if ends is None and span.stop is not None:
+        raise SafeError("a finished span needs an end")
     conn.execute(
         "UPDATE spans SET start = ?, stop = ? WHERE id = ?",
         (_stamp(begins), ends and _stamp(ends), span_id),
     )
+
+
+def add(conn, task_id: str, day: date, start: str, end: str) -> int:
+    """Time worked without the clock: a finished span on a task. Returns its minutes.
+
+    The task may be closed by now, but not void.
+    """
+    task = store.get(conn, task_id)
+    if task.status == "void":
+        raise store.NoSuchTask("there is no such task")
+    begins, ends = _times(day, start, end)
+    if ends is None:
+        raise SafeError("say when it ended as well")
+    conn.execute(
+        "INSERT INTO spans (task_id, start, stop) VALUES (?, ?, ?)",
+        (task.id, _stamp(begins), _stamp(ends)),
+    )
+    return int((ends - begins).total_seconds()) // 60
 
 
 def remove(conn, span_id: int) -> None:
@@ -162,26 +190,56 @@ def totals(conn) -> dict[str, int]:
     return dict(conn.execute(sql, (_stamp(clock.now()),)).fetchall())
 
 
-def weeks(conn, today: date, area: str | None = None) -> list[Week]:
-    """This week and last week, with their totals. A week begins on Monday."""
-    monday = lambda day: day - timedelta(days=day.weekday())  # noqa: E731
+def _monday(day: date) -> date:
+    """The Monday that begins the week a day is in."""
+    return day - timedelta(days=day.weekday())
+
+
+def _pair(today: date, back: int) -> tuple[str, str]:
+    """The two weeks that are `back` steps before this week and last: (from, before)."""
+    newest = _monday(today) - timedelta(weeks=2 * back)
+    edges = (newest - timedelta(weeks=1), newest + timedelta(weeks=1))
+    return tuple(_stamp(clock.local(datetime.combine(edge, time.min))) for edge in edges)
+
+
+def weeks(conn, today: date, area: str | None = None, back: int = 0) -> list[Week]:
+    """Two weeks with their totals, newest first. A week begins on Monday.
+
+    This week and last, or the two weeks `back` steps before them.
+    """
     out = []
-    for began, mine in groupby(days(conn, today, area), key=lambda day: monday(day.day)):
+    for began, mine in groupby(days(conn, today, area, back), key=lambda day: _monday(day.day)):
         mine = list(mine)
         areas = {a: sum(day.areas[a] for day in mine) for a in store.AREAS}
-        title = "This week" if began == monday(today) else "Last week"
+        ago = (_monday(today) - began).days // 7
+        year = "" if began.year == today.year else f" {began.year}"
+        title = f"Week of {began.day} {began:%B}{year}"
+        title = {0: "This week", 1: "Last week"}.get(ago, title)
         out.append(Week(title, sum(areas.values()), areas, mine))
     return out
 
 
-def days(conn, today: date, area: str | None = None) -> list[Day]:
-    """Each day since last week's Monday that has any time, newest first.
+def earlier(conn, today: date, area: str | None = None, back: int = 0) -> bool:
+    """Whether there is any time before the two weeks that `weeks` gives."""
+    sql = (
+        "SELECT 1 FROM spans JOIN tasks ON tasks.id = task_id "
+        "WHERE start < ? AND (? IS NULL OR area = ?) LIMIT 1"
+    )
+    return conn.execute(sql, (_pair(today, back)[0], area, area)).fetchone() is not None
 
-    A span belongs to the day it began.
+
+def days(conn, today: date, area: str | None = None, back: int = 0) -> list[Day]:
+    """Each day in two weeks that has any time, newest first.
+
+    A span belongs to the day it began. This week and last also show the running
+    clock, however long ago it began: that page is where a forgotten one is put right.
     """
-    since = clock.local(datetime.combine(today - timedelta(days=today.weekday() + 7), time.min))
+    since, before = _pair(today, back)
+    where, args = "WHERE start >= ? AND start < ?", (since, before)
+    if not back:
+        where, args = "WHERE start >= ? OR stop IS NULL", (since,)
     found: dict[date, dict[str, list[Span]]] = {}
-    for span in _spans(conn, "WHERE start >= ?", (_stamp(since),)):
+    for span in _spans(conn, where, args):
         if area in (None, span.task.area):
             found.setdefault(span.start.date(), {}).setdefault(span.task.id, []).append(span)
     out = []
