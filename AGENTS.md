@@ -1,7 +1,8 @@
 # Working on mono
 
-Read this before anything else. The full spec is `docs/spec.md`; the task
-design and its decisions are in `docs/tasks-design.md`.
+Read this before anything else. The starting spec is `docs/spec.md`. The task
+design and its decisions are in `docs/tasks-design.md`, and the calendar and
+time tracking are in `docs/calendar-and-time.md`.
 
 mono is one person's private software. A hosted model works on the code. The
 owner's data is as private as their finances and never comes near the model.
@@ -21,7 +22,8 @@ looser rule, stop and ask the owner.
    commit messages. Settings that name their things live in the data home.
    `.gitignore` refuses databases, backups and exports.
 3. **Invented data for everything you do.** `mono demo DIR` builds a complete
-   invented data home and notes folder. Tests and your own checks use only that.
+   invented data home, notes folder and calendar. Tests and your own checks use
+   only that.
 4. **No network.**
    - The web app binds to `127.0.0.1`. That is a constant in the code, not a
      setting. Do not add a bind-address option.
@@ -30,6 +32,8 @@ looser rule, stop and ask the owner.
    - No page loads anything from another host. htmx is vendored.
    - The app makes no outbound request of any kind: no telemetry, update checks,
      fonts or CDNs.
+   - The calendar is read from files in a folder the owner names. mono never
+     fetches one. Do not add a setting that takes an address.
    - A test fails if anything under `src/mono` imports a network client. When a
      local model arrives, one module will be the only exception, and it will
      accept loopback addresses only.
@@ -37,7 +41,8 @@ looser rule, stop and ask the owner.
    normal command output, contains their data. What they might paste to a model
    must not: error messages, logs, `--debug` output, `mono doctor`, `mono report`.
    - There, name a task by id, a source line by file and line number, and a
-     field by name. Show counts and shapes, never values.
+     field by name. Show counts and shapes, never values. A calendar file is
+     named by its position, and an event by its line in that file.
    - A masked sample replaces every letter with `x` and every digit with `9`,
      and keeps punctuation, emoji, spacing and length.
    - Errors raised in this code never interpolate values. Everything is caught
@@ -75,7 +80,14 @@ Conventions that follow from the rules:
   through. Never build a message with an f-string, `%` or `.format`.
 - **A file in the notes is named by `file:line`,** never quoted. Use
   `mono.core.safe.mask` when a shape is needed.
-- **Ask `mono.core.clock` for today.** Never call `date.today()` elsewhere.
+- **Ask `mono.core.clock` for today, for now, and for local time.** Never call
+  `date.today()`, `datetime.now()` or a bare `.astimezone()` elsewhere.
+- **A calendar file is named by its position (`file[2]:83`).** What an event
+  says, where it is, and the name of its time zone go to the screens and
+  nowhere else. A repeat rule's parts are named only from the fixed list in
+  `mono.calendar.events`.
+- **The clock changes through `mono.time.spans` only.** It is not in the task
+  change log, and undo does not reach it.
 - **Tasks change through `mono.tasks.store.write` only.** It applies the change
   and appends to the change log in one transaction.
 - **An export holds every task.** It goes under `exports/` in the data home, or
@@ -93,14 +105,19 @@ exporter.
 
 ## Scope
 
-Build only what `docs/spec.md` section 4 puts in scope. The "Later" list
-(calendar, time tracking, suggestions, finances, notes, phone access) is named
-so that room is left, not so that abstractions are built for it. The "Not
-wanted" list stays not wanted, even when an item looks easy.
+`docs/spec.md` is the starting spec, kept as it was written. Since then the
+owner has asked for two things from its "Later" list, and they are built: the
+calendar, read-only on the Today page, and time tracking, started and stopped
+from a task. Where the spec and this file differ, this file is current.
 
-The owner reads this code. Keep it small and plain: about 2,000 lines of
-Python outside tests. If a change would take it past 3,000, stop and say what
-is costing the lines.
+Build what the owner asks for. The rest of the "Later" list (suggestions,
+finances, notes, marking imported lines, phone access) is named so that room
+is left, not so that abstractions are built for it. The "Not wanted" list
+stays not wanted, even when an item looks easy.
+
+The owner reads this code. Keep it plain. There is no line limit: the owner
+removed the one in section 2 of the spec, and does not want function held back
+to save lines.
 
 ## Working here
 
@@ -109,7 +126,7 @@ uv sync                      # install, from the lock file
 uv run pytest                # all tests, on invented data
 uv run ruff check .          # lint
 uv run ruff format .         # format
-uv run mono demo "$(mktemp -d)/demo"   # an invented data home and notes folder
+uv run mono demo "$(mktemp -d)/demo"   # an invented data home, notes and calendar
 ```
 
 - Run the tests with a temp folder that is outside every git work tree. The

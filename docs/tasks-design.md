@@ -109,7 +109,8 @@ task, the reopened task leaves the series and loses its rule. Undo, used
 straight after the slip, reverses the close exactly.
 
 **mono's own export (spec 5.5).** One JSON file: `format`, `version`, every
-task, void ones included, and every row of the change log. `mono tasks restore
+task, void ones included, and every row of the change log. Version 2 added
+`time`, every span of tracked time; a version 1 file still restores. `mono tasks restore
 FILE` reads it into a new, empty data home. It puts the log back row for row,
 so it is the one write that does not go through `store.write`. It then replays
 the log, and keeps nothing unless the result equals the restored tasks. The

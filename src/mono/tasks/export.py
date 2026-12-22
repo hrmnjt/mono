@@ -123,7 +123,7 @@ def _moment(at: str) -> str:
 
 def _midnight(day: date | None) -> str | None:
     """A calendar day as Taskwarrior keeps it: the start of that day here, in UTC."""
-    return _moment(datetime.combine(day, time.min).astimezone().isoformat()) if day else None
+    return _moment(clock.local(datetime.combine(day, time.min)).isoformat()) if day else None
 
 
 def save(home: Path, data, name: str, out: Path | None = None) -> Path:

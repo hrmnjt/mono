@@ -1,7 +1,8 @@
 # mono
 
-One private place for my tasks. It runs on this machine only, and its first
-part is a task list that makes me decide about every task that has gone stale.
+One private place for my tasks, my calendar and my time. It runs on this
+machine only. Its first part is a task list that makes me decide about every
+task that has gone stale.
 
 - **Comb.** Every task whose day has passed, or that never had one, waits here.
   One key each: today, tomorrow, in a week, in a month, a picked day, someday,
@@ -13,9 +14,14 @@ part is a task list that makes me decide about every task that has gone stale.
 - **Every change is logged and can be undone.** Nothing is ever deleted.
 - **It imports from Markdown notes once,** read-only, and then it is where
   tasks change.
+- **The calendar is on the Today page,** read-only, from `.ics` files in a
+  folder on this machine.
+- **One clock tracks time,** started and stopped from a task, with a Time page
+  for this week and last.
 
-The full description is `docs/spec.md`. The decisions about tasks, and what
-was taken from Taskwarrior and Obsidian Tasks, are in `docs/tasks-design.md`.
+The starting spec is `docs/spec.md`. The decisions about tasks, and what was
+taken from Taskwarrior and Obsidian Tasks, are in `docs/tasks-design.md`. The
+calendar and time tracking are in `docs/calendar-and-time.md`.
 
 ## What it will not do
 
@@ -26,11 +32,13 @@ The rules are in `AGENTS.md`, each with a test behind it. In short:
   repository.
 - The web app listens on `127.0.0.1` only. That is fixed in the code. It
   makes no outbound request of any kind, and no page loads anything from
-  another host. htmx is a file in this repository.
+  another host. htmx is a file in this repository. It never fetches a
+  calendar: it reads files that are already on this machine.
 - Errors, logs, `mono doctor` and `mono report` never contain task text, tags,
-  file names from the notes or settings. They are safe to paste to a hosted
-  model. The screens, `mono tasks list` and the import report do contain
-  tasks, and are not.
+  what a calendar event says, file names from the notes or the calendar, or
+  settings. They are safe to paste to a hosted model. The screens,
+  `mono tasks list`, `mono time list`, `mono calendar` and the import report
+  do contain your data, and are not.
 
 ## Install
 
@@ -45,9 +53,9 @@ Every command below is run as `uv run mono …` from this folder.
 
 ## Try it on invented data
 
-`mono demo` writes a complete invented data home and an invented notes folder
-of 200 daily notes. The folder must be new or empty, and outside every
-repository.
+`mono demo` writes a complete invented data home, an invented notes folder of
+200 daily notes, and an invented calendar. The folder must be new or empty,
+and outside every repository.
 
 ```sh
 demo="$(mktemp -d)/demo"
@@ -70,6 +78,9 @@ uv run mono tasks undo
 uv run mono backup
 uv run mono tasks export
 uv run mono tasks export --format taskwarrior
+uv run mono calendar                # today in the invented calendar
+uv run mono calendar --on 2027-01-29
+uv run mono time list               # empty until a clock has run: press c on a task
 ```
 
 ## The first real import
@@ -140,6 +151,59 @@ From here mono is where tasks change. Running the import again creates only
 lines it has not seen, and lists, without acting on them, lines that were
 ticked, edited or removed in the notes since.
 
+## The calendar
+
+mono shows a calendar; it does not keep one. Name a folder of `.ics` files in
+`config.toml` in the data home:
+
+```toml
+[calendar]
+folder = "/the/full/path/to/a/folder"
+```
+
+A data home made before the calendar existed has no `[calendar]` section: add
+those two lines. Leave the folder empty, or the section out, for no calendar.
+
+mono reads every `.ics` file under that folder, never writes to them, and
+never fetches anything. Getting the files there is done outside mono: export
+a calendar from the app that holds it, or let a tool of your choice keep a
+folder in step with it. mono reads the files again when one changes, so there
+is nothing to restart.
+
+The Today page then shows the day: whole-day events first, then the rest by
+the time on this machine's clock, with the place if the event has one.
+`mono calendar` prints the same, and `--on YYYY-MM-DD` prints another day.
+
+Repeating events are followed when they repeat by day, week, month or year,
+including shapes like "the last Friday of the month", days struck out, extra
+days, and single occurrences that were moved or cancelled. A rule mono does
+not follow (one that repeats by the hour, or by week number) shows the event
+on its first day only. When that happens, or a file or an event cannot be
+read, the strip says how many, and `mono report` says where, by position and
+line number.
+
+## Time tracking
+
+There is one clock. `c` on a task starts it on that task, and `c` again stops
+it. Starting it on another task stops it on the first. `C` stops it from any
+page. While it runs, it shows above every list.
+
+- Marking a task done, or dropping it, stops its clock.
+- Stopping within a minute keeps nothing, so a slip of the key costs nothing.
+  The clock is not undone by `u`.
+- Each row shows the total time on its task.
+- The **Time** page lists this week and last, by day and task, with totals by
+  area. A week begins on Monday, and a stretch of time belongs to the day it
+  began.
+- On that page each stretch can be given new times or removed. If the clock
+  was left running, give it an end there.
+
+```sh
+uv run mono time start 3f2a      # a task id, or any unique start of one
+uv run mono time stop
+uv run mono time list            # this week and last; it prints your tasks
+```
+
 ## Keys
 
 Each key presses a real button on the focused row. Tab reaches the same
@@ -157,6 +221,8 @@ buttons, and with the script switched off every row shows its own.
 | `d` | Done |
 | `x` | Drop |
 | `e` | Edit text, area, deadline, repeat |
+| `c` | Start the clock on this task, or stop it |
+| `C` | Stop the clock, from any page |
 | `u` | Undo |
 | `r` | Reopen, in Recently closed |
 | `n` | New task: text, area, Enter |
@@ -184,12 +250,14 @@ for you.
 To go back to a copy, stop `mono serve`, then put the copy in place of
 `mono.db` in the data home.
 
-`mono tasks export` writes every task and the whole change log as one JSON
-file under `exports/` in the data home. `mono tasks restore FILE` reads it
+`mono tasks export` writes every task, the whole change log and all the
+tracked time as one JSON file under `exports/` in the data home. `mono tasks restore FILE` reads it
 into a new, empty data home, and checks every task against the log before it
 keeps anything. With `--format taskwarrior` the export is JSON that
-`task import` accepts. An export holds everything, so mono refuses to write
-one inside a repository.
+`task import` accepts; Taskwarrior has nowhere to put tracked time, so that
+export leaves it out. An export holds everything, so mono refuses to write
+one inside a repository. The calendar is not exported: its files are yours
+already.
 
 ## When something goes wrong
 
@@ -237,6 +305,8 @@ Playwright out again, and without it the check is skipped and says so.
 src/mono/
   core/    data home, store and migrations, clock, safe errors, doctor and report
   tasks/   store and lists, repeat, importer, export, routes, templates
+  time/    the clock and its spans, the Time page
+  calendar/  reading .ics files, repeat rules, the strip on the Today page
   web/     the app, its guards, base template, static files
   cli.py   the commands
   demo.py  the invented data
