@@ -136,6 +136,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 (title, store.rows(conn, tasks, today)) for title, tasks in sections if tasks
             ],
             "flash": said(),
+            "redo": store.redoable(conn) is not None,
             "clock": spans.running(conn),
             "timed": spans.totals(conn),
             "weeks": spans.weeks(conn, today, area, back) if timing else [],
@@ -222,11 +223,16 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
     @routes.post("/undo")
     async def undo(request: Request) -> Response:
         with db.session(home) as conn:
-            undone = store.undo(conn, WEB)
-            say(
-                f"Undid: {undone[0]}." if undone else "Nothing to undo.",
-                spans.stopped(spans.settle(conn)),
-            )
+            undone = store.told(conn, "undo", store.undo(conn, WEB), by_text=True)
+            say(undone, spans.stopped(spans.settle(conn)))
+        return back(await request.form())
+
+    @routes.post("/redo")
+    async def redo(request: Request) -> Response:
+        """Take back the latest undo."""
+        with db.session(home) as conn:
+            redone = store.told(conn, "redo", store.redo(conn, WEB), by_text=True)
+            say(redone, spans.stopped(spans.settle(conn)))
         return back(await request.form())
 
     @routes.post("/time")

@@ -146,8 +146,11 @@ def test_one_undo_takes_a_whole_import_back(demo, run):
     home, _ = demo
     run("tasks", "import", "--apply", home=home)
     count = len(imported(home))
-    assert f"Undid: create ({count} tasks)." in run("tasks", "undo", home=home).out
+    assert run("tasks", "undo", home=home).out == f"Undid the import of {count} tasks.\n"
     assert all(task.status == "void" for task in imported(home))
+    assert run("tasks", "redo", home=home).out == f"Redid the import of {count} tasks.\n"
+    assert all(task.status == "open" for task in imported(home))
+    run("tasks", "undo", home=home)
     assert f"Created {count} tasks" in run("tasks", "import", "--apply", home=home).out
 
 

@@ -131,7 +131,7 @@ def test_the_clock_is_not_in_the_change_log_and_undo_leaves_it_alone(conn, task,
     before = conn.execute("SELECT COUNT(*) FROM changes").fetchone()[0]
     spent(conn, task, "09:00", "09:30", at=at)
     assert conn.execute("SELECT COUNT(*) FROM changes").fetchone()[0] == before
-    assert store.undo(conn, WEB) == ("create", 1)  # the latest change is still the task itself
+    assert store.undo(conn, WEB)[:2] == ("create", 1)  # the latest change is still the task itself
     assert spans.totals(conn) == {task: 30}  # the time stays with the task, void as it is
     assert store.replay(conn) == store.snapshot(conn)
 
@@ -395,9 +395,8 @@ def test_c_starts_the_clock_from_a_row_and_c_again_stops_it(client, conn, task, 
     assert '<span class="timed">1h 05m</span>' in page and "on the clock" not in page
 
 
-def said(client, page="/today") -> str | None:
-    found = re.search(r'<p class="flash" role="status">(.*?)</p>', client.get(page).text)
-    return found and found[1]
+def said(client, page="/today") -> list[str]:
+    return re.findall(r'<p class="flash" role="status">(.*?)</p>', client.get(page).text)
 
 
 def test_a_page_that_is_out_of_date_never_starts_the_clock_by_stopping_it(client, conn, task, at):
@@ -411,20 +410,20 @@ def test_a_page_that_is_out_of_date_never_starts_the_clock_by_stopping_it(client
     # `C`, and `c` on a row that still says stop: nothing starts.
     for _ in range(2):
         clock_key(client, task, action="stop")
-        assert said(client) == late and spans.running(conn) is None
+        assert said(client) == [late] and spans.running(conn) is None
     assert len(stored(conn)) == 1
     # The clock has moved to another task since: this page's stop leaves that one running.
     at("10:00")
     spans.start(conn, other)
     at("10:20")
     clock_key(client, task, action="stop")
-    assert said(client) == late and spans.running(conn).task.id == other
+    assert said(client) == [late] and spans.running(conn).task.id == other
     # A row that still says start, when the clock is already on it: one span, not two.
     clock_key(client, other)
-    assert said(client) is None and len(stored(conn)) == 2
+    assert said(client) == [] and len(stored(conn)) == 2
     # The old name for the key's action is gone, so an old page cannot toggle either.
     clock_key(client, other, action="clock")
-    assert said(client) == "that is not an action mono knows"
+    assert said(client) == ["that is not an action mono knows"]
     assert spans.running(conn).task.id == other
 
 
@@ -437,8 +436,8 @@ def test_a_slip_of_the_key_is_undone_by_pressing_it_again(client, conn, task, at
     assert "Under a minute on the clock, so nothing was kept." in page and stored(conn) == []
 
 
-@pytest.mark.parametrize(("action", "said"), [("done", "Undid: done."), ("drop", "Undid: drop.")])
-def test_d_and_x_stop_the_clock_and_say_so(client, conn, task, at, action, said):
+@pytest.mark.parametrize(("action", "undid"), [("done", "Undid done: "), ("drop", "Undid drop: ")])
+def test_d_and_x_stop_the_clock_and_say_so(client, conn, task, at, action, undid):
     at("09:00")
     clock_key(client, task)
     at("09:30")
@@ -447,8 +446,16 @@ def test_d_and_x_stop_the_clock_and_say_so(client, conn, task, at, action, said)
     assert "The clock stopped after 30m." in page and spans.running(conn) is None
     client.post("/undo", {"next": "today"})
     page = client.get("/today").text
-    assert said in page and spans.running(conn) is None  # reopened, and the clock stays stopped
+    undid += f"“Draft the proposal {MARK}”."
+    assert undid in page and spans.running(conn) is None  # reopened, and the clock stays stopped
     assert '<span class="timed">30m</span>' in page
+    # Started again, then the close is put back by redo: that stops the clock as well.
+    at("10:00")
+    clock_key(client, task)
+    at("10:20")
+    client.post("/redo", {"next": "today"})
+    assert said(client) == [f"Re{undid[2:]} The clock stopped after 20m."]
+    assert spans.running(conn) is None and spans.totals(conn) == {task: 50}
 
 
 def test_closing_a_repeating_task_says_both_things_at_once(client, conn, at):
@@ -471,7 +478,8 @@ def test_undoing_the_task_that_is_on_the_clock_stops_it(client, conn, at):
     at("09:10")
     client.post("/undo", {"next": "today"})
     page = client.get("/today").text
-    assert "Undid: create. The clock stopped after 10m." in page and 'class="clock"' not in page
+    assert "Undid create: “Added by mistake”. The clock stopped after 10m." in page
+    assert 'class="clock"' not in page
 
 
 def test_the_time_page_shows_each_day_each_task_and_each_span(client, conn, task, at):
@@ -581,7 +589,7 @@ def test_time_is_added_from_the_time_page(client, conn, task, at):
     # A day far back is not on this page, so the message is what confirms it.
     long_ago = TODAY - timedelta(days=60)
     client.post("/time", {"task": closed, "day": str(long_ago), "start": "14:00", "stop": "14:20"})
-    assert said(client, "/time") == "Added 20m on Thursday 22 October."
+    assert said(client, "/time") == ["Added 20m on Thursday 22 October."]
     # The area switch chooses which tasks are offered.
     client.post("/area", {"area": "work", "next": "time"})
     assert re.findall(r'<option value="(.*?)">', client.get("/time").text) == ["", task, closed]
@@ -603,7 +611,7 @@ def test_time_that_cannot_be_added_says_why_and_adds_nothing(client, conn, task,
     at("12:00")
     form = {"task": task, "day": str(TODAY), "start": "09:00", "stop": "10:00"} | change
     assert client.post("/time", form).status == 303
-    assert said(client, "/time") == why and stored(conn) == []
+    assert said(client, "/time") == [why] and stored(conn) == []
 
 
 def test_a_span_is_changed_and_removed_from_the_time_page(client, conn, task, span):

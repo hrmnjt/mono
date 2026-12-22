@@ -58,7 +58,25 @@ def test_each_row_carries_one_control_per_key(client, task):
 def test_the_keys_are_listed_under_the_question_mark(client):
     page = client.get("/today").text
     help_ = page[page.index('<details id="help"') :]
-    for key in ["j", "k", "t", "1", "w", "m", "p", "s", "d", "x", "e", "c", "C", "u", "r", "?"]:
+    for key in [
+        "j",
+        "k",
+        "t",
+        "1",
+        "w",
+        "m",
+        "p",
+        "s",
+        "d",
+        "x",
+        "e",
+        "c",
+        "C",
+        "u",
+        "U",
+        "r",
+        "?",
+    ]:
         assert f"<kbd>{key}</kbd>" in help_, key
 
 
@@ -127,14 +145,42 @@ def test_u_undoes_the_latest_action_and_says_so(client, conn, task):
     act(client, task, "done")
     act(client, other, "week")
     assert client.post("/undo", {"next": "comb"}).headers["location"] == "/comb"
-    assert "Undid: move." in client.get("/comb").text
+    assert said(client) == ["Undid move: “Another”."]
     client.post("/undo", {"next": "comb"})
-    assert "Undid: done." in client.get("/comb").text
+    assert said(client) == ["Undid done: “Renew the car registration”."]
     assert store.get(conn, task).status == "open"
     client.post("/undo", {"next": "comb"})
     client.post("/undo", {"next": "comb"})
     client.post("/undo", {"next": "comb"})
-    assert "Nothing to undo." in client.get("/comb").text
+    assert said(client)[-1] == "Nothing to undo."
+
+
+def test_capital_u_puts_back_what_the_last_undo_took_away(client, conn, task):
+    redo = '<button id="redo"><kbd>U</kbd> redo</button>'
+    assert redo not in client.get("/comb").text  # nothing to put back: no button, so no key
+    client.post("/redo", {"next": "comb"})
+    assert said(client) == ["Nothing to redo."]
+
+    client.post("/tasks", {"text": "Typed <with> care", "area": "work"})
+    typed = conn.execute(
+        "SELECT id FROM tasks WHERE source = 'manual' ORDER BY rowid DESC"
+    ).fetchone()
+    client.post("/undo", {"next": "today"})  # one `u` too many
+    page = client.get("/today").text
+    assert "Undid create: “Typed &lt;with&gt; care”." in page and "<with>" not in page
+    assert redo in page and 'action="/redo"' in page and texts(page) == []
+    assert client.post("/redo", {"next": "today"}).headers["location"] == "/today"
+    page = client.get("/today").text
+    assert "Redid create: “Typed &lt;with&gt; care”." in page
+    assert texts(page) == ["Typed &lt;with&gt; care"] and redo not in page
+    assert store.get(conn, typed["id"]).status == "open"
+
+    client.post("/undo", {"next": "today"})
+    act(client, task, "week")  # a new decision: the undone one cannot come back
+    assert redo not in client.get("/comb").text
+    assert (
+        client.post("/redo", {"next": "x"}, headers={"origin": "https://example.com"}).status == 403
+    )
 
 
 def test_messages_come_out_in_the_order_things_happened_and_only_once(client, conn, task):
@@ -142,7 +188,7 @@ def test_messages_come_out_in_the_order_things_happened_and_only_once(client, co
     make(conn, "Added by mistake", do_on=TODAY)
     client.post("/undo", {"next": "comb"})
     act(client, task, "fly")
-    assert said(client) == ["Undid: create.", "that is not an action mono knows"]
+    assert said(client) == ["Undid create: “Added by mistake”.", "that is not an action mono knows"]
     assert said(client) == [] and said(client, "/later") == []  # nothing waits for a later page
 
 
