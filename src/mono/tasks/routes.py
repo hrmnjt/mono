@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
 from starlette.responses import RedirectResponse, Response
 
+from mono.calendar import events
 from mono.core import clock, db
 from mono.core.safe import SafeError
 from mono.tasks import store
@@ -109,6 +110,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             "clock": spans.running(conn),
             "timed": spans.totals(conn),
             "days": spans.days(conn, today, area) if page == "time" else [],
+            "calendar": events.strip(home, today) if page == "today" else None,
         }
 
     @routes.get("/")

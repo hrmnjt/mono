@@ -29,7 +29,7 @@ HEADERS = {
     "cache-control": "no-store",
 }
 _WEB = Path(__file__).parent
-_PARTS = ("tasks", "time")  # each part of mono keeps its own templates
+_PARTS = ("tasks", "time", "calendar")  # each part of mono keeps its own templates
 
 
 class Boundary:

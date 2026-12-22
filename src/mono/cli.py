@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from mono import demo
+from mono.calendar import events
 from mono.core import clock, db, report, safe
 from mono.core import home as homes
 from mono.core.safe import SafeError
@@ -16,8 +17,13 @@ from mono.time import spans
 from mono.web import app as web
 
 CLI = "user:cli"  # how the change log names this entry point
-CHECKS = (store.checks, importer.checks)
-SECTIONS = (("tasks", store.section), ("notes", importer.section), ("time", spans.section))
+CHECKS = (store.checks, importer.checks, events.checks)
+SECTIONS = (
+    ("tasks", store.section),
+    ("notes", importer.section),
+    ("time", spans.section),
+    ("calendar", events.section),
+)
 
 
 class _Parser(argparse.ArgumentParser):
@@ -31,7 +37,8 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _init(args, home: Path) -> int:
-    created = homes.create(home, importer.SETTINGS.format(folder='""', extra="[]"))
+    settings = importer.SETTINGS.format(folder='""', extra="[]")
+    created = homes.create(home, settings + events.SETTINGS.format(folder='""'))
     with db.session(home) as conn:
         version = db.version(conn)
     print(f"{'Created the' if created else 'Already a'} data home. Schema version {version}.")
@@ -72,11 +79,29 @@ def _serve(args, home: Path) -> int:
 
 def _demo(args, home: None) -> int:
     made, notes = demo.build(Path(args.dir), args.seed, clock.today())
-    print("An invented data home and notes folder are ready. To try them:\n")
+    print("An invented data home, notes folder and calendar are ready. To try them:\n")
     print(f"  export MONO_HOME={made}")
     print("  mono tasks import            # the dry run: read it first")
     print("  mono tasks import --apply")
     print("  mono serve")
+    return 0
+
+
+def _calendar(args, home: Path) -> int:
+    folder = events.settings(homes.require(home))
+    if folder is None:
+        print("No calendar folder is set. Name one under [calendar] in config.toml.")
+        return 0
+    calendar, day = events.read(folder), args.on or clock.today()
+    print(f"{day:%A} {day}")
+    for event in events.on(calendar, day):
+        hours = "all day" if event.all_day else f"{event.start or '…'}–{event.end or '…'}"
+        print(f"  {hours:<11}  {event.text}" + (f"  ({event.where})" if event.where else ""))
+    if calendar.gaps:
+        print(
+            f"{calendar.gaps} files, events or repeat rules could not be read in full, so "
+            "something may be missing. `mono report` says where."
+        )
     return 0
 
 
@@ -214,7 +239,7 @@ def _parser() -> _Parser:
         return sub
 
     command(commands, "init", _init, "create the data home, or bring one up to date")
-    made = command(commands, "demo", _demo, "write an invented data home and notes folder")
+    made = command(commands, "demo", _demo, "write an invented data home, notes and calendar")
     made.add_argument("dir", metavar="DIR", help="a new or empty folder outside any repository")
     made.add_argument("--seed", type=int, default=1)
     made.set_defaults(needs_home=False)
@@ -223,6 +248,8 @@ def _parser() -> _Parser:
     command(commands, "backup", _backup, "copy the store into backups/ in the data home")
     command(commands, "doctor", _doctor, "check the data home; safe to paste")
     command(commands, "report", _report, "counts and shapes for debugging; safe to paste")
+    shown = command(commands, "calendar", _calendar, "a day in the calendar; prints your events")
+    shown.add_argument("--on", type=date.fromisoformat, metavar="YYYY-MM-DD", help="default: today")
 
     tasks = commands.add_parser("tasks", help="work with tasks").add_subparsers(
         metavar="ACTION", required=True

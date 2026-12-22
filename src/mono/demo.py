@@ -1,9 +1,9 @@
-"""`mono demo DIR`: an invented data home and an invented notes folder.
+"""`mono demo DIR`: an invented data home, notes folder and calendar.
 
 Seeded: the same seed on the same day writes the same notes. Every shape the
-importer has to cope with is here, the awkward ones included, and so are the
-marker strings the leak tests look for. Nothing in this file comes from
-anyone's real notes.
+importer and the calendar reader have to cope with is here, the awkward ones
+included, and so are the marker strings the leak tests look for. Nothing in
+this file comes from anyone's real notes or calendar.
 """
 
 import json
@@ -11,6 +11,7 @@ import random
 from datetime import date, timedelta
 from pathlib import Path
 
+from mono.calendar import events
 from mono.core import db
 from mono.core import home as homes
 from mono.core.safe import SafeError
@@ -23,6 +24,7 @@ MARK_FILE = "mzqleakfile"  # in the extra file's name, and so in config.toml
 MARK_PHRASE = "mzqleakphrase"  # in a repeat phrase mono does not know
 MARKERS = (MARK_TEXT, MARK_LINE, MARK_TAG, MARK_FILE, MARK_PHRASE)
 EXTRA = f"lists/{MARK_FILE}.md"
+CALENDAR = "calendar"  # the folder of .ics files, beside the notes
 DAYS = 200
 CLI = "user:cli"
 
@@ -49,7 +51,7 @@ REPEATS = (  # text, phrase, days between occurrences
 
 
 def build(target: Path, seed: int, today: date) -> tuple[Path, Path]:
-    """Write DIR/home and DIR/notes. DIR is new or empty, and outside every work tree."""
+    """Write DIR/home, DIR/notes and DIR/calendar. DIR is new or empty, outside every work tree."""
     target = target.expanduser().resolve()
     if homes.in_git_work_tree(target):
         raise SafeError("demo data does not go inside a git work tree; use a temp folder")
@@ -57,8 +59,11 @@ def build(target: Path, seed: int, today: date) -> tuple[Path, Path]:
         raise SafeError("that folder is not empty")
     home, notes = target / "home", target / "notes"
     write_notes(notes, random.Random(seed), today)
+    write_calendar(target / CALENDAR, today)
     homes.create(
-        home, importer.SETTINGS.format(folder=json.dumps(str(notes)), extra=json.dumps([EXTRA]))
+        home,
+        importer.SETTINGS.format(folder=json.dumps(str(notes)), extra=json.dumps([EXTRA]))
+        + events.SETTINGS.format(folder=json.dumps(str(target / CALENDAR))),
     )
     with db.session(home) as conn:  # a few tasks made in mono itself, so every page has a row
         day = lambda n: today + timedelta(days=n)  # noqa: E731
@@ -172,3 +177,56 @@ def _planted(today: date) -> dict[int, list[str]]:
             f"- [x] {text} #recurring 🔁 {phrase} 📅 {last} ✅ {last}",
         ]
     return planted
+
+
+def write_calendar(folder: Path, today: date) -> None:
+    """Invented .ics files: every shape the calendar reader meets, and some it cannot read."""
+    day = lambda n=0: f"{today + timedelta(days=n):%Y%m%d}"  # noqa: E731
+    weekday = events.WEEKDAYS[today.weekday()]
+    lisbon = "TZID=Europe/Lisbon"
+    work = [  # uid, title, then the lines that say when
+        ("standup", "Standup", f"DTSTART:{day(-70)}T091500", f"DTEND:{day(-70)}T093000",
+         "RRULE:FREQ=DAILY", f"EXDATE:{day(1)}T091500", "LOCATION:Room 4\\, second floor",
+         "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{MARK_LINE}", "TRIGGER:-PT10M",
+         "END:VALARM"),
+        ("standup", f"Standup\\, moved to the afternoon {MARK_TEXT}",
+         f"RECURRENCE-ID:{day()}T091500", f"DTSTART:{day()}T150000", "DURATION:PT15M"),
+        ("planning", "Weekly plan\r\n ning", f"DTSTART;{lisbon}:{day(-28)}T100000",
+         f"DTEND;{lisbon}:{day(-28)}T110000", f"RRULE:FREQ=WEEKLY;BYDAY={weekday}"),
+        ("close", "Quarter close", f"DTSTART;VALUE=DATE:{day()}"),
+        ("offsite", "Team offsite", f"DTSTART;VALUE=DATE:{day(-1)}", f"DTEND;VALUE=DATE:{day(2)}"),
+        ("supplier", "Supplier call", f"DTSTART:{day()}T130000Z", f"DTEND:{day()}T134500Z"),
+        ("review", "Cancelled review", f"DTSTART:{day()}T160000", "STATUS:CANCELLED"),
+        ("course", "A course that has finished", f"DTSTART:{day(-21)}T180000",
+         "RRULE:FREQ=WEEKLY;COUNT=3"),
+        ("payday", "Last working day of the month", f"DTSTART;VALUE=DATE:{day(-400)}",
+         "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1"),
+        ("hourly", "Check the build", f"DTSTART:{day(-3)}T080000", "RRULE:FREQ=HOURLY;BYHOUR=8,14"),
+        ("unreadable", f"A day mono cannot read {MARK_LINE}", f"DTSTART:{MARK_LINE}"),
+        ("zone", "Call in a zone this machine does not know",
+         f"DTSTART;TZID=Custom {MARK_LINE} Time:{day()}T140000", "DURATION:PT30M"),
+    ]  # fmt: skip
+    personal = [
+        ("train", "Night train", f"DTSTART:{day(-1)}T223000", f"DTEND:{day()}T061000"),
+        ("dinner", "Dinner with the neighbours", f"DTSTART:{day(1)}T190000",
+         f"DTEND:{day(1)}T210000"),
+        ("birthday", "Aunt Marguerite's birthday", f"DTSTART;VALUE=DATE:{day(-1461)}",
+         "RRULE:FREQ=YEARLY;INTERVAL=4"),
+        ("bins", "Put the bins out", f"DTSTART:{day(-14)}T070000", "DURATION:PT10M",
+         "RRULE:FREQ=WEEKLY;INTERVAL=2"),
+    ]  # fmt: skip
+    zones = [
+        "BEGIN:VTIMEZONE", "TZID:Europe/Lisbon", "BEGIN:STANDARD", "DTSTART:19701025T020000",
+        "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0000",
+        "END:STANDARD", "END:VTIMEZONE",
+    ]  # fmt: skip
+    folder.mkdir(parents=True)
+    for name, listed in (("work", work), (MARK_FILE, personal)):
+        lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//mono//demo//EN", *zones]
+        for uid, title, *when in listed:
+            lines += ["BEGIN:VEVENT", f"UID:{uid}@demo.invalid", f"SUMMARY:{title}", *when]
+            lines.append("END:VEVENT")
+        text = "\r\n".join([*lines, "END:VCALENDAR", ""])
+        (folder / f"{name}.ics").write_text(text, encoding="utf-8", newline="")
+    (folder / "damaged.ics").write_bytes(b"BEGIN:VCALENDAR\r\n\xff\xfe not text\r\n")
+    (folder / "not-a-calendar.txt").write_text(f"SUMMARY:{MARK_LINE}\n", encoding="utf-8")
