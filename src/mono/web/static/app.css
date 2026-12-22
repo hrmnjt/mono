@@ -94,6 +94,7 @@ h2 {
   text-transform: uppercase;
   color: var(--quiet);
 }
+h3 { margin: 1rem 0 0.25rem; font-size: 0.95rem; font-weight: 600; }
 .left { margin: 1rem 0 0; color: var(--quiet); }
 .left strong { color: var(--fg); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
 .rows { list-style: none; margin: 0; padding: 0; }

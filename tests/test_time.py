@@ -160,12 +160,31 @@ def test_a_span_belongs_to_the_day_it_began_here(conn, task, at):
     assert only.minutes == 140 and [t.id for t, _, _ in only.tasks] == [task]
 
 
-def test_the_days_go_back_two_weeks(conn, task, at):
-    for back in (0, 13, 14, 40):
+def test_the_days_go_back_to_the_monday_of_last_week(conn, task, at, monkeypatch):
+    other = make(conn, "Fix the leaking tap", "personal", do_on=TODAY)
+    for back in (0, 1, 7, 8, 40):  # TODAY is a Monday; 8 days back is the Sunday before last week
         spent(conn, task, "10:00", "10:30", TODAY - timedelta(days=back), at=at)
+    spent(conn, other, "11:00", "11:45", TODAY - timedelta(days=1), at=at)
     at("12:00")
-    assert [day.day for day in spans.days(conn, TODAY)] == [TODAY, TODAY - timedelta(days=13)]
-    assert spans.totals(conn) == {task: 120}  # the total on a task is over all time
+    back = lambda days: TODAY - timedelta(days=days)  # noqa: E731
+    assert [day.day for day in spans.days(conn, TODAY)] == [TODAY, back(1), back(7)]
+    assert spans.totals(conn) == {task: 150, other: 45}  # a task's total is over all time
+    this, last = spans.weeks(conn, TODAY)
+    assert (this.title, this.minutes, this.areas) == ("This week", 30, {"work": 30, "personal": 0})
+    assert (last.title, last.minutes, last.areas) == (
+        "Last week",
+        105,
+        {"work": 60, "personal": 45},
+    )
+    assert [day.day for day in last.days] == [back(1), back(7)]
+    # On the Sunday, the same two weeks are both still there, and both are whole.
+    sunday = TODAY + timedelta(days=6)
+    at("12:00", sunday)
+    assert [week.title for week in spans.weeks(conn, sunday)] == ["This week", "Last week"]
+    assert [day.day for day in spans.days(conn, sunday)] == [TODAY, back(1), back(7)]
+    # A week on, this week has become last week and the older one has gone.
+    [only] = spans.weeks(conn, TODAY + timedelta(days=7))
+    assert (only.title, only.minutes) == ("Last week", 30)
 
 
 # --- putting a span right ---------------------------------------------------------------
@@ -249,7 +268,8 @@ def test_c_starts_the_clock_from_a_row_and_c_again_stops_it(client, conn, task, 
     assert clock_key(client, task).headers["location"] == "/today"
     at("09:42")
     page = client.get("/today").text
-    assert "On the clock since 09:00, 42m" in page and '<button id="stop">' in page
+    since = 'On the clock since 09:00, <span id="elapsed" data-seconds="2520">42m</span>'
+    assert since in page and '<button id="stop">' in page
     assert '<span class="running">on the clock</span>' in page
     assert "<kbd>c</kbd> stop the clock" in page and '<span class="timed">42m</span>' in page
     assert 'role="status"' not in page  # starting needs no message
@@ -312,7 +332,7 @@ def test_undoing_the_task_that_is_on_the_clock_stops_it(client, conn, at):
 
 def test_the_time_page_shows_each_day_each_task_and_each_span(client, conn, task, at):
     other = make(conn, "Fix the leaking tap <b>", "personal", do_on=TODAY)
-    assert "No time on the clock in the last two weeks." in client.get("/time").text
+    assert "No time on the clock this week or last." in client.get("/time").text
     spent(conn, task, "09:00", "10:30", at=at)
     spent(conn, other, "11:00", "11:20", at=at)
     spent(conn, task, "13:00", "13:45", TODAY - timedelta(days=1), at=at)
@@ -321,10 +341,12 @@ def test_the_time_page_shows_each_day_each_task_and_each_span(client, conn, task
     at("14:10")
     page = client.get("/time").text
     assert '<a href="/time" aria-current="page">Time</a>' in page
-    days = re.findall(r"<h2>(.*?) <span class=\"count\">(.*?)</span></h2>", page)
-    assert days == [
-        ("Monday 21 December", "2h 00m · work 1h 40m · personal 20m"),
-        ("Sunday 20 December", "45m · work 45m"),
+    heads = re.findall(r"<h([23])>(.*?) <span class=\"count\">(.*?)</span></h[23]>", page)
+    assert heads == [
+        ("2", "This week", "2h 00m · work 1h 40m · personal 20m"),
+        ("3", "Monday 21 December", "2h 00m · work 1h 40m · personal 20m"),
+        ("2", "Last week", "45m · work 45m"),
+        ("3", "Sunday 20 December", "45m · work 45m"),
     ]
     assert "Fix the leaking tap &lt;b&gt;" in page and "<b>" not in page
     assert re.findall(r'name="start" value="(.*?)".*?name="stop" value="(.*?)"', page, re.S) == [
@@ -335,7 +357,7 @@ def test_the_time_page_shows_each_day_each_task_and_each_span(client, conn, task
 
     client.post("/area", {"area": "personal", "next": "time"})
     page = client.get("/time").text
-    assert re.findall(r"<h2>.*?<span class=\"count\">(.*?)</span></h2>", page) == ["20m"]
+    assert re.findall(r"<h[23]>.*?<span class=\"count\">(.*?)</span></h[23]>", page) == ["20m"] * 2
     # The work task is off the list, but its clock is running and still shows above it.
     assert MARK not in page[page.index("<main>") :] and MARK in page[: page.index("<main>")]
 
@@ -378,9 +400,11 @@ def test_the_command_line_starts_stops_and_lists(home, run, at):
         f"{other[:8]}: done. The clock stopped after 30m.\n"
     )
     listed = run("time", "list", home=home).out.splitlines()
-    assert listed[0] == "2026-12-21  1h 15m"
-    assert listed[1] == f"  {task[:8]}  work          45m  Draft the proposal {MARK}"
-    assert listed[2].startswith(f"  {other[:8]}  personal      30m  ")
+    assert listed[0] == "This week: 1h 15m (work 45m, personal 30m)"
+    assert listed[1] == "  Mon 2026-12-21  1h 15m"
+    assert listed[2] == f"    {task[:8]}  work          45m  Draft the proposal {MARK}"
+    assert listed[3].startswith(f"    {other[:8]}  personal      30m  ")
+    assert f"Draft the proposal {MARK}  [timed 45m]" in run("tasks", "list", home=home).out
     # What was typed is never echoed, and a task that is not there is named by nothing.
     missing = run("time", "start", "abcd1234", home=home)
     assert missing.code == 2 and "there is no such task" in missing.err

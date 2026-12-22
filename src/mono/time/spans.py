@@ -9,12 +9,12 @@ right by stopping within a minute, which keeps nothing, or on the Time page.
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from itertools import groupby
 
 from mono.core import clock, db
 from mono.core.safe import SafeError
 from mono.tasks import store
 
-SHOWN_DAYS = 14  # how far back the Time page goes
 LONG = 12 * 60  # minutes: a span longer than this was probably left running
 
 
@@ -26,9 +26,14 @@ class Span:
     stop: datetime | None  # None while the clock runs
 
     @property
+    def seconds(self) -> int:
+        """How long it has been, up to now while the clock runs."""
+        return int(((self.stop or clock.now()) - self.start).total_seconds())
+
+    @property
     def minutes(self) -> int:
-        """Whole minutes, up to now while the clock runs."""
-        return int(((self.stop or clock.now()) - self.start).total_seconds() // 60)
+        """Whole minutes: what is counted and shown."""
+        return self.seconds // 60
 
 
 @dataclass(frozen=True)
@@ -37,6 +42,14 @@ class Day:
     minutes: int
     areas: dict[str, int]  # minutes by area
     tasks: list[tuple[store.Task, int, list[Span]]]  # each task that day, its minutes and spans
+
+
+@dataclass(frozen=True)
+class Week:
+    title: str  # "This week" or "Last week"
+    minutes: int
+    areas: dict[str, int]
+    days: list[Day]  # the days that have any time, newest first
 
 
 def _stamp(moment: datetime) -> str:
@@ -149,9 +162,24 @@ def totals(conn) -> dict[str, int]:
     return dict(conn.execute(sql, (_stamp(clock.now()),)).fetchall())
 
 
+def weeks(conn, today: date, area: str | None = None) -> list[Week]:
+    """This week and last week, with their totals. A week begins on Monday."""
+    monday = lambda day: day - timedelta(days=day.weekday())  # noqa: E731
+    out = []
+    for began, mine in groupby(days(conn, today, area), key=lambda day: monday(day.day)):
+        mine = list(mine)
+        areas = {a: sum(day.areas[a] for day in mine) for a in store.AREAS}
+        title = "This week" if began == monday(today) else "Last week"
+        out.append(Week(title, sum(areas.values()), areas, mine))
+    return out
+
+
 def days(conn, today: date, area: str | None = None) -> list[Day]:
-    """The last 14 days that have any time, newest first. A span belongs to the day it began."""
-    since = clock.local(datetime.combine(today - timedelta(days=SHOWN_DAYS - 1), time.min))
+    """Each day since last week's Monday that has any time, newest first.
+
+    A span belongs to the day it began.
+    """
+    since = clock.local(datetime.combine(today - timedelta(days=today.weekday() + 7), time.min))
     found: dict[date, dict[str, list[Span]]] = {}
     for span in _spans(conn, "WHERE start >= ?", (_stamp(since),)):
         if area in (None, span.task.area):
