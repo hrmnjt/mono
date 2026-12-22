@@ -15,6 +15,7 @@
     <button>Add</button>
   </form>
   {% endif %}
+  {% if calendar %}{% include "calendar.html" %}{% endif %}
   {% if page == "comb" %}
   <p class="left"><strong id="left">{{ counts.comb }}</strong> left to decide</p>
   {% endif %}

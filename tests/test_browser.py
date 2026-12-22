@@ -385,6 +385,21 @@ def test_the_time_page_puts_a_forgotten_clock_right(page, demo, at):
     expect(page.locator("main")).to_contain_text("No time on the clock in the last two weeks.")
 
 
+def test_the_calendar_is_on_the_day_page_and_the_keys_pass_it_by(page):
+    page.goto("/today")
+    strip = page.locator("section.calendar")
+    expect(strip.locator("h2")).to_contain_text("Calendar")
+    assert strip.locator(".events li").count() >= 3
+    expect(strip.locator(".hours").first).to_have_text("all day")
+    expect(strip.get_by_text("Team offsite")).to_be_visible()
+    expect(strip.locator("button, input, a, form")).to_have_count(0)  # nothing to press
+    expect(strip).to_contain_text("could not be read in full")  # the demo has some it cannot
+    first = page.locator("[data-row] .text").first.inner_text()
+    expect(page.locator(".row.focus .text")).to_have_text(first)  # the focus is on a task
+    page.keyboard.press("k")
+    expect(page.locator(".row.focus .text")).to_have_text(first)  # and stays among the tasks
+
+
 def test_a_switches_the_area(page):
     def pressed(area: str):
         return page.locator(f'form.areas button[value="{area}"]')

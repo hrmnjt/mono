@@ -1,0 +1,17 @@
+<section class="calendar" aria-label="Calendar">
+  <h2>Calendar <span class="count">{{ calendar.events|length }}</span></h2>
+  <ol class="events">
+    {% for event in calendar.events %}
+    <li>
+      <span class="hours">{% if event.all_day %}all day{% else %}{{ event.start or "…" }}–{{ event.end or "…" }}{% endif %}</span>
+      <span class="text">{{ event.text }}</span>
+      {% if event.where %}<span class="where">{{ event.where }}</span>{% endif %}
+    </li>
+    {% else %}
+    <li class="quiet">{{ calendar.failed or "Nothing in the calendar today." }}</li>
+    {% endfor %}
+  </ol>
+  {% if calendar.gaps %}
+  <p class="quiet">{{ calendar.gaps }} files, events or repeat rules could not be read in full, so something may be missing here. <code>mono report</code> says where.</p>
+  {% endif %}
+</section>
