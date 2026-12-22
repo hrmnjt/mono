@@ -129,14 +129,20 @@ def _tasks_add(args, home: Path) -> int:
 
 def _tasks_list(args, home: Path) -> int:
     today, area = clock.today(), None if args.area == "all" else args.area
-    with db.session(homes.require(home)) as conn:
+    home = homes.require(home)
+    with db.session(home) as conn:
         found = store.lists(conn, today, area) | {"closed": store.closed(conn, today, area)}
-        timed = spans.totals(conn)
+        time = spans.glance(home, conn)
         for name in [args.list] if args.list else store.LISTS:
             rows = store.rows(conn, found[name], today)
             print(f"{name} ({len(rows)})")
             for row in rows:
-                print(f"  {_line(row, timed.get(row.task.id, 0))}")
+                print(f"  {_line(row, time.timed.get(row.task.id, 0))}")
+    if time.failed:
+        print(
+            f"Time tracking could not be read, so no times are shown: {time.failed}",
+            file=sys.stderr,
+        )
     return 0
 
 
@@ -156,14 +162,15 @@ def _line(row: store.Row, minutes: int = 0) -> str:
 
 
 def _tasks_act(args, home: Path) -> int:
-    with db.session(homes.require(home)) as conn:
+    home = homes.require(home)
+    with db.session(home) as conn:
         task = store.find(conn, args.id)
         if args.action == "pick":
             on = args.to or clock.today() + timedelta(days=args.days)
             following = store.act(conn, task.id, "pick", CLI, on)
         else:
             following = store.act(conn, task.id, args.action, CLI)
-        kept = spans.stopped(spans.settle(conn))
+        kept = spans.after(home, conn)
     repeats = f"It repeats: the next one is for {following}." if following else ""
     print(" ".join(filter(None, [f"{task.id[:8]}: {args.where.split()[-1]}.", repeats, kept])))
     return 0
@@ -192,10 +199,11 @@ def _tasks_restore(args, home: Path) -> int:
 
 def _tasks_undo(args, home: Path) -> int:
     """`mono tasks undo` and `mono tasks redo`."""
-    with db.session(homes.require(home)) as conn:
+    home = homes.require(home)
+    with db.session(home) as conn:
         step = store.undo if args.verb == "undo" else store.redo
         said = store.told(conn, args.verb, step(conn, CLI), by_text=False)
-        kept = spans.stopped(spans.settle(conn))
+        kept = spans.after(home, conn)
     print(" ".join(filter(None, [said, kept])))
     return 0
 

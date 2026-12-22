@@ -11,7 +11,7 @@ from datetime import timedelta
 
 import pytest
 
-from mono.core import db
+from mono.core import db, safe
 from mono.core.safe import SafeError
 from mono.tasks import export, store
 from mono.time import spans
@@ -723,3 +723,84 @@ def test_the_report_counts_time_and_never_says_what_was_timed(home, run, at):
         "spans on tasks that are not open: 1",
     ]
     assert_clean(report.text + run("doctor", home=home).text, MARK, task, other)
+
+
+# --- time tracking that cannot be read: the tasks carry on without it ---------------------
+
+SECRET = "mzqleakbroken"  # only ever in the failure itself, so it must reach no page
+
+
+@pytest.fixture(params=["the table is gone", "it raises"])
+def broken(request, conn, task, at, monkeypatch) -> str:
+    """Time tracking that fails, in two ways, with the clock running on a task."""
+    at("09:00")
+    spans.start(conn, task)
+    if request.param == "the table is gone":
+        conn.execute("DROP TABLE spans")
+    else:
+
+        def fails(*args):
+            raise RuntimeError(f"a failure that quotes {SECRET}")
+
+        monkeypatch.setattr(spans, "running", fails)
+    return request.param
+
+
+def test_time_tracking_that_fails_does_not_take_the_task_pages_with_it(client, home, task, broken):
+    for path in ("/today", "/comb", "/later", "/someday", "/closed", f"/tasks/{task}/edit"):
+        page = client.get(path)
+        assert page.status == 200, path
+        assert (
+            "Time tracking could not be read, so the clock is not shown: unexpected " in page.text
+        )
+        assert 'class="clock"' not in page.text and 'id="stop"' not in page.text
+        assert_clean(page.text, SECRET)
+    page = client.get("/today").text
+    assert "Draft the proposal" in page and 'data-key="d"' in page  # the task and its other keys
+    assert 'data-key="c"' not in page and "on the clock" not in page  # no button that would fail
+    assert safe.journal(home)[-1]["where"] == "time"
+    if broken == "it raises":
+        assert SECRET in (home / safe.DETAIL_FILE).read_text()  # the owner can still see why
+
+    # The time page is the part that failed. It says so safely and the others still work.
+    assert_clean(client.get("/time").text, SECRET)
+    assert client.get("/today").status == 200
+
+
+def test_a_task_still_changes_when_time_tracking_fails(client, conn, task, broken):
+    unchecked = "Time tracking could not be checked, so the clock is as it was."
+    client.post(f"/tasks/{task}/act", {"action": "done", "next": "today"})
+    assert store.get(conn, task).status == "done"  # it happened, and the page says the rest
+    assert said(client) == [unchecked]
+
+    for step, status in (("/undo", "open"), ("/redo", "done")):
+        client.post(step, {"next": "today"})
+        assert store.get(conn, task).status == status
+        [message] = said(client)
+        assert message.endswith(unchecked) and message != unchecked
+        assert SECRET not in message
+
+
+def test_the_command_line_carries_on_when_time_tracking_fails(home, run, conn, task, broken):
+    listed = run("tasks", "list", home=home)
+    assert listed.code == 0 and "Draft the proposal" in listed.out and "timed " not in listed.out
+    assert "Time tracking could not be read, so no times are shown: unexpected " in listed.err
+
+    done = run("tasks", "done", task[:8], home=home)
+    assert done.code == 0 and done.out.startswith(f"{task[:8]}: done. Time tracking could not be")
+    assert store.get(conn, task).status == "done"
+    undone = run("tasks", "undo", home=home)
+    assert undone.code == 0 and "Undid done" in undone.out
+    assert store.get(conn, task).status == "open"
+    assert_clean(listed.err + done.text + undone.text, SECRET, MARK)
+
+
+def test_time_tracking_that_works_says_nothing_about_failing(client, run, home, conn, task, at):
+    at("09:00")
+    spans.start(conn, task)
+    at("09:30")
+    page = client.get("/today").text
+    assert "Time tracking could not be" not in page and 'data-key="c"' in page
+    listed = run("tasks", "list", home=home)
+    assert listed.err == "" and "timed 30m" in listed.out
+    assert safe.journal(home) == []

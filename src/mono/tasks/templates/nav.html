@@ -30,6 +30,8 @@
   <button id="stop"><kbd>C</kbd> stop the clock</button>
 </form>
 {% endif %}
+{% if time_failed %}<p class="quiet">Time tracking could not be read, so the clock is not shown: {{ time_failed }}. Run <code>mono report</code>.</p>
+{% endif %}
 {% for message in flash %}<p class="flash" role="status">{{ message }}</p>
 {% endfor %}
 <p class="flash" id="unanswered" role="alert" hidden>mono did not answer. Is <code>mono serve</code> still running?</p>

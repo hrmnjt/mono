@@ -359,6 +359,13 @@ An error prints one safe line. `--debug` adds where in the code it happened.
 The full detail goes to `detail.log` in the data home. That file can contain
 your data. It is for you, and `mono report` never reads it.
 
+The tasks do not wait on the parts built around them. If the calendar cannot
+be read, the Today page says so where the calendar would be. If time tracking
+cannot be read, each page says so, hides the clock and its buttons, and the
+tasks work as before: a task still moves, closes and undoes, and
+`mono tasks list` still lists. `mono doctor` makes every check it can, even
+when one of them fails.
+
 To ask for help, run these and paste what they print:
 
 ```sh

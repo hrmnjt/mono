@@ -11,8 +11,9 @@ Time worked without the clock is added on that page too.
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from itertools import groupby
+from typing import NamedTuple
 
-from mono.core import clock, db
+from mono.core import clock, db, safe
 from mono.core.safe import SafeError
 from mono.tasks import store
 
@@ -262,6 +263,39 @@ def stopped(minutes: int | None) -> str:
     if not minutes:
         return "Under a minute on the clock, so nothing was kept."
     return f"The clock stopped after {words(minutes)}."
+
+
+# --- beside the tasks: whatever goes wrong with time must not take the tasks with it ------
+
+
+class Glance(NamedTuple):
+    """What a page or a list of tasks shows of time tracking."""
+
+    clock: Span | None
+    timed: dict[str, int]
+    failed: str  # a safe line, when time tracking could not be read
+
+
+def glance(home, conn) -> Glance:
+    """The running clock and each task's total, for wherever tasks are shown."""
+    try:
+        return Glance(running(conn), totals(conn), "")
+    except Exception as exc:
+        return Glance(None, {}, safe.record(home, "time", exc))
+
+
+def after(home, conn) -> str:
+    """What to say about the clock once a task has changed.
+
+    A clock whose task is no longer open is stopped. The task has changed by the time
+    this runs, so a failure in here is recorded and said. It must not make a change
+    that happened look like one that did not.
+    """
+    try:
+        return stopped(settle(conn))
+    except Exception as exc:
+        safe.record(home, "time", exc)
+        return "Time tracking could not be checked, so the clock is as it was."
 
 
 def exported(conn) -> list[dict]:

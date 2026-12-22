@@ -127,7 +127,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         keep_a_copy(conn)
         today, area = clock.today(), store.area_switch(conn)
         found = store.lists(conn, today, area)
-        timing = page == "time"
+        timing, glance = page == "time", spans.glance(home, conn)
         if page == "today":  # the deadline strip, then today's tasks by area
             near = [
                 t
@@ -156,8 +156,9 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             ],
             "flash": said(),
             "redo": store.redoable(conn) is not None,
-            "clock": spans.running(conn),
-            "timed": spans.totals(conn),
+            "clock": glance.clock,
+            "timed": glance.timed,
+            "time_failed": glance.failed,
             "weeks": spans.weeks(conn, today, area, back) if timing else [],
             "back": back,
             "earlier": timing and spans.earlier(conn, today, area, back),
@@ -234,7 +235,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                             "Reopened without its repeat, because the next one in the series "
                             "is already open. To put it back as it was, undo this now."
                         )
-                    say(repeats, alone, spans.stopped(spans.settle(conn)))
+                    say(repeats, alone, spans.after(home, conn))
         except SafeError as exc:
             say(exc.safe())
         return back(form)
@@ -243,7 +244,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
     async def undo(request: Request) -> Response:
         with db.session(home) as conn:
             undone = store.told(conn, "undo", store.undo(conn, WEB), by_text=True)
-            say(undone, spans.stopped(spans.settle(conn)))
+            say(undone, spans.after(home, conn))
         return back(await request.form())
 
     @routes.post("/redo")
@@ -251,7 +252,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         """Take back the latest undo."""
         with db.session(home) as conn:
             redone = store.told(conn, "redo", store.redo(conn, WEB), by_text=True)
-            say(redone, spans.stopped(spans.settle(conn)))
+            say(redone, spans.after(home, conn))
         return back(await request.form())
 
     @routes.post("/time")
