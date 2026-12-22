@@ -11,3 +11,8 @@ def today() -> date:
 def now() -> datetime:
     """The current moment, in UTC. Used to stamp the change log and file names."""
     return datetime.now(UTC)
+
+
+def local(moment: datetime) -> datetime:
+    """A moment as the clock on the wall here shows it. One without a zone is taken as local."""
+    return moment.astimezone()

@@ -24,6 +24,7 @@
     <ol class="rows">
       {% for row in rows %}
       {% set task = row.task %}
+      {% set on_clock = clock and clock.task.id == task.id %}
       <li class="row" data-row tabindex="0">
         <p class="line">
           <span class="text">{{ task.text }}</span>
@@ -32,6 +33,8 @@
           {% if task.repeat %}<span class="repeat">{{ task|repeats }}</span>{% endif %}
           {% if row.moved %}<span class="moved">moved {{ row.moved }}×</span>{% endif %}
           {% if task.deadline %}<span class="deadline{% if row.deadline_in is not none %} soon{% endif %}">{{ row|deadline }}</span>{% endif %}
+          {% if timed[task.id] %}<span class="timed">{{ timed[task.id]|duration }}</span>{% endif %}
+          {% if on_clock %}<span class="running">on the clock</span>{% endif %}
         </p>
         <form class="actions" method="post" action="/tasks/{{ task.id }}/act">
           <input type="hidden" name="next" value="{{ page }}">
@@ -44,6 +47,7 @@
           <button name="action" value="park" data-key="s"><kbd>s</kbd> someday</button>
           <button name="action" value="done" data-key="d"><kbd>d</kbd> done</button>
           <button name="action" value="drop" data-key="x"><kbd>x</kbd> drop</button>
+          <button name="action" value="clock" data-key="c"><kbd>c</kbd> {{ "stop" if on_clock else "start" }} the clock</button>
           <a href="/tasks/{{ task.id }}/edit?next={{ page }}" data-key="e"><kbd>e</kbd> edit</a>
           {% else %}
           <button name="action" value="reopen" data-key="r"><kbd>r</kbd> reopen</button>

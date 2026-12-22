@@ -1,10 +1,14 @@
 """Shared fixtures. Everything here runs on invented data in temporary folders."""
 
 import asyncio
+import os
+import time
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
+from datetime import time as time_of_day
 from pathlib import Path
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -15,6 +19,7 @@ from mono.web.app import create_app
 
 TODAY = date(2026, 12, 21)
 SITE = "127.0.0.1:8321"
+ZONE = "Pacific/Auckland"  # 13 hours from UTC on TODAY: a day here is not a day there
 
 
 @dataclass
@@ -34,6 +39,31 @@ def fixed_today(monkeypatch):
     monkeypatch.setattr(clock, "today", lambda: TODAY)
     monkeypatch.delenv("MONO_HOME", raising=False)
     return TODAY
+
+
+@pytest.fixture
+def zone():
+    """Put the clock on the wall far from UTC, in a zone that has summer time."""
+    before = os.environ.get("TZ")
+    os.environ["TZ"] = ZONE
+    time.tzset()
+    yield ZoneInfo(ZONE)
+    os.environ.pop("TZ")
+    if before is not None:
+        os.environ["TZ"] = before
+    time.tzset()
+
+
+@pytest.fixture
+def at(monkeypatch, zone):
+    """Set the moment: at("09:30") makes it that time of day here, today unless a day is given."""
+
+    def at(hhmm: str, day: date = TODAY) -> datetime:
+        moment = datetime.combine(day, time_of_day.fromisoformat(hhmm), zone).astimezone(UTC)
+        monkeypatch.setattr(clock, "now", lambda: moment)
+        return moment
+
+    return at
 
 
 @pytest.fixture

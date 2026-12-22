@@ -15,5 +15,14 @@
     <button id="undo"><kbd>u</kbd> undo</button>
   </form>
 </header>
+{% if clock %}
+<form class="clock" method="post" action="/tasks/{{ clock.task.id }}/act" aria-label="The clock">
+  <input type="hidden" name="next" value="{{ page }}">
+  <input type="hidden" name="action" value="clock">
+  <span class="running">On the clock since {{ clock.start|hhmm }}, {{ clock.minutes|duration }}</span>
+  <span class="text">{{ clock.task.text }}</span>
+  <button id="stop"><kbd>C</kbd> stop the clock</button>
+</form>
+{% endif %}
 {% if flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
 <p class="flash" id="unanswered" role="alert" hidden>mono did not answer. Is <code>mono serve</code> still running?</p>

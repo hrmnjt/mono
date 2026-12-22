@@ -1,4 +1,4 @@
-"""The task pages. Every write is a form post that answers with a redirect to a page."""
+"""The pages. Every write is a form post that answers with a redirect to a page."""
 
 from datetime import date
 from pathlib import Path
@@ -11,6 +11,7 @@ from starlette.responses import RedirectResponse, Response
 from mono.core import clock, db
 from mono.core.safe import SafeError
 from mono.tasks import store
+from mono.time import spans
 
 WEB = "user:web"  # how the change log names this entry point
 PAGES = {
@@ -19,6 +20,7 @@ PAGES = {
     "later": "Later",
     "someday": "Someday",
     "closed": "Recently closed",
+    "time": "Time",
 }
 
 
@@ -60,8 +62,15 @@ def _day(value) -> date | None:
 
 def router(home: Path, templates: Jinja2Templates) -> APIRouter:
     routes = APIRouter()
-    templates.env.filters.update(when=when, deadline=deadline, repeats=store.repeat_phrase)
+    templates.env.filters.update(
+        when=when, deadline=deadline, repeats=store.repeat_phrase, duration=spans.words,
+        hhmm=lambda moment: f"{moment:%H:%M}", weekday=lambda day: f"{day:%A} {day.day} {day:%B}",
+    )  # fmt: skip
     flash: list[str] = []  # one message for the next page: one user, one process
+
+    def say(*messages: str) -> None:
+        if any(messages):
+            flash.append(" ".join(message for message in messages if message))
 
     def back(form) -> Response:
         page = form.get("next") if form.get("next") in PAGES else "comb"
@@ -83,6 +92,8 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             sections = [("Deadlines", near), *by_area]
         elif page == "closed":
             sections = [(PAGES[page], store.closed(conn, today, area))]
+        elif page == "time":
+            sections = []
         else:
             sections = [(PAGES[page], found[page])]
         return {
@@ -95,6 +106,9 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 (title, store.rows(conn, tasks, today)) for title, tasks in sections if tasks
             ],
             "flash": flash.pop() if flash else None,
+            "clock": spans.running(conn),
+            "timed": spans.totals(conn),
+            "days": spans.days(conn, today, area) if page == "time" else [],
         }
 
     @routes.get("/")
@@ -108,8 +122,9 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
     async def show(request: Request, page: str) -> Response:
         if page not in PAGES:
             raise HTTPException(status_code=404)
+        template = "time.html" if page == "time" else "tasks.html"
         with db.session(home) as conn:
-            return templates.TemplateResponse(request, "tasks.html", context(conn, page))
+            return templates.TemplateResponse(request, template, context(conn, page))
 
     @routes.post("/tasks")
     async def add(request: Request) -> Response:
@@ -128,9 +143,12 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         try:
             with db.session(home) as conn:
                 action = str(form.get("action", ""))
-                following = store.act(conn, task_id, action, WEB, _day(form.get("on")))
-            if following:
-                flash.append(f"It repeats: the next one is for {following}.")
+                if action == "clock":
+                    say(spans.stopped(spans.press(conn, task_id)))
+                else:
+                    following = store.act(conn, task_id, action, WEB, _day(form.get("on")))
+                    repeats = f"It repeats: the next one is for {following}." if following else ""
+                    say(repeats, spans.stopped(spans.settle(conn)))
         except SafeError as exc:
             flash.append(exc.safe())
         return back(form)
@@ -139,8 +157,28 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
     async def undo(request: Request) -> Response:
         with db.session(home) as conn:
             undone = store.undo(conn, WEB)
-        flash.append(f"Undid: {undone[0]}." if undone else "Nothing to undo.")
+            say(
+                f"Undid: {undone[0]}." if undone else "Nothing to undo.",
+                spans.stopped(spans.settle(conn)),
+            )
         return back(await request.form())
+
+    @routes.post("/time/{span_id}")
+    async def span(request: Request, span_id: str) -> Response:
+        """Change a span's times of day, or remove it."""
+        if not span_id.isdecimal():
+            raise HTTPException(status_code=404)
+        form = await request.form()
+        try:
+            with db.session(home) as conn:
+                if form.get("remove"):
+                    spans.remove(conn, int(span_id))
+                else:
+                    start, stop = str(form.get("start", "")), str(form.get("stop", ""))
+                    spans.change(conn, int(span_id), start, stop)
+        except SafeError as exc:
+            flash.append(exc.safe())
+        return RedirectResponse("/time", 303)
 
     @routes.post("/area")
     async def switch(request: Request) -> Response:

@@ -81,6 +81,8 @@ header {
 .areas button:first-of-type { border-radius: 0.4rem 0 0 0.4rem; margin-left: 0; }
 .areas button:last-of-type { border-radius: 0 0.4rem 0.4rem 0; }
 .areas button[aria-pressed="true"] { background: var(--tint); font-weight: 600; }
+.clock { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; margin: 0.75rem 0 0; padding: 0.4rem 0.7rem; border: 1px solid var(--line); border-radius: 0.4rem; }
+.clock button { font-size: 0.85rem; }
 .flash { margin: 0.75rem 0 0; padding: 0.4rem 0.7rem; background: var(--tint); border-left: 3px solid var(--accent); }
 
 /* lists */
@@ -104,7 +106,9 @@ h2 {
 .row.focus { background: var(--tint); border-left-color: var(--accent); }
 .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; margin: 0; }
 .text { flex: 1 1 20rem; overflow-wrap: anywhere; }
-.area, .when, .repeat, .moved, .deadline { font-size: 0.82rem; color: var(--quiet); white-space: nowrap; }
+.area, .when, .repeat, .moved, .deadline, .timed, .running { font-size: 0.82rem; color: var(--quiet); white-space: nowrap; }
+.timed { font-variant-numeric: tabular-nums; }
+.running { color: var(--accent); font-weight: 600; }
 .area.work { color: var(--work); }
 .area.personal { color: var(--personal); }
 .deadline.soon { color: var(--warn); font-weight: 600; }
@@ -119,6 +123,7 @@ h2 {
 .edit fieldset { display: flex; gap: 1.25rem; border: 1px solid var(--line); border-radius: 0.4rem; }
 .edit fieldset label { display: inline; }
 .edit p { margin: 0; }
+.span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.5rem; margin-top: 0.4rem; font-size: 0.85rem; }
 
 .keys { margin-top: 2.5rem; color: var(--quiet); font-size: 0.9rem; }
 .keys summary { cursor: pointer; }

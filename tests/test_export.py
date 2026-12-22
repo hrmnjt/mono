@@ -58,6 +58,16 @@ def lived_in(demo, run, monkeypatch):
                     deadline=TODAY + timedelta(days=day + 3), repeat="every month on the 31st",
                 )  # fmt: skip
         assert store.get(conn, slip).status == "void"
+        some = [row["id"] for row in conn.execute("SELECT id FROM tasks ORDER BY rowid LIMIT 3")]
+        for n, task_id in enumerate(some):  # time on a few of them, and a clock left running
+            conn.execute(
+                "INSERT INTO spans (task_id, start, stop) VALUES (?, ?, ?)",
+                (
+                    task_id,
+                    f"2026-12-2{n}T08:00:00+00:00",
+                    f"2026-12-2{n}T09:30:00+00:00" if n else None,
+                ),
+            )
         kinds = {row["kind"] for row in conn.execute("SELECT kind FROM changes")}
         assert kinds >= {"create", "done", "drop", "park", "move", "reopen", "undo", "edit", "next"}
     monkeypatch.setattr(clock, "today", lambda: TODAY + timedelta(days=25))
@@ -68,7 +78,8 @@ def test_the_full_export_reads_back_into_an_empty_data_home_without_loss(lived_i
     out = run("tasks", "export", home=lived_in)
     [file] = (lived_in / "exports").glob("mono-tasks-*.json")
     with db.session(lived_in) as conn:
-        tasks, changes = table(conn, "tasks"), table(conn, "changes")
+        tasks, changes, time = table(conn, "tasks"), table(conn, "changes"), table(conn, "spans")
+    assert len(time) == 3
     assert out.out.startswith(f"Wrote {len(tasks)} tasks and {len(changes)} changes to exports/")
     assert (
         file.stat().st_mode & 0o777 == 0o600 and (lived_in / "exports").stat().st_mode & 0o77 == 0
@@ -81,6 +92,7 @@ def test_the_full_export_reads_back_into_an_empty_data_home_without_loss(lived_i
     with db.session(second) as conn, db.session(lived_in) as first:
         assert table(conn, "tasks") == tasks  # every field, and the order
         assert table(conn, "changes") == changes  # the whole log, as it was written
+        assert table(conn, "spans") == time  # every span of time, the running clock included
         assert store.replay(conn) == store.snapshot(conn)
         today = clock.today()
         assert store.lists(conn, today) == store.lists(first, today)
@@ -98,7 +110,8 @@ def test_the_full_export_reads_back_into_an_empty_data_home_without_loss(lived_i
 def test_the_export_is_plain_json_that_says_what_it_is(lived_in):
     with db.session(lived_in) as conn:
         data = json.loads(json.dumps(export.full(conn), ensure_ascii=False))
-    assert (data["format"], data["version"]) == ("mono-tasks", 1)
+    assert (data["format"], data["version"]) == ("mono-tasks", 2)
+    assert set(data["time"][0]) == {"task_id", "start", "stop"}
     assert set(data["tasks"][0]) == {"id", *store.FIELDS}
     assert set(data["changes"][0]) == {"seq", "at", "task_id", "kind", "before", "after", "source",
                                        "grp", "undoes"}  # fmt: skip
@@ -126,7 +139,7 @@ def damaged(data: dict, how: str) -> object:
     if how == "another format":
         return data | {"format": "something-else"}
     if how == "a later version":
-        return data | {"version": 2}
+        return data | {"version": 3}
     if how == "not an object":
         return [data]
     if how == "a task without a field":
@@ -147,6 +160,15 @@ def damaged(data: dict, how: str) -> object:
         del data["changes"][0]
     elif how == "no log at all":
         del data["changes"]
+    elif how == "time on an unknown task":
+        data["time"] = [
+            {"task_id": store.new_id(), "start": "2026-12-20T08:00:00+00:00", "stop": None}
+        ]
+    elif how == "time that ends before it starts":
+        data["time"] = [{"task_id": data["tasks"][0]["id"], "start": "2026-12-20T08:00:00+00:00",
+                         "stop": "2026-12-20T07:00:00+00:00"}]  # fmt: skip
+    elif how == "time that is not a span":
+        data["time"] = [generator.MARK_TEXT]
     return data
 
 
@@ -155,7 +177,8 @@ def damaged(data: dict, how: str) -> object:
     ["another format", "a later version", "not an object", "a task without a field",
      "a task the table refuses", "a change to an unknown task", "the same task twice",
      "a field of the wrong kind", "a log that is not a log", "a task that disagrees with its log",
-     "a missing change", "no log at all"],
+     "a missing change", "no log at all", "time on an unknown task",
+     "time that ends before it starts", "time that is not a span"],
 )  # fmt: skip
 def test_a_damaged_export_restores_nothing_and_shows_no_data(demo, run, tmp_path, how):
     home, _ = demo
@@ -171,6 +194,7 @@ def test_a_damaged_export_restores_nothing_and_shows_no_data(demo, run, tmp_path
     assert_clean(result.text, *generator.MARKERS, str(tmp_path))
     with db.session(empty) as conn:
         assert table(conn, "tasks") == [] and table(conn, "changes") == []  # all or nothing
+        assert table(conn, "spans") == []
 
 
 def test_a_file_that_is_not_an_export_is_refused_without_being_shown(home, run, tmp_path):

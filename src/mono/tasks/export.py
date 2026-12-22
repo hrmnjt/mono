@@ -10,15 +10,16 @@ from mono.core import clock, db
 from mono.core.home import EXPORT_DIR, in_git_work_tree
 from mono.core.safe import SafeError
 from mono.tasks import store
+from mono.time import spans
 
-FORMAT, VERSION = "mono-tasks", 1
+FORMAT, VERSION = "mono-tasks", 2  # 2 added "time"; a version 1 file still restores
 STATUS = {"open": "pending", "done": "completed", "dropped": "deleted"}  # theirs for ours
 SOMEDAY = "99991230T000000Z"  # what Taskwarrior's own `wait:someday` means
 _CHANGE = ("seq", "at", "task_id", "kind", "before", "after", "source", "grp", "undoes")
 
 
 def full(conn) -> dict:
-    """Every task and the whole change log, void tasks included."""
+    """Every task, the whole change log and every span of time, void tasks included."""
     tasks = []
     for row in conn.execute("SELECT * FROM tasks ORDER BY rowid"):
         task = {"id": row["id"]} | {name: row[name] for name in store.FIELDS}
@@ -38,6 +39,7 @@ def full(conn) -> dict:
         "exported": clock.now().isoformat(),
         "tasks": tasks,
         "changes": changes,
+        "time": spans.exported(conn),
     }
 
 
@@ -48,7 +50,15 @@ def restore(conn, data) -> tuple[int, int]:
     has to put the log back as it was. It checks the result against that log,
     and keeps nothing if they disagree.
     """
-    if not isinstance(data, dict) or (data.get("format"), data.get("version")) != (FORMAT, VERSION):
+    if (
+        not isinstance(data, dict)
+        or data.get("format") != FORMAT
+        or data.get("version")
+        not in (
+            1,
+            VERSION,
+        )
+    ):
         raise SafeError("that file is not a mono tasks export this version can read")
     if conn.execute("SELECT 1 FROM tasks LIMIT 1").fetchone():
         raise SafeError("this data home already has tasks; restore into a new, empty one")
@@ -61,6 +71,7 @@ def restore(conn, data) -> tuple[int, int]:
             for change in data["changes"]:
                 row = change | {"before": _text(change["before"]), "after": _text(change["after"])}
                 conn.execute(_insert("changes", _CHANGE), [row[name] for name in _CHANGE])
+            spans.restore(conn, data.get("time", []))
             if store.replay(conn) != store.snapshot(conn):
                 raise SafeError("the export disagrees with its own change log")
     except (KeyError, TypeError, ValueError, AttributeError, sqlite3.Error) as exc:

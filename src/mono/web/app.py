@@ -14,7 +14,6 @@ from starlette.exceptions import HTTPException
 from starlette.responses import HTMLResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-import mono.tasks
 from mono.core import safe
 from mono.tasks import routes
 
@@ -30,7 +29,7 @@ HEADERS = {
     "cache-control": "no-store",
 }
 _WEB = Path(__file__).parent
-_TASKS = Path(mono.tasks.__file__).parent
+_PARTS = ("tasks", "time")  # each part of mono keeps its own templates
 
 
 class Boundary:
@@ -100,7 +99,8 @@ def create_app(home: Path) -> Boundary:
         openapi_url=None,
         telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
     )
-    templates = Jinja2Templates(directory=[_WEB / "templates", _TASKS / "templates"])
+    folders = [_WEB / "templates", *(_WEB.parent / part / "templates" for part in _PARTS)]
+    templates = Jinja2Templates(directory=folders)
     app.mount("/static", StaticFiles(directory=_WEB / "static"), name="static")
 
     def error_page(status: int, summary: str) -> Response:
