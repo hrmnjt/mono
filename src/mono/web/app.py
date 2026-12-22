@@ -1,9 +1,12 @@
 """The local web app, and the fence around it.
 
-It listens on 127.0.0.1. That is a constant here, not a setting: reaching mono
-from another device will be solved outside the app.
+It listens on 127.0.0.1. That is a constant here, not a setting. Reaching mono
+from another device is done outside the app, by a tunnel on this machine that
+connects to that address. The one thing the app does for it is answer to the
+host name the tunnel publishes, when the owner has set one in the data home.
 """
 
+import re
 from pathlib import Path
 
 import uvicorn
@@ -15,11 +18,23 @@ from starlette.responses import HTMLResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from mono.core import safe
+from mono.core.home import read_config
 from mono.tasks import routes
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8321
 HOSTNAMES = frozenset({"127.0.0.1", "localhost"})
+# The header Cloudflare Access adds to every request it lets through to a tunnel.
+ACCESS_TOKEN = "cf-access-jwt-assertion"
+TUNNEL_HOST = re.compile(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
+SETTINGS = """
+[tunnel]
+# The host name a tunnel on this machine publishes mono under, such as
+# mono.example.com. mono then answers to that name as well. It still listens
+# on 127.0.0.1 only, and the tunnel connects to it there. Leave this empty
+# unless you run such a tunnel, and keep the tunnel behind a sign-in.
+host = {host}
+"""
 HEADERS = {
     # Nothing is loaded from, sent to, or framed by another host.
     "content-security-policy": "default-src 'self'; base-uri 'none'; form-action 'self'; "
@@ -35,10 +50,11 @@ _PARTS = ("tasks", "time", "calendar")  # each part of mono keeps its own templa
 class Boundary:
     """The outermost layer: who may ask, who may write, and what an error may say."""
 
-    def __init__(self, app: ASGIApp, home: Path, error_page) -> None:
+    def __init__(self, app: ASGIApp, home: Path, error_page, tunnel: str | None = None) -> None:
         self.app = app
         self.home = home
         self.error_page = error_page
+        self.tunnel = tunnel  # the one other host name mono answers to, if the owner set one
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
@@ -47,12 +63,18 @@ class Boundary:
             return None  # no websockets here
         headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]}
         host = headers.get("host", "")
+        tunnelled = self.tunnel is not None and host.lower() == self.tunnel
+        ours = f"https://{host}" if tunnelled else f"http://{host}"  # a tunnel's pages are https
         refusal = None
-        if host.lower().split(":")[0] not in HOSTNAMES:
+        if not tunnelled and host.lower().split(":")[0] not in HOSTNAMES:
             refusal = PlainTextResponse("mono only answers to 127.0.0.1 and localhost.\n", 421)
+        elif tunnelled and not headers.get(ACCESS_TOKEN):
+            # A seat belt, not the lock: the tunnel checks the sign-in. This catches a
+            # tunnel that was set up with no sign-in in front of it at all.
+            refusal = PlainTextResponse("mono refuses a tunnel with no sign-in before it.\n", 403)
         elif scope["method"] not in ("GET", "HEAD", "POST"):
             refusal = PlainTextResponse("Method not allowed.\n", 405)
-        elif scope["method"] == "POST" and not _same_site(headers, host):
+        elif scope["method"] == "POST" and not _same_site(headers, ours):
             refusal = PlainTextResponse("mono refuses writes that come from another site.\n", 403)
         if refusal is not None:
             return await refusal(scope, receive, send)
@@ -77,15 +99,39 @@ class Boundary:
                 await self.error_page(500, summary)(scope, receive, guarded_send)
 
 
-def _same_site(headers: dict[str, str], host: str) -> bool:
-    """Whether a write comes from one of this app's own pages.
+def tunnel_host(home: Path) -> str | None:
+    """The host name a tunnel publishes mono under, from config.toml, or None."""
+    section = read_config(home).get("tunnel", {})
+    host = section.get("host", "") if isinstance(section, dict) else None
+    if not isinstance(host, str):
+        raise safe.SafeError("config.toml: tunnel.host must be a host name, or empty")
+    host = host.strip().lower()
+    if host and (not TUNNEL_HOST.fullmatch(host) or host.split(".")[-1] in ("localhost", "local")):
+        raise safe.SafeError(
+            "config.toml: tunnel.host must be a bare host name such as mono.example.com"
+        )
+    return host or None
+
+
+def checks(home: Path, conn) -> list[tuple[str, str]]:
+    """For `mono doctor`: whether a tunnel is named. The name itself is never printed."""
+    try:
+        named = tunnel_host(home)
+    except safe.SafeError as exc:
+        return [("FAIL", exc.safe())]
+    if named is None:
+        return [("ok", "mono answers to 127.0.0.1 and localhost only")]
+    return [("warn", "mono also answers to a tunnel's host name; keep a sign-in in front of it")]
+
+
+def _same_site(headers: dict[str, str], ours: str) -> bool:
+    """Whether a write comes from one of this app's own pages, whose origin is `ours`.
 
     The browser sets both headers and a page cannot change them. One of them has to say
     yes and neither may say no. A form posted without the script arrives with `Origin: null`,
     because these pages send no referrer: then Sec-Fetch-Site is the one that says yes.
     """
     origin, site = headers.get("origin"), headers.get("sec-fetch-site")
-    ours = f"http://{host}"
     if site not in (None, "same-origin") or origin not in (None, "null", ours):
         return False
     return site == "same-origin" or origin == ours
@@ -120,7 +166,7 @@ def create_app(home: Path) -> Boundary:
         return error_page(500, safe.record(home, "web", exc))
 
     app.include_router(routes.router(home, templates))
-    return Boundary(app, home, error_page)
+    return Boundary(app, home, error_page, tunnel_host(home))
 
 
 def server(home: Path, port: int) -> uvicorn.Server:

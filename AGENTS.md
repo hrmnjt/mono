@@ -29,6 +29,13 @@ looser rule, stop and ask the owner.
      setting. Do not add a bind-address option.
    - It refuses requests addressed to any other host name, and refuses writes
      that come from another site.
+   - One exception, which the owner allowed on 2026-12-22 so that a tunnel on
+     this machine can publish mono behind a sign-in: when `tunnel.host` in the
+     data home names a host, mono answers to that one name as well, and only
+     to requests that carry the sign-in's token header. The tunnel connects to
+     `127.0.0.1` and checks the sign-in itself. mono does not check the token,
+     fetch keys, or learn who signed in. Do not widen this: one name, set by
+     the owner, never a pattern or a list.
    - No page loads anything from another host. htmx is vendored.
    - The app makes no outbound request of any kind: no telemetry, update checks,
      fonts or CDNs.
@@ -68,6 +75,7 @@ weaken a test to make a change pass.
 | --- | --- | --- |
 | Data home guards | `mono.core.home.locate` | `tests/test_boundary.py` |
 | Loopback only, host and site checks | `mono.web.app.Boundary`, `HOST` | `tests/test_boundary.py` |
+| The one tunnel host name | `mono.web.app.tunnel_host`, `Boundary` | the tunnel tests in `tests/test_boundary.py` |
 | No network client imported | nothing: there is none | `test_nothing_under_src_imports_a_network_client` |
 | Safe errors | `mono.core.safe.SafeError`, `record` | `tests/test_leaks.py` |
 | Literal error messages | every `raise` | `test_raised_errors_never_interpolate_values` |
@@ -111,7 +119,7 @@ calendar, read-only on the Today page, and time tracking, started and stopped
 from a task. Where the spec and this file differ, this file is current.
 
 Build what the owner asks for. The rest of the "Later" list (suggestions,
-finances, notes, marking imported lines, phone access) is named so that room
+finances, notes, marking imported lines) is named so that room
 is left, not so that abstractions are built for it. The "Not wanted" list
 stays not wanted, even when an item looks easy.
 
