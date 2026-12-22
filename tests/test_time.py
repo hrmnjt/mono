@@ -45,13 +45,13 @@ def stored(conn) -> list[tuple]:
 
 def test_the_clock_starts_on_a_task_and_stops_with_the_minutes_it_ran(conn, task, at):
     at("09:00")
-    assert spans.press(conn, task) is None  # nothing was running before
+    assert spans.start(conn, task) is None  # nothing was running before
     clock_ = spans.running(conn)
     assert clock_.task.id == task and f"{clock_.start:%H:%M}" == "09:00" and clock_.stop is None
     at("09:25")
     assert clock_.minutes == 25 and spans.totals(conn) == {task: 25}  # it counts while it runs
     at("10:05")
-    assert spans.press(conn, task) == 65
+    assert spans.stop(conn, task) == 65
     assert spans.running(conn) is None and spans.totals(conn) == {task: 65}
     # Kept in UTC, to the second. 09:00 on the 21st here is the evening of the 20th there.
     assert stored(conn) == [(task, "2026-12-20T20:00:00+00:00", "2026-12-20T21:05:00+00:00")]
@@ -59,9 +59,9 @@ def test_the_clock_starts_on_a_task_and_stops_with_the_minutes_it_ran(conn, task
 
 def test_under_a_minute_nothing_is_kept(conn, task, at):
     at("09:00:00")
-    spans.press(conn, task)
+    spans.start(conn, task)
     at("09:00:59")
-    assert spans.press(conn, task) == 0
+    assert spans.stop(conn, task) == 0
     assert stored(conn) == [] and spans.running(conn) is None
     assert spans.stopped(0) == "Under a minute on the clock, so nothing was kept."
 
@@ -71,7 +71,7 @@ def test_starting_another_task_stops_the_first(conn, task, at):
     at("09:00")
     spans.start(conn, task)
     at("09:40")
-    assert spans.press(conn, other) == 40  # the first one's minutes
+    assert spans.start(conn, other) == 40  # the first one's minutes
     assert spans.running(conn).task.id == other
     assert [row[0] for row in stored(conn)] == [task, other]
     assert spans.start(conn, other) is None and len(stored(conn)) == 2  # already on it
@@ -98,10 +98,19 @@ def test_only_an_open_task_can_be_timed_and_a_refusal_changes_nothing(conn, task
     spans.start(conn, task)
     at("09:30")
     with pytest.raises(SafeError, match="only an open task can be timed"):
-        spans.press(conn, closed)
+        spans.start(conn, closed)
     assert spans.running(conn).task.id == task  # the clock that was running still is
     with pytest.raises(store.NoSuchTask):
-        spans.press(conn, store.new_id())
+        spans.start(conn, store.new_id())
+
+
+def test_stopping_the_clock_on_a_task_leaves_a_clock_on_another_alone(conn, task, at):
+    other = make(conn, "Review the budget sheet", "personal", do_on=TODAY)
+    at("09:00")
+    spans.start(conn, other)
+    at("09:30")
+    assert spans.stop(conn, task) is None and spans.running(conn).task.id == other
+    assert spans.stop(conn, other) == 30 and spans.stop(conn, other) is None
 
 
 def test_stopping_when_nothing_runs_says_so(conn):
@@ -187,6 +196,42 @@ def test_the_days_go_back_to_the_monday_of_last_week(conn, task, at, monkeypatch
     assert (only.title, only.minutes) == ("Last week", 30)
 
 
+def test_earlier_weeks_come_two_at_a_time_and_are_named_by_their_monday(conn, task, at):
+    back = lambda days: TODAY - timedelta(days=days)  # noqa: E731
+    for days in (1, 14, 16, 30, 380):
+        spent(conn, task, "10:00", "10:30", back(days), at=at)
+    at("12:00")
+    assert [week.title for week in spans.weeks(conn, TODAY)] == ["Last week"]
+    assert spans.earlier(conn, TODAY)
+    first, second = spans.weeks(conn, TODAY, back=1)
+    assert (first.title, [day.day for day in first.days]) == ("Week of 7 December", [back(14)])
+    assert (second.title, [day.day for day in second.days]) == ("Week of 30 November", [back(16)])
+    [third] = spans.weeks(conn, TODAY, back=2)
+    assert third.title == "Week of 16 November"
+    assert spans.earlier(conn, TODAY, back=2) and spans.weeks(conn, TODAY, back=3) == []
+    [oldest] = spans.weeks(conn, TODAY, back=27)
+    assert oldest.title == "Week of 1 December 2025"  # another year says which
+    assert not spans.earlier(conn, TODAY, back=27)
+    # The area switch counts here as well.
+    assert not spans.earlier(conn, TODAY, "personal") and spans.earlier(conn, TODAY, "work")
+
+
+def test_a_clock_left_running_for_weeks_is_still_on_the_first_page(conn, task, at):
+    began = TODAY - timedelta(days=16)
+    at("10:39", began)
+    spans.start(conn, task)
+    at("12:00")
+    [week] = spans.weeks(conn, TODAY)
+    [span] = week.days[0].tasks[0][2]
+    assert (week.title, week.days[0].day) == ("Week of 30 November", began)
+    assert span.stop is None and span.long
+    assert spans.weeks(conn, TODAY, back=1)[0].title == "Week of 30 November"  # and in its place
+    # Giving it an end stops it on the day it began, or early the next morning.
+    spans.change(conn, span.id, "10:39", "01:15")
+    assert spans.running(conn) is None and spans.totals(conn) == {task: 14 * 60 + 36}
+    assert spans.weeks(conn, TODAY) == []  # it is with its own week now
+
+
 # --- putting a span right ---------------------------------------------------------------
 
 
@@ -225,6 +270,69 @@ def test_a_running_span_given_an_end_is_stopped_there(conn, task, at):
     assert spans.running(conn) is None and spans.totals(conn) == {task: 75}
 
 
+def test_a_span_can_be_moved_to_another_day(conn, task, at):
+    spent(conn, task, "00:10", "00:50", at=at)
+    at("09:00")
+    span = conn.execute("SELECT id FROM spans").fetchone()[0]
+    # It began before midnight. As a time of day on its own day that has not come yet.
+    with pytest.raises(SafeError, match="that time has not come yet"):
+        spans.change(conn, span, "23:40", "00:50")
+    yesterday = TODAY - timedelta(days=1)
+    spans.change(conn, span, "23:40", "00:50", yesterday)
+    [day] = spans.days(conn, TODAY)
+    assert (day.day, day.minutes) == (yesterday, 70)
+    with pytest.raises(SafeError, match="that time has not come yet"):
+        spans.change(conn, span, "08:00", "08:30", TODAY + timedelta(days=1))
+
+
+# --- time worked without the clock ----------------------------------------------------------
+
+
+def test_time_is_added_to_a_task_for_any_day_that_has_been(conn, task, at):
+    at("12:00")
+    yesterday = TODAY - timedelta(days=1)
+    assert spans.add(conn, task, yesterday, "09:00", "10:30") == 90
+    assert spans.add(conn, task, yesterday, "23:30", "00:15") == 45  # over midnight
+    assert spans.add(conn, task, TODAY, "11:00", "12:00") == 60  # up to this minute
+    assert spans.running(conn) is None and spans.totals(conn) == {task: 195}
+    assert stored(conn)[0] == (task, "2026-12-19T20:00:00+00:00", "2026-12-19T21:30:00+00:00")
+    assert [(day.day, day.minutes) for day in spans.days(conn, TODAY)] == [
+        (TODAY, 60),
+        (yesterday, 135),
+    ]
+    # A task that has been closed since can still be given the time it took.
+    store.act(conn, task, "done", WEB)
+    assert spans.add(conn, task, TODAY, "08:00", "08:20") == 20
+
+
+@pytest.mark.parametrize(
+    ("day", "start", "end", "why"),
+    [
+        (0, "09:00", "", "say when it ended as well"),
+        (0, "09:00", "09:00", "the end is the same as the start"),
+        (0, "9 o'clock", "10:00", "a time of day looks like 09:30"),
+        (0, "11:00", "12:01", "that time has not come yet"),
+        (0, "13:00", "14:00", "that time has not come yet"),
+        (1, "09:00", "10:00", "that time has not come yet"),
+        (-1, "23:30", "12:30", "that time has not come yet"),  # the end is today, after now
+    ],
+)
+def test_added_time_that_cannot_be_is_refused(conn, task, at, day, start, end, why):
+    at("12:00")
+    with pytest.raises(SafeError, match=why):
+        spans.add(conn, task, TODAY + timedelta(days=day), start, end)
+    assert stored(conn) == []
+
+
+def test_time_is_not_added_to_a_task_that_is_not_there(conn, at):
+    at("12:00")
+    void = make(conn, "Added by mistake", "work", status="void")
+    for task_id in (void, store.new_id(), ""):
+        with pytest.raises(store.NoSuchTask):
+            spans.add(conn, task_id, TODAY, "09:00", "10:00")
+    assert stored(conn) == []
+
+
 @pytest.mark.parametrize(
     ("start", "end", "why"),
     [
@@ -255,13 +363,14 @@ def test_a_span_that_is_not_there(conn, span):
 # --- the pages ------------------------------------------------------------------------
 
 
-def clock_key(client, task_id, page="today"):
-    return client.post(f"/tasks/{task_id}/act", {"action": "clock", "next": page})
+def clock_key(client, task_id, page="today", action="start"):
+    """The `c` key on a row. The button it presses says which way it goes."""
+    return client.post(f"/tasks/{task_id}/act", {"action": action, "next": page})
 
 
 def test_c_starts_the_clock_from_a_row_and_c_again_stops_it(client, conn, task, at):
     page = client.get("/today").text
-    assert '<button name="action" value="clock" data-key="c"><kbd>c</kbd> start the clock' in page
+    assert '<button name="action" value="start" data-key="c"><kbd>c</kbd> start the clock' in page
     assert 'class="clock"' not in page and 'class="timed"' not in page
 
     at("09:00")
@@ -271,24 +380,59 @@ def test_c_starts_the_clock_from_a_row_and_c_again_stops_it(client, conn, task, 
     since = 'On the clock since 09:00, <span id="elapsed" data-seconds="2520">42m</span>'
     assert since in page and '<button id="stop">' in page
     assert '<span class="running">on the clock</span>' in page
-    assert "<kbd>c</kbd> stop the clock" in page and '<span class="timed">42m</span>' in page
+    assert '<button name="action" value="stop" data-key="c"><kbd>c</kbd> stop the clock' in page
+    assert '<input type="hidden" name="action" value="stop">' in page  # and so does the bar
+    assert '<span class="timed">42m</span>' in page
     assert 'role="status"' not in page  # starting needs no message
     # The clock shows on every page, with the control that stops it.
     for other in ("/comb", "/later", "/closed", "/time", f"/tasks/{task}/edit"):
         assert f'action="/tasks/{task}/act" aria-label="The clock"' in client.get(other).text
 
     at("10:05")
-    clock_key(client, task, "comb")
+    clock_key(client, task, "comb", "stop")
     page = client.get("/today").text
     assert "The clock stopped after 1h 05m." in page and 'class="clock"' not in page
     assert '<span class="timed">1h 05m</span>' in page and "on the clock" not in page
+
+
+def said(client, page="/today") -> str | None:
+    found = re.search(r'<p class="flash" role="status">(.*?)</p>', client.get(page).text)
+    return found and found[1]
+
+
+def test_a_page_that_is_out_of_date_never_starts_the_clock_by_stopping_it(client, conn, task, at):
+    """The buttons say what they do. The clock may have changed since the page was drawn."""
+    other = make(conn, "Review the budget sheet", "personal", do_on=TODAY)
+    late = "The clock was no longer on that task, so nothing was stopped."
+    at("09:00")
+    clock_key(client, task)
+    at("09:30")
+    spans.stop(conn)  # stopped somewhere else: another tab, another device, the command line
+    # `C`, and `c` on a row that still says stop: nothing starts.
+    for _ in range(2):
+        clock_key(client, task, action="stop")
+        assert said(client) == late and spans.running(conn) is None
+    assert len(stored(conn)) == 1
+    # The clock has moved to another task since: this page's stop leaves that one running.
+    at("10:00")
+    spans.start(conn, other)
+    at("10:20")
+    clock_key(client, task, action="stop")
+    assert said(client) == late and spans.running(conn).task.id == other
+    # A row that still says start, when the clock is already on it: one span, not two.
+    clock_key(client, other)
+    assert said(client) is None and len(stored(conn)) == 2
+    # The old name for the key's action is gone, so an old page cannot toggle either.
+    clock_key(client, other, action="clock")
+    assert said(client) == "that is not an action mono knows"
+    assert spans.running(conn).task.id == other
 
 
 def test_a_slip_of_the_key_is_undone_by_pressing_it_again(client, conn, task, at):
     at("09:00:00")
     clock_key(client, task)
     at("09:00:20")
-    clock_key(client, task)
+    clock_key(client, task, action="stop")
     page = client.get("/today").text
     assert "Under a minute on the clock, so nothing was kept." in page and stored(conn) == []
 
@@ -362,6 +506,106 @@ def test_the_time_page_shows_each_day_each_task_and_each_span(client, conn, task
     assert MARK not in page[page.index("<main>") :] and MARK in page[: page.index("<main>")]
 
 
+def test_a_forgotten_clock_shows_on_the_time_page_and_is_ended_there(client, conn, task, at):
+    began = TODAY - timedelta(days=16)
+    at("10:39", began)
+    spans.start(conn, task)
+    at("10:39")
+    page = client.get("/time").text
+    assert "On the clock since Saturday 5 December 10:39, " in page  # the bar says which day
+    assert "<h2>Week of 30 November " in page and "<h3>Saturday 5 December " in page
+    assert "384h 00m, running" in page
+    assert '<span class="long">over 12 hours: was the clock left running?</span>' in page
+    assert f'name="day" value="{began}" max="{TODAY}"' in page
+    running = spans.running(conn).id
+    saved = client.post(
+        f"/time/{running}", {"day": str(began), "start": "10:39", "stop": "12:09", "back": "0"}
+    )
+    assert saved.headers["location"] == "/time"
+    assert spans.running(conn) is None and spans.totals(conn) == {task: 90}
+    page = client.get("/time").text
+    assert "No time on the clock this week or last." in page and 'class="clock"' not in page
+    assert '<a href="/time?back=1">Earlier weeks</a>' in page
+
+
+def test_the_time_page_steps_back_two_weeks_at_a_time(client, conn, task, at):
+    for days in (1, 16, 30):
+        spent(conn, task, "10:00", "10:30", TODAY - timedelta(days=days), at=at)
+    at("12:00")
+    heads = lambda page: re.findall(r"<h2>(.*?) <span", client.get(page).text)  # noqa: E731
+    links = lambda page: re.findall(  # noqa: E731
+        r'<a href="(/time[^"]*)">(.*?)</a>', client.get(page).text.split('class="weeks"')[1]
+    )
+    assert heads("/time") == ["Last week"]
+    assert links("/time") == [("/time?back=1", "Earlier weeks")]
+    assert heads("/time?back=1") == ["Week of 30 November"]
+    assert links("/time?back=1") == [
+        ("/time?back=2", "Earlier weeks"),
+        ("/time", "This week and last"),
+    ]
+    assert heads("/time?back=2") == ["Week of 16 November"]
+    assert links("/time?back=2") == [
+        ("/time?back=1", "Later weeks"),
+        ("/time", "This week and last"),
+    ]
+    assert "No time in these two weeks." in client.get("/time?back=9").text
+    # Anything that is not a small number is the first page.
+    for odd in ("-1", "abc", "1.5", "99999", "", "1e1"):
+        assert heads(f"/time?back={odd}") == ["Last week"]
+    # A span changed on an earlier page comes back to that page.
+    old = conn.execute("SELECT id FROM spans ORDER BY start").fetchone()[0]
+    saved = client.post(f"/time/{old}", {"start": "10:00", "stop": "11:00", "back": "2"})
+    assert saved.headers["location"] == "/time?back=2"
+
+
+def test_time_is_added_from_the_time_page(client, conn, task, at):
+    other = make(conn, "Fix the leaking tap <b>", "personal", do_on=TODAY + timedelta(days=3))
+    closed = make(conn, "Sent last week", "work", status="done")
+    make(conn, "Added by mistake", "work", status="void")
+    at("12:00")
+    page = client.get("/time").text
+    form = page[page.index('<form class="add"') : page.index("</form>", page.index('class="add"'))]
+    assert re.findall(r'<optgroup label="(.*?)">', form) == ["Today", "Later", "Recently closed"]
+    assert re.findall(r'<option value="(.*?)">', form) == ["", task, other, closed]
+    assert "Fix the leaking tap &lt;b&gt;" in form and "Added by mistake" not in form
+    assert f'name="day" value="{TODAY}" max="{TODAY}"' in form
+
+    yesterday = TODAY - timedelta(days=1)
+    added = client.post(
+        "/time", {"task": other, "day": str(yesterday), "start": "09:00", "stop": "10:30"}
+    )
+    assert (added.status, added.headers["location"]) == (303, "/time")
+    page = client.get("/time").text
+    assert "Added 1h 30m on Sunday 20 December." in page
+    assert "<h3>Sunday 20 December " in page and spans.totals(conn) == {other: 90}
+    # A day far back is not on this page, so the message is what confirms it.
+    long_ago = TODAY - timedelta(days=60)
+    client.post("/time", {"task": closed, "day": str(long_ago), "start": "14:00", "stop": "14:20"})
+    assert said(client, "/time") == "Added 20m on Thursday 22 October."
+    # The area switch chooses which tasks are offered.
+    client.post("/area", {"area": "work", "next": "time"})
+    assert re.findall(r'<option value="(.*?)">', client.get("/time").text) == ["", task, closed]
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({"stop": "09:00"}, "the end is the same as the start"),
+        ({"stop": ""}, "say when it ended as well"),
+        ({"start": "soon"}, "a time of day looks like 09:30"),
+        ({"day": "tomorrow"}, "that is not a day mono can read"),
+        ({"day": "2026-12-22"}, "that time has not come yet"),
+        ({"task": "abcd"}, "there is no such task"),
+        ({"task": ""}, "there is no such task"),
+    ],
+)
+def test_time_that_cannot_be_added_says_why_and_adds_nothing(client, conn, task, at, change, why):
+    at("12:00")
+    form = {"task": task, "day": str(TODAY), "start": "09:00", "stop": "10:00"} | change
+    assert client.post("/time", form).status == 303
+    assert said(client, "/time") == why and stored(conn) == []
+
+
 def test_a_span_is_changed_and_removed_from_the_time_page(client, conn, task, span):
     saved = client.post(f"/time/{span}", {"start": "08:30", "stop": "10:00"})
     assert (saved.status, saved.headers["location"]) == (303, "/time")
@@ -378,7 +622,9 @@ def test_a_span_is_changed_and_removed_from_the_time_page(client, conn, task, sp
 def test_a_write_to_the_clock_from_another_site_changes_nothing(client, conn, task, span, at):
     elsewhere = {"origin": "https://example.com"}
     assert client.post(f"/time/{span}", {"remove": "1"}, headers=elsewhere).status == 403
-    assert client.post(f"/tasks/{task}/act", {"action": "clock"}, headers=elsewhere).status == 403
+    assert client.post(f"/tasks/{task}/act", {"action": "start"}, headers=elsewhere).status == 403
+    added = {"task": task, "day": TODAY.isoformat(), "start": "07:00", "stop": "08:00"}
+    assert client.post("/time", added, headers=elsewhere).status == 403
     assert len(stored(conn)) == 1 and spans.running(conn) is None
 
 
@@ -399,12 +645,26 @@ def test_the_command_line_starts_stops_and_lists(home, run, at):
     assert run("tasks", "done", other[:8], home=home).out == (
         f"{other[:8]}: done. The clock stopped after 30m.\n"
     )
+    yesterday, long_ago = TODAY - timedelta(days=1), TODAY - timedelta(days=15)
+    added = run("time", "add", task[:8], "22:30", "00:10", "--on", yesterday, home=home)
+    assert added.out == f"Added 1h 40m on {task[:8]}.\n"
+    assert run("time", "add", task[:8], "08:00", "08:30", "--on", long_ago, home=home).code == 0
+    for wrong, why in (
+        (["11:00", "11:30"], "that time has not come yet"),
+        (["nine", "ten"], "a time of day looks like 09:30"),
+    ):
+        refused = run("time", "add", task[:8], *wrong, home=home)
+        assert refused.code == 2 and why in refused.err and "nine" not in refused.text
+    earlier = run("time", "list", "--back", "1", home=home).out.splitlines()
+    assert earlier[0] == "Week of 30 November: 30m (work 30m)"
+    assert earlier[1] == "  Sun 2026-12-06  30m"
     listed = run("time", "list", home=home).out.splitlines()
+    assert listed[-3:-1] == ["Last week: 1h 40m (work 1h 40m)", "  Sun 2026-12-20  1h 40m"]
     assert listed[0] == "This week: 1h 15m (work 45m, personal 30m)"
     assert listed[1] == "  Mon 2026-12-21  1h 15m"
     assert listed[2] == f"    {task[:8]}  work          45m  Draft the proposal {MARK}"
     assert listed[3].startswith(f"    {other[:8]}  personal      30m  ")
-    assert f"Draft the proposal {MARK}  [timed 45m]" in run("tasks", "list", home=home).out
+    assert f"Draft the proposal {MARK}  [timed 2h 55m]" in run("tasks", "list", home=home).out
     # What was typed is never echoed, and a task that is not there is named by nothing.
     missing = run("time", "start", "abcd1234", home=home)
     assert missing.code == 2 and "there is no such task" in missing.err

@@ -196,14 +196,22 @@ page. While it runs, it shows above every list.
 - Each row shows the total time on its task.
 - The **Time** page lists this week and last, by day and task, with totals by
   area. A week begins on Monday, and a stretch of time belongs to the day it
-  began.
-- On that page each stretch can be given new times or removed. If the clock
-  was left running, give it an end there.
+  began. "Earlier weeks" steps back two weeks at a time.
+- On that page each stretch can be given another day or other times, or be
+  removed. If the clock was left running, it is there however long ago it
+  began: give it an end.
+- Time worked without the clock is added at the top of that page: the task,
+  the day, and the two times.
+- A button that stops the clock only ever stops it. If the clock has stopped
+  or moved on since the page was drawn, on another device for example, it
+  says so and does nothing.
 
 ```sh
 uv run mono time start 3f2a      # a task id, or any unique start of one
 uv run mono time stop
+uv run mono time add 3f2a 09:00 10:30 --on 2026-12-20   # without --on, today
 uv run mono time list            # this week and last; it prints your tasks
+uv run mono time list --back 1   # the two weeks before those
 ```
 
 ## Reaching mono from another device

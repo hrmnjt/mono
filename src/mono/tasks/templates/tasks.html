@@ -48,7 +48,7 @@
           <button name="action" value="park" data-key="s"><kbd>s</kbd> someday</button>
           <button name="action" value="done" data-key="d"><kbd>d</kbd> done</button>
           <button name="action" value="drop" data-key="x"><kbd>x</kbd> drop</button>
-          <button name="action" value="clock" data-key="c"><kbd>c</kbd> {{ "stop" if on_clock else "start" }} the clock</button>
+          <button name="action" value="{{ "stop" if on_clock else "start" }}" data-key="c"><kbd>c</kbd> {{ "stop" if on_clock else "start" }} the clock</button>
           <a href="/tasks/{{ task.id }}/edit?next={{ page }}" data-key="e"><kbd>e</kbd> edit</a>
           {% else %}
           <button name="action" value="reopen" data-key="r"><kbd>r</kbd> reopen</button>

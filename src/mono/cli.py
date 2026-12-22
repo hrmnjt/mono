@@ -212,9 +212,17 @@ def _time_stop(args, home: Path) -> int:
     return 0
 
 
+def _time_add(args, home: Path) -> int:
+    with db.session(homes.require(home)) as conn:
+        task = store.find(conn, args.id)
+        minutes = spans.add(conn, task.id, args.on or clock.today(), args.start, args.end)
+    print(f"Added {spans.words(minutes)} on {task.id[:8]}.")
+    return 0
+
+
 def _time_list(args, home: Path) -> int:
     with db.session(homes.require(home)) as conn:
-        for week in spans.weeks(conn, clock.today()):
+        for week in spans.weeks(conn, clock.today(), back=max(args.back, 0)):
             parts = ", ".join(f"{a} {spans.words(m)}" for a, m in week.areas.items() if m)
             print(f"{week.title}: {spans.words(week.minutes)} ({parts})")
             for day in week.days:
@@ -303,9 +311,15 @@ def _parser() -> _Parser:
     start = command(time, "start", _time_start, "start the clock on a task", "time start")
     start.add_argument("id", metavar="ID", help="a task id, or any unique start of one")
     command(time, "stop", _time_stop, "stop the clock", "time stop")
-    command(
+    add = command(time, "add", _time_add, "add time worked without the clock", "time add")
+    add.add_argument("id", metavar="ID", help="a task id, or any unique start of one")
+    add.add_argument("start", metavar="START", help="a time of day, such as 09:00")
+    add.add_argument("end", metavar="END", help="a time of day; earlier than START is the next day")
+    add.add_argument("--on", type=date.fromisoformat, metavar="YYYY-MM-DD", help="default: today")
+    listed = command(
         time, "list", _time_list, "this week and last by day; this prints your tasks", "time list"
     )
+    listed.add_argument("--back", type=int, default=0, metavar="N", help="N pairs of weeks earlier")
     return parser
 
 
