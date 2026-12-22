@@ -42,6 +42,7 @@ FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 TAG = re.compile(r"(?<!\S)#((?=[\w/-]*[^\W\d])[\w/-]+)")
 CLOSED_ON = re.compile(r"\s*[✅❌]\ufe0f?\s*\d{4}-\d{2}-\d{2}")
 LINK = re.compile(r"\[\[|\]\(|\w://")
+WORD = re.compile(r"\w+")
 LEFT_OVER = re.compile(r"[📅📆🗓⏳⌛🛫➕✅❌🔁]")
 DATES = {"📅": "day", "📆": "day", "🗓": "day", "⏳": "scheduled", "⌛": "scheduled",
          "🛫": "start", "➕": "created", "✅": "done date", "❌": "cancelled date"}  # fmt: skip
@@ -63,7 +64,7 @@ REASONS = {
     "empty": "no text is left once tags and fields are removed",
     "ticked": "ticked in the notes after import; still open here",
     "changed": "edited in the notes after import; not imported again",
-    "gone": "no longer in the notes (edited, moved or deleted); still open here",
+    "gone": "no longer in the notes (rewritten, moved or deleted); still open here",
     "occurrence": "a newer occurrence of a repeating task mono already has; not imported",
     "phrase": "a repeat phrase mono does not know; the phrase is kept beside the task",
     "noday": "it repeats, but neither the phrase nor a 📅 gives the day; the phrase is kept",
@@ -110,6 +111,8 @@ class Plan:
     finished: dict[str, list[int]] = field(default_factory=dict)
     unreadable: list[str] = field(default_factory=list)
     shapes: Counter = field(default_factory=Counter)  # counts only, for the report
+    daily: int = 0  # how many daily notes were found
+    other: int = 0  # how many other files were named
 
 
 def settings(home: Path) -> Settings:
@@ -134,6 +137,10 @@ def settings(home: Path) -> Settings:
     path = Path(folder).expanduser()
     if not path.is_absolute() or not path.is_dir():
         raise SafeError("config.toml: notes.folder is not a folder that exists")
+    if not (path / daily).is_dir():
+        # Reading nothing from a folder that is not there would look like every
+        # imported line had been deleted.
+        raise SafeError("config.toml: notes.daily is not a folder in the notes folder")
     tags = {_tag(tag): "work" for tag in work} | {_tag(tag): "personal" for tag in personal}
     return Settings(path.resolve(), daily, tuple(extra), tags, _tag(repeating), area)
 
@@ -153,15 +160,28 @@ def _tag(name: str) -> str:
 # --- reading the notes ------------------------------------------------------------
 
 
+def _daily(config: Settings) -> list[Path]:
+    """The daily notes: every file named like 20261221.md under the daily folder."""
+    daily = config.folder / config.daily
+    return sorted(path for path in daily.rglob("*.md") if DAILY.fullmatch(path.name))
+
+
 def _files(config: Settings) -> dict[str, Path]:
     """The files to read, by their name inside the notes folder: daily notes, then the extras."""
-    daily = config.folder / config.daily
-    found = sorted(path for path in daily.rglob("*.md") if DAILY.fullmatch(path.name))
-    files = {path.relative_to(config.folder).as_posix(): path for path in found}
+    files = {path.relative_to(config.folder).as_posix(): path for path in _daily(config)}
     for name in config.extra:
         if (config.folder / name).resolve() not in files.values():
             files[name] = config.folder / name
     return files
+
+
+def _alike(old: str, new: str) -> bool:
+    """Whether one text is the other edited, and not another task written in its place.
+
+    More than half the words of the shorter one are in the longer one.
+    """
+    a, b = set(WORD.findall(old.lower())), set(WORD.findall(new.lower()))
+    return len(a & b) * 2 > min(len(a), len(b))
 
 
 def _peel(rest: str):
@@ -251,8 +271,9 @@ def _read(line: Line, body: str, names: list[str], areas: set, config: Settings,
 
 def plan(conn, config: Settings) -> Plan:
     """Read the notes and decide, without writing anything."""
-    out, lines = Plan(), []
-    for name, path in _files(config).items():
+    files, daily = _files(config), len(_daily(config))
+    out, lines = Plan(daily=daily, other=len(files) - daily), []
+    for name, path in files.items():
         try:
             text = path.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError):
@@ -283,20 +304,34 @@ def plan(conn, config: Settings) -> Plan:
             out.finished.setdefault(line.file, []).append(line.number)
         else:
             fresh.append(line)
-    # An open task whose line has gone: an edited version of it may still be there.
-    for task in imported:
-        if task.status != "open" or task.source_key in present:
+    # A task whose line has gone: an edited version of it may still be there, and
+    # that is not a new task. The same text is the same line, wherever it went. So is
+    # a line at the same place whose text is mostly the same. Any other line at that
+    # place is another task, written where the old one was.
+    # Open tasks choose first, and are listed. For a task that is closed here there
+    # is nothing to say, and it is looked for in its own file only.
+    for task in sorted(imported, key=lambda task: task.status != "open"):
+        if task.source_key in present:
             continue
-        origin = json.loads(task.source)
+        is_open, origin = task.status == "open", json.loads(task.source)
         same_text = [line for line in fresh if line.text == origin["text"]]
         same_text.sort(key=lambda line: line.file != origin["file"])
+        if not is_open:
+            same_text = [line for line in same_text if line.file == origin["file"]]
         same_place = [
-            line for line in fresh if (line.file, line.number) == (origin["file"], origin["line"])
+            line
+            for line in fresh
+            if (line.file, line.number) == (origin["file"], origin["line"])
+            and _alike(origin["text"], line.text)
         ]
-        if twin := next(iter(same_text + same_place), None):
+        twin = next(iter(same_text + same_place), None)
+        if twin:
             fresh.remove(twin)
+        if twin and is_open:
             out.notes.append((twin, "changed", task.id))
-        else:
+        elif twin:
+            out.files[twin.file]["already imported"] += 1
+        elif is_open:
             out.notes.append((Line(origin["file"], origin["line"]), "gone", task.id))
     # The notes app writes the next occurrence of a repeating line when it is
     # ticked there. mono already has that series.
@@ -345,7 +380,11 @@ def render(planned: Plan, applied: bool) -> list[str]:
     unread = [note for note in planned.notes if note[1] in UNREAD]
     no_rule = [note for note in planned.notes if note[1] in NO_RULE]
     changed = [note for note in planned.notes if note[1] not in UNREAD + NO_RULE]
-    out = [f"Files with tagged lines ({sum(1 for c in planned.files.values() if c)})"]
+    out = [f"Daily notes found: {planned.daily}. Other files: {planned.other}."]
+    if not planned.daily:
+        out.append("No daily notes were found. They are files named like 20261221.md, in the")
+        out.append("folder that notes.daily names in config.toml.")
+    out += ["", f"Files with tagged lines ({sum(1 for c in planned.files.values() if c)})"]
     for name, counts in planned.files.items():
         if counts:
             where = ", ".join(map(str, planned.finished.get(name, [])))
@@ -391,6 +430,8 @@ def checks(home: Path, conn) -> list[tuple[str, str]]:
         return [("warn", f"import is not ready: {exc.safe()}")]
     if home.is_relative_to(config.folder):
         return [("warn", "the data home is inside the notes folder; keep them apart")]
+    if not _daily(config):
+        return [("warn", "the notes folder has no daily notes: files named like 20261221.md")]
     if in_git_work_tree(config.folder):
         return [("ok", "the notes folder is set (it is a git work tree; mono only reads it)")]
     return [("ok", "the notes folder is set and can be read")]
@@ -410,7 +451,8 @@ def section(home: Path, conn) -> list[str]:
         return f"extra[{config.extra.index(line.file)}]:{line.number}"
 
     out = [
-        f"files read: {len(names)}, unreadable: {len(planned.unreadable)}, "
+        f"files read: {len(names)}, daily notes: {planned.daily}, "
+        f"unreadable: {len(planned.unreadable)}, "
         f"extra files configured: {len(config.extra)}",
         f"would create: {len(planned.create)}, already imported: "
         f"{sum(c['already imported'] for c in planned.files.values())}, finished: "

@@ -75,12 +75,27 @@ lists, for open tasks only:
 | --- | --- | --- |
 | The line was ticked | ticked in notes, still open here | Nothing |
 | The line's date, tags or fields were edited | changed in notes | Nothing. The edited line is not imported again |
-| The line's text was edited in place | changed in notes | Nothing. Matched by file and line number |
+| The line's text was edited in place | changed in notes | Nothing. Matched by file and line number, when most of the text is the same |
+| Another task was written where the line was | no longer in notes | The new line is imported as a new task |
 | The line is gone or moved to another file | no longer in notes | Nothing. A moved line with the same text is listed, not imported again |
 | The notes app wrote the next occurrence of a repeating line | newer occurrence in notes | Nothing. The series already lives here |
 
+"Most of the text is the same" means more than half the words of the shorter
+text are in the longer one. That errs towards importing: a rewritten line may
+come in as a second task, which shows and can be dropped, and a new task is
+not held back because of where it was written.
+
 A line whose text was edited and which also moved cannot be matched. It comes
 in as a new task, and the old one is listed as no longer in the notes.
+
+For a task that is done or dropped here there is nothing to list, but its
+line is still recognised, so that editing it in the notes does not bring the
+task back. It is looked for in its own file only: the same words on another
+day's page are a task for that day.
+
+**A daily folder that is not there stops the import.** Reading nothing would
+look as if every imported line had been deleted. A folder with no file named
+like `20261221.md` does not stop it, but the dry run and `mono doctor` say so.
 
 **Undoing a creation.** Nothing is ever deleted, so a task whose creation is
 undone stays in the table with a fourth, internal status, `void`. It appears
