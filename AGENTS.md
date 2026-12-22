@@ -161,6 +161,11 @@ uv run mono demo "$(mktemp -d)/demo"   # an invented data home, notes and calend
   `src/mono` imports it. Fetching a browser (`playwright install chromium`) is
   a download made by a development tool at the owner's choice. The app itself
   still makes no request.
+- Every pull request runs the lint and all the tests on GitHub
+  (`.github/workflows/ci.yml`), with Taskwarrior and a browser installed, and
+  fails if any test was skipped. Its logs are public, which is one more reason
+  the tests use invented data only. The actions it uses are pinned to a
+  commit; to update one, change the commit and the version beside it together.
 - htmx is vendored at `src/mono/web/static/htmx.min.js`. A test pins its
   SHA-256. To update it, download the release from the npm registry, check the
   registry's integrity hash, replace the file and the pinned hash, and say so

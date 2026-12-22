@@ -402,6 +402,9 @@ itself still makes no request of any kind. To use a browser that is already
 on the machine, set `MONO_TEST_BROWSER` to its path. `uv sync` takes
 Playwright out again, and without it the check is skipped and says so.
 
+Every pull request runs the lint and all of these tests on GitHub, with
+Taskwarrior and a browser installed there, so nothing is skipped.
+
 ```text
 src/mono/
   core/    data home, store and migrations, clock, safe errors, doctor and report
