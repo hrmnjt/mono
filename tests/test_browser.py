@@ -1,0 +1,425 @@
+"""The pages in a real browser: every key, and every form with the script switched off.
+
+The other tests reach the app through its HTTP endpoints. The keyboard script only runs
+in a browser, and a browser sends a form in its own way, so this module drives the real
+server with a real one. It is opt-in: it needs Playwright, which a plain `uv sync` does
+not install, and a browser for it to start.
+
+    uv run --group browser playwright install chromium    # once; this downloads a browser
+    uv run --group browser pytest tests/test_browser.py
+
+To use a browser that is already on the machine, put its path in MONO_TEST_BROWSER.
+Without Playwright or without a browser, every test here is skipped and says why.
+"""
+
+import os
+import threading
+import time
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from mono.core import db
+from mono.tasks import importer
+from mono.web import app as web
+from tests.conftest import TODAY
+
+NO_PLAYWRIGHT = (
+    "Playwright is not installed, so the pages were not tried in a real browser. "
+    "To try them: uv run --group browser pytest tests/test_browser.py"
+)
+NO_START = (
+    "Playwright is installed but did not start on this machine, so the pages were not tried in "
+    "a real browser"
+)
+NO_BROWSER = (
+    "Playwright found no browser to start, so the pages were not tried in one. Fetch one with "
+    "`uv run --group browser playwright install chromium`, or set MONO_TEST_BROWSER to the path "
+    "of a browser on this machine"
+)
+playwright = pytest.importorskip("playwright.sync_api", reason=NO_PLAYWRIGHT)
+expect = playwright.expect
+
+# The browser's own note about an answer it did not like, such as the 400 for an edit the
+# app refuses. Anything else on the console, or any error in the script, fails the test.
+ITS_OWN_NOTE = "Failed to load resource"
+
+
+@pytest.fixture(scope="module")
+def browser():
+    try:
+        started = playwright.sync_playwright().start()
+    except Exception:  # its own driver would not run here
+        pytest.skip(NO_START)
+    try:
+        browser = started.chromium.launch(executable_path=os.environ.get("MONO_TEST_BROWSER"))
+    except playwright.Error:
+        started.stop()
+        pytest.skip(NO_BROWSER)
+    yield browser
+    browser.close()
+    started.stop()
+
+
+@pytest.fixture
+def site(demo):
+    """The real server, on a free loopback port, with the demo's tasks imported."""
+    home, _ = demo
+    with db.session(home) as conn:
+        importer.apply(conn, importer.plan(conn, importer.settings(home)))
+    server = web.server(home, port=0)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    patience = time.monotonic() + 10
+    while not server.started:
+        assert thread.is_alive() and time.monotonic() < patience, "the server did not start"
+        time.sleep(0.01)
+    port = server.servers[0].sockets[0].getsockname()[1]
+
+    def stop() -> None:
+        server.should_exit = True
+        thread.join(timeout=10)
+
+    yield SimpleNamespace(url=f"http://{web.HOST}:{port}", stop=stop)
+    stop()
+
+
+@pytest.fixture
+def asked() -> list[str]:
+    """Every address the browser asked for during the test."""
+    return []
+
+
+@pytest.fixture
+def errors() -> list[str]:
+    """Every error the pages reported during the test."""
+    return []
+
+
+@pytest.fixture
+def new_page(browser, site, asked, errors):
+    """Open a page of the app, with the script or without it.
+
+    When the test is over, nothing may have gone wrong in a page, and nothing may have
+    been asked of any host but the app itself.
+    """
+    contexts = []
+
+    def new_page(script: bool = True):
+        context = browser.new_context(base_url=site.url, java_script_enabled=script)
+        contexts.append(context)
+        page = context.new_page()
+        page.set_default_timeout(5_000)
+        page.on("request", lambda request: asked.append(request.url))
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("console", lambda said: said.type == "error" and errors.append(said.text))
+        return page
+
+    yield new_page
+    for context in contexts:
+        context.close()
+    assert [error for error in errors if ITS_OWN_NOTE not in error] == []
+    assert asked and all(address.startswith(site.url + "/") for address in asked)
+
+
+@pytest.fixture
+def page(new_page):
+    """The comb, with the script running and the focus on its first row."""
+    page = new_page()
+    page.goto("/")
+    expect(page.locator(".row.focus")).to_have_count(1)
+    return page
+
+
+def left(page) -> int:
+    """How many rows the comb says are left to decide."""
+    return int(page.locator("#left").inner_text())
+
+
+def expect_left(page, count: int) -> None:
+    expect(page.locator("#left")).to_have_text(str(count))
+
+
+def tab_count(page, name: str) -> int:
+    return int(page.locator(f'nav.pages a[href="/{name}"] .count').inner_text())
+
+
+def flash(page):
+    return page.locator(".flash[role=status]")
+
+
+# --- the comb and its keys -----------------------------------------------------------
+
+
+def test_the_start_page_is_the_comb_with_the_focus_on_its_first_row(page):
+    expect(page).to_have_url("/comb")
+    expect(page.locator("html")).not_to_have_class("no-js")  # the script ran
+    expect(page.locator(".row").first).to_have_class("row focus")
+    expect(page.locator(".actions:visible")).to_have_count(1)  # only that row shows its buttons
+
+
+def test_j_and_k_move_the_focus(page):
+    focused = page.locator(".row.focus .text")
+    first, second = (page.locator(".row .text").nth(n).inner_text() for n in (0, 1))
+    page.keyboard.press("j")
+    expect(focused).to_have_text(second)
+    page.keyboard.press("k")
+    expect(focused).to_have_text(first)
+    page.keyboard.press("k")  # there is nothing above the first row
+    expect(focused).to_have_text(first)
+    expect(page.locator(".row.focus")).to_have_count(1)
+
+
+def test_one_key_decides_the_focused_row_and_the_focus_moves_on(page):
+    start = left(page)
+    before = {name: tab_count(page, name) for name in ("today", "later", "someday")}
+    texts = page.locator(".row .text").all_inner_texts()
+
+    page.keyboard.press("1")  # tomorrow
+    expect_left(page, start - 1)
+    expect(page.locator(".row.focus .text")).to_have_text(texts[1])  # the next row has the focus
+    page.keyboard.press("u")
+    expect_left(page, start)
+    expect(flash(page)).to_contain_text("Undid: move.")
+    expect(page.locator(".row.focus .text")).to_have_text(texts[0])
+
+    for gone, key in enumerate("twmsdx", start=1):  # one row each, from the top
+        page.keyboard.press(key)
+        expect_left(page, start - gone)
+        expect(page).to_have_url("/comb")
+    assert tab_count(page, "today") == before["today"] + 1  # t
+    assert tab_count(page, "later") == before["later"] + 2  # w and m
+    assert tab_count(page, "someday") == before["someday"] + 1  # s
+    page.goto("/closed")
+    closed = page.locator(".row")
+    expect(closed.filter(has_text=texts[4]).locator(".when").first).to_contain_text("done")
+    expect(closed.filter(has_text=texts[5]).locator(".when").first).to_contain_text("dropped")
+
+
+def test_p_picks_a_day(page):
+    start = left(page)
+    picker = page.locator(".row.focus form.pick input[type=date]")
+    expect(picker).to_be_hidden()
+    page.keyboard.press("p")
+    expect(picker).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(picker).to_be_hidden()
+    page.keyboard.press("p")
+    picker.fill((TODAY + timedelta(days=45)).isoformat())
+    page.keyboard.press("Enter")
+    expect_left(page, start - 1)
+
+
+def test_a_held_key_acts_once(page):
+    start = left(page)
+    for _ in range(6):  # the first press, then what a held key sends
+        page.keyboard.down("d")
+    page.keyboard.up("d")
+    expect_left(page, start - 1)
+    page.wait_for_timeout(300)
+    assert left(page) == start - 1
+
+
+def test_two_keys_with_no_pause_never_act_on_the_same_row_twice(page):
+    start = left(page)
+    page.keyboard.press("w")
+    page.keyboard.press("w")
+    page.wait_for_timeout(400)
+    assert left(page) in (start - 1, start - 2)  # the second may come while the page waits
+    expect(flash(page)).to_have_count(0)  # and is then dropped, not sent for a row that is gone
+
+
+def test_tab_reaches_a_row_and_then_its_buttons(page):
+    start = left(page)
+    third = page.locator(".row").nth(2)
+    third.focus()
+    expect(third).to_have_class("row focus")
+    expect(page.locator(".actions:visible")).to_have_count(1)
+    page.keyboard.press("Tab")
+    expect(third.locator("button[value=today]")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect_left(page, start - 1)
+
+
+def test_u_reaches_undo_from_any_list_and_r_reopens(page):
+    start = left(page)
+    page.keyboard.press("d")
+    expect_left(page, start - 1)
+    page.goto("/closed")
+    expect(page.locator(".row.focus")).to_have_count(1)
+    closed = page.locator(".row").count()
+    page.keyboard.press("r")
+    expect(page.locator(".row")).to_have_count(closed - 1)
+    page.keyboard.press("u")
+    expect(page.locator(".row")).to_have_count(closed)
+    expect(flash(page)).to_contain_text("Undid: reopen.")
+
+
+# --- the edit form ---------------------------------------------------------------------
+
+
+def test_e_edits_the_focused_row(page):
+    text = page.locator("form.edit input[name=text]")
+    was = page.locator(".row.focus .text").inner_text()
+    page.keyboard.press("e")
+    expect(text).to_be_focused()
+    expect(text).to_have_value(was)
+    page.keyboard.press("Escape")  # cancel
+    expect(page).to_have_url("/comb")
+    expect(page.locator(".row.focus .text")).to_have_text(was)
+
+    page.keyboard.press("e")
+    text.fill("Edited in the browser")
+    page.keyboard.press("Enter")
+    expect(page).to_have_url("/comb")
+    expect(page.locator(".row.focus .text")).to_have_text("Edited in the browser")
+
+
+def test_an_edit_the_app_refuses_comes_back_as_the_form_with_the_reason(page):
+    text = page.locator("form.edit input[name=text]")
+    page.keyboard.press("e")
+    text.fill("   ")  # the box is not empty, so the browser sends it; the app says no
+    page.keyboard.press("Enter")
+    expect(page.locator(".flash[role=alert]:visible")).to_contain_text("a task needs some text")
+    expect(text).to_be_visible()
+
+
+def test_the_repeat_box(page):
+    start = left(page)
+    repeat = page.locator("form.edit input[name=repeat]")
+    page.keyboard.press("e")
+    page.locator("form.edit input[name=text]").fill("Repeats from the browser")
+    repeat.fill("every blue moon")
+    page.keyboard.press("Enter")
+    expect(page.locator(".flash[role=alert]:visible")).to_contain_text("not a repeat mono knows")
+    expect(repeat).to_have_value("every blue moon")  # what was typed is there to correct
+
+    repeat.fill("every month on the 31st")
+    page.keyboard.press("Enter")
+    row = page.locator(".row", has_text="Repeats from the browser")
+    expect(row.locator(".repeat")).to_have_text("every month on the 31st")
+
+    row.focus()
+    page.keyboard.press("d")
+    expect(flash(page)).to_contain_text("It repeats: the next one is for")
+    expect_left(page, start - 1)
+    page.keyboard.press("u")  # the close and the next occurrence go back together
+    expect_left(page, start)
+    expect(row).to_have_count(1)
+
+
+# --- around the lists -------------------------------------------------------------------
+
+
+def test_the_question_mark_shows_and_hides_the_keys(page):
+    keys = page.locator("#help dl")
+    expect(keys).to_be_hidden()
+    page.keyboard.press("?")
+    expect(keys).to_be_visible()
+    page.keyboard.press("?")
+    expect(keys).to_be_hidden()
+
+
+def test_h_and_l_turn_the_lists(page):
+    for name in ("today", "later", "someday", "closed", "closed"):  # nothing after the last
+        page.keyboard.press("l")
+        expect(page).to_have_url(f"/{name}")
+    page.keyboard.press("h")
+    expect(page).to_have_url("/someday")
+    expect(page.locator(".row.focus")).to_have_count(1)  # on a new list the focus starts again
+
+
+def test_a_switches_the_area(page):
+    def pressed(area: str):
+        return page.locator(f'form.areas button[value="{area}"]')
+
+    page.keyboard.press("a")
+    expect(pressed("work")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".row .area.personal")).to_have_count(0)
+    page.keyboard.press("a")
+    expect(pressed("personal")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".row .area.work")).to_have_count(0)
+    page.keyboard.press("a")
+    expect(pressed("all")).to_have_attribute("aria-pressed", "true")
+
+
+def test_n_opens_the_add_box_and_text_area_enter_adds_a_task(page):
+    add, area = page.locator("#add"), page.locator("form.add select")
+    added = page.locator(".row .text", has_text="Typed with j k t d x in it")
+    page.keyboard.press("n")  # from the comb: Today opens, with the box ready
+    expect(page).to_have_url("/today")
+    expect(add).to_be_focused()
+    page.keyboard.type("Typed with j k t d x in it")
+    expect(add).to_have_value("Typed with j k t d x in it")  # in a box, keys are text
+    expect(page).to_have_url("/today")
+
+    page.keyboard.press("Enter")  # no area yet: the browser does not send it
+    expect(add).to_have_value("Typed with j k t d x in it")
+    expect(added).to_have_count(0)
+
+    area.select_option("work")
+    area.focus()
+    page.keyboard.press("Enter")  # Enter on the list of areas sends the form
+    expect(added).to_have_count(1)
+    expect(add).to_have_value("")
+
+
+def test_the_back_button_leaves_a_whole_page(page):
+    page.keyboard.press("l")
+    expect(page).to_have_url("/today")
+    page.go_back()
+    expect(page).to_have_url("/comb")
+    expect(page.locator("nav.pages")).to_have_count(1)
+    expect(page.locator(".row.focus")).to_have_count(1)
+    start = left(page)
+    page.keyboard.press("d")  # and the keys still work there
+    expect_left(page, start - 1)
+
+
+# --- without the script, and without the app ----------------------------------------------
+
+
+def test_without_the_script_every_row_shows_its_buttons_and_they_work(new_page):
+    page = new_page(script=False)
+    page.goto("/")
+    expect(page).to_have_url("/comb")
+    rows = page.locator(".row")
+    count = rows.count()
+    assert count > 3
+    expect(page.locator(".actions:visible")).to_have_count(count)
+
+    # A form sent without the script reaches the app as the browser alone shapes it.
+    rows.first.get_by_role("button", name="done").click()
+    expect(page).to_have_url("/comb")
+    expect(rows).to_have_count(count - 1)
+    rows.first.locator("form.pick input[type=date]").fill((TODAY + timedelta(days=9)).isoformat())
+    rows.first.get_by_role("button", name="Set the day").click()
+    expect(rows).to_have_count(count - 2)
+    page.get_by_role("button", name="undo").click()
+    expect(rows).to_have_count(count - 1)
+    page.get_by_role("button", name="personal").click()  # the area switch
+    expect(page.locator(".row .area.work")).to_have_count(0)
+
+
+def test_every_page_asks_only_the_app_itself(page, site, asked):
+    page.keyboard.press("e")
+    expect(page.locator("form.edit")).to_be_visible()
+    for address in ("/today", "/later", "/someday", "/closed", "/nowhere"):
+        page.goto(address)
+    expect(page.locator("main.error")).to_contain_text("there is nothing at this address")
+    files = {f"{site.url}/static/{name}" for name in ("app.css", "app.js", "htmx.min.js")}
+    assert files <= set(asked)  # the script and the styles come from the app
+    assert all(address.startswith(site.url + "/") for address in asked)  # and so does all else
+
+
+def test_when_the_app_has_stopped_the_page_says_so(page, site, errors):
+    note = page.locator("#unanswered")
+    expect(note).to_be_hidden()
+    site.stop()
+    page.keyboard.press("d")
+    expect(note).to_be_visible()
+    # The browser and htmx both report the request that went nowhere. That is this test.
+    assert errors and all(error.startswith(("htmx:", ITS_OWN_NOTE)) for error in errors)
+    assert any(error.startswith("htmx:sendError") for error in errors)
+    errors.clear()

@@ -219,6 +219,20 @@ The tests use invented data only and need a temp folder outside every git
 work tree. The Taskwarrior export is tested against a real `task import`
 when `task` is installed, and that test is skipped when it is not.
 
+The pages can also be tried in a real browser: every key, and every form with
+the script switched off. That check is opt-in, because it needs Playwright
+and a browser, and `uv sync` installs neither.
+
+```sh
+uv run --group browser playwright install chromium   # once; downloads a browser
+uv run --group browser pytest tests/test_browser.py
+```
+
+That download is made by a development tool, when you choose to run it. mono
+itself still makes no request of any kind. To use a browser that is already
+on the machine, set `MONO_TEST_BROWSER` to its path. `uv sync` takes
+Playwright out again, and without it the check is skipped and says so.
+
 ```text
 src/mono/
   core/    data home, store and migrations, clock, safe errors, doctor and report
