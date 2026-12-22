@@ -1,0 +1,57 @@
+# Lint and every test, on each pull request and on main.
+#
+# This runs on GitHub's machines and its logs are public. The tests build their
+# own invented data, so nothing of anyone's is here to show. Taskwarrior and a
+# browser are installed so that the two tests which are skipped without them
+# do run, and the last step fails if anything was skipped.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # with -e and -o pipefail
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.12"
+
+      - name: Install from the lock file
+        run: uv sync --locked --group browser
+
+      - name: Lint
+        run: |
+          uv run --no-sync ruff check .
+          uv run --no-sync ruff format --check .
+
+      - name: Install Taskwarrior and a browser
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends taskwarrior
+          uv run --no-sync playwright install --with-deps chromium
+
+      - name: Test
+        run: uv run --no-sync pytest -o addopts="" -rs | tee "$RUNNER_TEMP/pytest.txt"
+
+      - name: Nothing was skipped
+        run: "! grep -E '[0-9]+ skipped' \"$RUNNER_TEMP/pytest.txt\""
