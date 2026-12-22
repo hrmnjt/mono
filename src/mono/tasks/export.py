@@ -19,27 +19,33 @@ _CHANGE = ("seq", "at", "task_id", "kind", "before", "after", "source", "grp", "
 
 
 def full(conn) -> dict:
-    """Every task, the whole change log and every span of time, void tasks included."""
-    tasks = []
-    for row in conn.execute("SELECT * FROM tasks ORDER BY rowid"):
-        task = {"id": row["id"]} | {name: row[name] for name in store.FIELDS}
-        task["parked"] = bool(task["parked"])
-        task["tags"] = json.loads(task["tags"])
-        task["repeat"] = json.loads(task["repeat"]) if task["repeat"] else None
-        tasks.append(task)
-    changes = []
-    for row in conn.execute("SELECT * FROM changes ORDER BY seq"):
-        change = {name: row[name] for name in _CHANGE}
-        change["before"] = json.loads(row["before"]) if row["before"] else None
-        change["after"] = json.loads(row["after"])
-        changes.append(change)
+    """Every task, the whole change log and every span of time, void tasks included.
+
+    The three are read as the store was at one moment. Read one after another while
+    the app is in use, a decision could land between them, and the file would hold
+    tasks that disagree with their own log: `restore` would refuse it.
+    """
+    tasks, changes = [], []
+    with db.reading(conn):
+        for row in conn.execute("SELECT * FROM tasks ORDER BY rowid"):
+            task = {"id": row["id"]} | {name: row[name] for name in store.FIELDS}
+            task["parked"] = bool(task["parked"])
+            task["tags"] = json.loads(task["tags"])
+            task["repeat"] = json.loads(task["repeat"]) if task["repeat"] else None
+            tasks.append(task)
+        for row in conn.execute("SELECT * FROM changes ORDER BY seq"):
+            change = {name: row[name] for name in _CHANGE}
+            change["before"] = json.loads(row["before"]) if row["before"] else None
+            change["after"] = json.loads(row["after"])
+            changes.append(change)
+        timed = spans.exported(conn)
     return {
         "format": FORMAT,
         "version": VERSION,
         "exported": clock.now().isoformat(),
         "tasks": tasks,
         "changes": changes,
-        "time": spans.exported(conn),
+        "time": timed,
     }
 
 
@@ -92,10 +98,12 @@ def taskwarrior(conn) -> list[dict]:
     """The tasks as `task import` reads them. docs/tasks-design.md has the mapping."""
     logged = "SELECT task_id, MIN(at), MAX(at) FROM changes GROUP BY task_id"
     closing = "SELECT task_id, MAX(at) FROM changes WHERE kind IN ('done', 'drop') GROUP BY task_id"
-    times = {task_id: (first, last) for task_id, first, last in conn.execute(logged)}
-    closed_at = dict(conn.execute(closing).fetchall())
+    with db.reading(conn):  # the tasks and their log as they were at one moment
+        times = {task_id: (first, last) for task_id, first, last in conn.execute(logged)}
+        closed_at = dict(conn.execute(closing).fetchall())
+        rows = conn.execute("SELECT * FROM tasks WHERE status != 'void' ORDER BY rowid").fetchall()
     out = []
-    for row in conn.execute("SELECT * FROM tasks WHERE status != 'void' ORDER BY rowid"):
+    for row in rows:
         task = store.Task.from_row(row)
         entry, modified = times[task.id]
         item = {

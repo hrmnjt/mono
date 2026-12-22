@@ -4,6 +4,7 @@ import json
 import os
 import random
 import shutil
+import sqlite3
 import subprocess
 import time
 from datetime import date, timedelta
@@ -51,6 +52,8 @@ def lived_in(demo, run, monkeypatch):
                 store.act(conn, rng.choice(closed), "reopen", CLI)
             if day % 4 == 0:
                 store.undo(conn, CLI)
+            if day % 8 == 0:
+                store.redo(conn, WEB)  # and every other undo is taken back
             if day % 5 == 0:
                 task = store.get(conn, rng.choice(open_now))
                 store.edit(
@@ -69,7 +72,9 @@ def lived_in(demo, run, monkeypatch):
                 ),
             )
         kinds = {row["kind"] for row in conn.execute("SELECT kind FROM changes")}
-        assert kinds >= {"create", "done", "drop", "park", "move", "reopen", "undo", "edit", "next"}
+        assert kinds >= {
+            "create", "done", "drop", "park", "move", "reopen", "undo", "redo", "edit", "next",
+        }  # fmt: skip
     monkeypatch.setattr(clock, "today", lambda: TODAY + timedelta(days=25))
     return home
 
@@ -105,6 +110,55 @@ def test_the_full_export_reads_back_into_an_empty_data_home_without_loss(lived_i
         assert store.undo(conn, CLI) == store.undo(first, CLI)
         assert store.snapshot(conn) == store.snapshot(first)
     assert run("doctor", home=second).code == 0
+
+
+class Meanwhile:
+    """A connection on which something else happens just before a table is read."""
+
+    def __init__(self, conn, before: str, then) -> None:
+        self.conn, self.before, self.then = conn, before, then
+
+    def execute(self, sql: str, *args):
+        if self.before in sql and self.then:
+            then, self.then = self.then, None
+            then()
+        return self.conn.execute(sql, *args)
+
+
+@pytest.mark.parametrize("kind", ["full", "taskwarrior"])
+def test_an_export_taken_while_the_app_is_in_use_is_of_one_moment(lived_in, run, tmp_path, kind):
+    """A decision made between the export's reads must not land in half of the file."""
+    elsewhere = sqlite3.connect(lived_in / "mono.db", timeout=0, isolation_level=None)
+    elsewhere.row_factory = sqlite3.Row
+    task = elsewhere.execute("SELECT id FROM tasks WHERE status = 'open'").fetchone()["id"]
+    tried = []
+
+    def decide() -> None:
+        try:
+            store.act(elsewhere, task, "done", WEB)
+            tried.append("landed")
+        except sqlite3.OperationalError:  # it has to wait until the export has read
+            elsewhere.execute("ROLLBACK")
+            tried.append("waited")
+
+    with db.session(lived_in) as conn:
+        if kind == "full":
+            data = export.full(Meanwhile(conn, "FROM changes", decide))
+        else:
+            theirs = export.taskwarrior(Meanwhile(conn, "FROM tasks", decide))
+        assert tried == ["waited"] and store.get(conn, task).status == "open"
+        store.act(elsewhere, task, "done", WEB)  # the export is over: now it goes through
+        assert store.get(conn, task).status == "done"
+    elsewhere.close()
+    if kind == "full":
+        file, second = tmp_path / "moment.json", tmp_path / "second"
+        file.write_text(json.dumps(data))
+        run("init", home=second)
+        restored = run("tasks", "restore", str(file), home=second)
+        assert restored.code == 0 and "They match their change log." in restored.out
+    else:
+        mine = next(item for item in theirs if item["uuid"] == task)
+        assert mine["status"] == "pending" and "end" not in mine
 
 
 def test_the_export_is_plain_json_that_says_what_it_is(lived_in):
