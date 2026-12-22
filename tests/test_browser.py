@@ -13,6 +13,7 @@ Without Playwright or without a browser, every test here is skipped and says why
 """
 
 import os
+import re
 import threading
 import time
 from datetime import date, timedelta
@@ -275,6 +276,55 @@ def test_e_edits_the_focused_row(page):
     page.keyboard.press("Enter")
     expect(page).to_have_url("/comb")
     expect(page.locator(".row.focus .text")).to_have_text("Edited in the browser")
+
+
+def test_after_an_edit_the_focus_is_back_on_the_row_that_was_edited(page):
+    ids = lambda: page.locator("[data-row]").evaluate_all("rows => rows.map(r => r.dataset.id)")  # noqa: E731
+    focus = page.locator(".row.focus")
+    text = page.locator("form.edit input[name=text]")
+    for _ in range(4):
+        page.keyboard.press("j")
+    fifth = ids()[4]
+    expect(focus).to_have_attribute("data-id", fifth)
+
+    page.keyboard.press("e")
+    expect(text).to_be_focused()
+    page.keyboard.press("Escape")  # cancelled: back on the fifth row, not the first
+    expect(page).to_have_url("/comb")
+    expect(focus).to_have_attribute("data-id", fifth)
+
+    page.keyboard.press("e")
+    text.fill("   ")  # refused once: the form comes back, and the row is still remembered
+    page.keyboard.press("Enter")
+    expect(page.locator(".flash[role=alert]:visible")).to_contain_text("a task needs some text")
+    text.fill("Edited on the fifth row")
+    page.keyboard.press("Enter")
+    expect(page).to_have_url("/comb")
+    expect(focus).to_have_attribute("data-id", fifth)
+    expect(focus.locator(".text")).to_have_text("Edited on the fifth row")
+
+    # An edit that takes the task off this list leaves the focus at its place.
+    area = focus.locator(".area").inner_text()
+    while page.locator("form.areas button[aria-pressed=true]").inner_text() != area:
+        page.keyboard.press("a")
+        expect(page.locator("form.areas button[aria-pressed=true]")).to_be_visible()
+    before = ids()
+    at = before.index(fifth)
+    assert 0 < at < len(before) - 1, "the row needs one above it and one below"
+    page.locator(f'[data-id="{fifth}"]').click()  # a click moves the focus as well
+    expect(focus).to_have_attribute("data-id", fifth)
+    page.keyboard.press("e")
+    other = "personal" if area == "work" else "work"
+    page.locator(f"form.edit input[name=area][value={other}]").check()
+    text.press("Enter")
+    expect(page).to_have_url("/comb")
+    expect(page.locator(f'[data-id="{fifth}"]')).to_have_count(0)
+    expect(focus).to_have_attribute("data-id", before[at + 1])
+
+    # Another list still starts at its top.
+    page.keyboard.press("l")
+    expect(page).to_have_url("/today")
+    expect(page.locator("[data-row]").first).to_have_class(re.compile(r"\bfocus\b"))
 
 
 def test_an_edit_the_app_refuses_comes_back_as_the_form_with_the_reason(page):
