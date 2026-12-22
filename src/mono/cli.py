@@ -125,16 +125,19 @@ def _tasks_list(args, home: Path) -> int:
     today, area = clock.today(), None if args.area == "all" else args.area
     with db.session(homes.require(home)) as conn:
         found = store.lists(conn, today, area) | {"closed": store.closed(conn, today, area)}
+        timed = spans.totals(conn)
         for name in [args.list] if args.list else store.LISTS:
             rows = store.rows(conn, found[name], today)
             print(f"{name} ({len(rows)})")
             for row in rows:
-                print(f"  {_line(row)}")
+                print(f"  {_line(row, timed.get(row.task.id, 0))}")
     return 0
 
 
-def _line(row: store.Row) -> str:
+def _line(row: store.Row, minutes: int = 0) -> str:
     task, notes = row.task, []
+    if minutes:
+        notes.append(f"timed {spans.words(minutes)}")
     if row.moved:
         notes.append(f"moved {row.moved}x")
     if task.deadline:
@@ -207,10 +210,14 @@ def _time_stop(args, home: Path) -> int:
 
 def _time_list(args, home: Path) -> int:
     with db.session(homes.require(home)) as conn:
-        for day in spans.days(conn, clock.today()):
-            print(f"{day.day}  {spans.words(day.minutes)}")
-            for task, minutes, _ in day.tasks:
-                print(f"  {task.id[:8]}  {task.area:<8}  {spans.words(minutes):>7}  {task.text}")
+        for week in spans.weeks(conn, clock.today()):
+            parts = ", ".join(f"{a} {spans.words(m)}" for a, m in week.areas.items() if m)
+            print(f"{week.title}: {spans.words(week.minutes)} ({parts})")
+            for day in week.days:
+                print(f"  {day.day:%a} {day.day}  {spans.words(day.minutes)}")
+                for task, minutes, _ in day.tasks:
+                    timed = f"{spans.words(minutes):>7}"
+                    print(f"    {task.id[:8]}  {task.area:<8}  {timed}  {task.text}")
     return 0
 
 
@@ -293,7 +300,7 @@ def _parser() -> _Parser:
     start.add_argument("id", metavar="ID", help="a task id, or any unique start of one")
     command(time, "stop", _time_stop, "stop the clock", "time stop")
     command(
-        time, "list", _time_list, "the last two weeks by day; this prints your tasks", "time list"
+        time, "list", _time_list, "this week and last by day; this prints your tasks", "time list"
     )
     return parser
 

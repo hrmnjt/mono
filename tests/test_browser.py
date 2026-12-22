@@ -337,6 +337,7 @@ def test_c_starts_the_clock_on_the_focused_row_and_capital_c_stops_it_from_any_p
     first, second = page.locator(".row .text").all_inner_texts()[:2]
     page.keyboard.press("c")
     expect(page.locator(".clock .text")).to_have_text(first)
+    expect(page.locator("#elapsed")).to_have_text("0m")
     expect(page.locator(".row.focus .text")).to_have_text(first)  # the row stays where it is
     expect(page.locator(".row.focus .running")).to_have_text("on the clock")
     expect(page.locator(".row.focus .actions")).to_contain_text("stop the clock")
@@ -372,7 +373,8 @@ def test_the_time_page_puts_a_forgotten_clock_right(page, demo, at):
     span.locator("input[name=stop]").press("Enter")  # typing in a box is not a key for a row
     expect(span.locator(".timed")).to_have_text("1h 30m")
     expect(page.locator(".clock")).to_have_count(0)
-    expect(page.locator("main h2 .count")).to_contain_text("1h 30m")
+    expect(page.locator("main h2")).to_contain_text("This week 1h 30m")
+    expect(page.locator("main h3 .count")).to_contain_text("1h 30m")
 
     span.locator("input[name=stop]").fill("09:00")  # the same as the start: refused, with why
     span.get_by_role("button", name="Save").click()
@@ -382,7 +384,7 @@ def test_the_time_page_puts_a_forgotten_clock_right(page, demo, at):
     span.locator("input[name=start]").fill("")  # Remove works whatever is in the boxes
     span.get_by_role("button", name="Remove").click()
     expect(page.locator("form.span")).to_have_count(0)
-    expect(page.locator("main")).to_contain_text("No time on the clock in the last two weeks.")
+    expect(page.locator("main")).to_contain_text("No time on the clock this week or last.")
 
 
 def test_the_calendar_is_on_the_day_page_and_the_keys_pass_it_by(page):

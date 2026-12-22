@@ -19,7 +19,7 @@
 <form class="clock" method="post" action="/tasks/{{ clock.task.id }}/act" aria-label="The clock">
   <input type="hidden" name="next" value="{{ page }}">
   <input type="hidden" name="action" value="clock">
-  <span class="running">On the clock since {{ clock.start|hhmm }}, {{ clock.minutes|duration }}</span>
+  <span class="running">On the clock since {{ clock.start|hhmm }}, <span id="elapsed" data-seconds="{{ clock.seconds }}">{{ clock.minutes|duration }}</span></span>
   <span class="text">{{ clock.task.text }}</span>
   <button id="stop"><kbd>C</kbd> stop the clock</button>
 </form>

@@ -2,10 +2,13 @@
 {% block title %}{{ pages[page] }} · mono{% endblock %}
 {% block body %}
 {% include "nav.html" %}
+{% macro total(minutes, areas) %}<span class="count">{{ minutes|duration }}{% for name, part in areas.items() if part and area == "all" %} · {{ name }} {{ part|duration }}{% endfor %}</span>{% endmacro %}
 <main>
-  {% for day in days %}
-  <section>
-    <h2>{{ day.day|weekday }} <span class="count">{{ day.minutes|duration }}{% for name, minutes in day.areas.items() if minutes and area == "all" %} · {{ name }} {{ minutes|duration }}{% endfor %}</span></h2>
+  {% for week in weeks %}
+  <section class="week">
+    <h2>{{ week.title }} {{ total(week.minutes, week.areas) }}</h2>
+    {% for day in week.days %}
+    <h3>{{ day.day|weekday }} {{ total(day.minutes, day.areas) }}</h3>
     <ol class="rows">
       {% for task, minutes, spans in day.tasks %}
       <li class="row">
@@ -27,13 +30,14 @@
       </li>
       {% endfor %}
     </ol>
+    {% endfor %}
   </section>
   {% else %}
-  <p class="quiet">No time on the clock in the last two weeks. Press <kbd>c</kbd> on a task to start it.</p>
+  <p class="quiet">No time on the clock this week or last. Press <kbd>c</kbd> on a task to start it.</p>
   {% endfor %}
-  {% if days %}
-  <p class="quiet">A span belongs to the day it began. An end earlier than the start is the next day.
-    Give a running span an end to stop it there.</p>
+  {% if weeks %}
+  <p class="quiet">A week begins on Monday. A span belongs to the day it began, and an end
+    earlier than the start is the next day. Give a running span an end to stop it there.</p>
   {% endif %}
 </main>
 {% include "keys.html" %}

@@ -113,11 +113,26 @@
     if (row && event.target.closest("[data-pick]")) pickDay(row);
   });
 
+  // The clock's elapsed time moves on between page loads. It counts on from what the
+  // page was given, so it does not matter what this device's own clock says.
+  function tick() {
+    const shown = document.getElementById("elapsed");
+    if (!shown) return;
+    if (!shown.dataset.seen) shown.dataset.seen = Date.now();
+    const since = (Date.now() - Number(shown.dataset.seen)) / 1000;
+    const minutes = Math.floor((Number(shown.dataset.seconds) + since) / 60);
+    const rest = String(minutes % 60).padStart(2, "0");
+    shown.textContent = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${rest}m` : `${minutes}m`;
+  }
+  setInterval(tick, 10000);
+
   document.addEventListener("htmx:sendError", () => {
     const note = document.getElementById("unanswered");
     if (note) note.hidden = false;
   });
   document.addEventListener("DOMContentLoaded", paint);
+  document.addEventListener("DOMContentLoaded", tick);
   document.addEventListener("htmx:afterSettle", paint);
+  document.addEventListener("htmx:afterSettle", tick);
   window.addEventListener("pageshow", paint);
 })();

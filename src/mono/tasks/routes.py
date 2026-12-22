@@ -109,7 +109,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             "flash": flash.pop() if flash else None,
             "clock": spans.running(conn),
             "timed": spans.totals(conn),
-            "days": spans.days(conn, today, area) if page == "time" else [],
+            "weeks": spans.weeks(conn, today, area) if page == "time" else [],
             "calendar": events.strip(home, today) if page == "today" else None,
         }
 
