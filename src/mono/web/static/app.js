@@ -5,8 +5,11 @@
 
   document.documentElement.classList.remove("no-js");
   let index = 0; // which row has the focus
+  let focused = null; // that row's task
   let path = location.pathname;
+  let kept = null; // the list and row an edit form was opened from
   let wantsAddBox = false;
+  const editForm = /^\/tasks\/[^/]+\/edit$/;
 
   const rows = () => Array.from(document.querySelectorAll("[data-row]"));
   const typing = (el) => el instanceof Element && el.matches("input, select, textarea");
@@ -14,14 +17,28 @@
   // Mark the focused row. After an action the row is gone, so the same index
   // is now the next row: the focus moves on by itself.
   function paint() {
-    if (location.pathname !== path) {
-      path = location.pathname;
-      index = 0;
-    }
     const all = rows();
+    const here = location.pathname;
+    if (here !== path) {
+      if (editForm.test(here)) {
+        // An edit form has no rows. Remember the row it was opened from.
+        if (!editForm.test(path)) kept = { path, index, id: focused };
+      } else {
+        // Another list starts at its top. Coming back from an edit form, the focus
+        // returns to the task that was edited, or to its place if it has left the list.
+        const back = kept && kept.path === here;
+        const at = back ? all.findIndex((row) => row.dataset.id === kept.id) : -1;
+        index = at >= 0 ? at : back ? kept.index : 0;
+        kept = null;
+      }
+      path = here;
+    }
     index = Math.max(0, Math.min(index, all.length - 1));
     all.forEach((row, i) => row.classList.toggle("focus", i === index));
-    if (all[index]) all[index].scrollIntoView({ block: "nearest" });
+    if (all[index]) {
+      focused = all[index].dataset.id;
+      all[index].scrollIntoView({ block: "nearest" });
+    }
     if (wantsAddBox && focusAddBox()) wantsAddBox = false;
   }
 

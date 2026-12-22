@@ -26,7 +26,7 @@
       {% for row in rows %}
       {% set task = row.task %}
       {% set on_clock = clock and clock.task.id == task.id %}
-      <li class="row" data-row tabindex="0">
+      <li class="row" data-row data-id="{{ task.id }}" tabindex="0">
         <p class="line">
           <span class="text">{{ task.text }}</span>
           <span class="area {{ task.area }}">{{ task.area }}</span>
