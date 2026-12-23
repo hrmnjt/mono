@@ -315,9 +315,17 @@ def test_after_an_edit_the_focus_is_back_on_the_row_that_was_edited(page):
 
     # An edit that takes the task off this list leaves the focus at its place.
     area = focus.locator(".area").inner_text()
-    while page.locator("form.areas button[aria-pressed=true]").inner_text() != area:
+    pressed = page.locator("form.areas button[aria-pressed=true]")
+    for _ in range(3):  # all, work, personal, and round again
+        shown = pressed.inner_text()
+        if shown == area:
+            break
         page.keyboard.press("a")
-        expect(page.locator("form.areas button[aria-pressed=true]")).to_be_visible()
+        # Wait for the answer before looking again. Reading the old page here pressed
+        # `a` once too often now and then, and a key is dropped while the page waits.
+        expect(pressed).not_to_have_text(shown)
+    expect(pressed).to_have_text(area)
+    expect(page.locator(".htmx-request")).to_have_count(0)
     before = ids()
     at = before.index(fifth)
     assert 0 < at < len(before) - 1, "the row needs one above it and one below"
