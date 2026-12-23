@@ -116,10 +116,13 @@ uv run mono demo "$(mktemp -d)/demo"   # an invented data home and notes folder
   fixtures check this.
 - Commit after each working step. Commit messages follow the same rule as
   code: nothing of the owner's in them.
-- `main` takes changes through pull requests only: work on a branch. The rule
-  is a GitHub ruleset, and `.github/rulesets/main.json` is a copy of it for
-  the record. GitHub does not read that file. After changing the rule in the
-  repository's settings, update the copy.
+- `main` takes changes through pull requests only: work on a branch. A pull
+  request is merged by rebase, the only method allowed, and `main` refuses
+  merge commits, so its history is one line. A branch that has fallen behind
+  is rebased on `main`, not merged with it. The rule is a GitHub ruleset, and
+  `.github/rulesets/main.json` is a copy of it for the record. GitHub does not
+  read that file. After changing the rule in the repository's settings, update
+  the copy.
 - `tests/test_browser.py` tries the pages in a real browser and is opt-in:
   `uv run --group browser pytest tests/test_browser.py`. Run it after changing
   `app.js`, a template or the site checks. Playwright is pinned in its own
