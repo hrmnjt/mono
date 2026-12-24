@@ -608,6 +608,9 @@ def test_when_the_app_has_stopped_the_page_says_so(page, site, errors):
     site.stop()
     page.keyboard.press("d")
     expect(note).to_be_visible()
+    # Reloading comes first: away from the machine it is all there is to try, and
+    # through a tunnel it is what brings the sign-in back when that has run out.
+    expect(note).to_contain_text("Reload the page.")
     # The browser and htmx both report the request that went nowhere. That is this test.
     assert errors and all(error.startswith(("htmx:", ITS_OWN_NOTE)) for error in errors)
     assert any(error.startswith("htmx:sendError") for error in errors)
