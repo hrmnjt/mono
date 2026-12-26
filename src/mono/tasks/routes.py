@@ -18,7 +18,7 @@ from starlette.responses import RedirectResponse, Response
 from mono.calendar import events
 from mono.core import clock, db, safe
 from mono.core.safe import SafeError
-from mono.tasks import store
+from mono.tasks import log, store
 from mono.time import spans
 
 WEB = "user:web"  # how the change log names this entry point
@@ -30,7 +30,9 @@ PAGES = {
     "someday": "Someday",
     "closed": "Recently closed",
     "time": "Time",
+    "log": "Audit log",
 }
+TEMPLATES = {"time": "time.html", "log": "log.html"}  # every other page is a list of tasks
 
 
 def _days(count: int) -> str:
@@ -94,6 +96,12 @@ def _back(value) -> int:
     return int(text) if text.isdecimal() and len(text) <= 3 else 0
 
 
+def _before(value) -> int | None:
+    """Where a page of the audit log ends: a change's number. Anything else is the latest."""
+    text = str(value or "")
+    return int(text) if text.isascii() and text.isdecimal() and len(text) <= 18 else None
+
+
 def router(home: Path, templates: Jinja2Templates) -> APIRouter:
     routes = APIRouter()
     templates.env.filters.update(
@@ -118,11 +126,12 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         waiting.clear()
         return fresh
 
-    def draw(request: Request, page: str, steps: int = 0) -> Response:
+    def draw(request: Request, page: str, steps: int = 0, before: int | None = None) -> Response:
         """One of the pages, as the store has it now."""
-        template = "time.html" if page == "time" else "tasks.html"
+        template = TEMPLATES.get(page, "tasks.html")
         with db.session(home) as conn:
-            return templates.TemplateResponse(request, template, context(conn, page, steps))
+            shown = context(conn, page, steps, before)
+            return templates.TemplateResponse(request, template, shown)
 
     def then(request: Request, page: str, steps: int = 0) -> Response:
         """The answer to a write: the page that follows it, in the way that was asked for."""
@@ -150,7 +159,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             safe.record(home, "backup", exc)
             say("mono could not make its daily backup. Run `mono backup` to see why.")
 
-    def context(conn, page: str, back: int = 0) -> dict:
+    def context(conn, page: str, back: int = 0, before: int | None = None) -> dict:
         keep_a_copy(conn)
         today, area = clock.today(), store.area_switch(conn)
         found = store.lists(conn, today, area)
@@ -168,7 +177,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             sections = [("Deadlines", near), *by_area]
         elif page == "closed":
             sections = [(PAGES[page], store.closed(conn, today, area))]
-        elif page == "time":
+        elif page in TEMPLATES:  # a page of its own, with no list of tasks on it
             sections = []
         else:
             sections = [(PAGES[page], found[page])]
@@ -200,6 +209,8 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             if timing
             else [],
             "calendar": events.strip(home, today) if page == "today" else None,
+            "log": log.page(conn, area, before) if page == "log" else None,
+            "fold": log.FOLD,
         }
 
     @routes.get("/")
@@ -213,7 +224,10 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
     async def show(request: Request, page: str) -> Response:
         if page not in PAGES:
             raise HTTPException(status_code=404)
-        return draw(request, page, _back(request.query_params.get("back")) if page == "time" else 0)
+        asked = request.query_params
+        if page == "log":
+            return draw(request, page, before=_before(asked.get("before")))
+        return draw(request, page, _back(asked.get("back")) if page == "time" else 0)
 
     @routes.post("/tasks")
     async def add(request: Request) -> Response:

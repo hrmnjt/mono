@@ -537,7 +537,7 @@ def test_task_text_is_shown_as_text_never_as_markup(client, conn):
 def test_no_page_loads_or_posts_to_another_host(client, conn, task):
     make(conn, "With a link https://example.com/form", do_on=TODAY)
     act(client, make(conn, "Closed"), "done")
-    pages = ["/comb", "/today", "/later", "/someday", "/closed", "/time",
+    pages = ["/comb", "/today", "/later", "/someday", "/closed", "/time", "/log",
              f"/tasks/{task}/edit", "/nowhere"]  # fmt: skip
     for url in pages:
         html = client.get(url).text

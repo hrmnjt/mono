@@ -605,14 +605,37 @@ def test_the_question_mark_shows_and_hides_the_keys(page):
 
 
 def test_h_and_l_turn_the_lists(page):
-    names = ("today", "later", "someday", "closed", "time", "time")  # nothing after the last
+    names = ("today", "later", "someday", "closed", "time", "log", "log")  # none after the last
     for name in names:
         page.keyboard.press("l")
         expect(page).to_have_url(f"/{name}")
-    for name in ("closed", "someday"):
+    for name in ("time", "closed", "someday"):
         page.keyboard.press("h")
         expect(page).to_have_url(f"/{name}")
     expect(page.locator(".row.focus")).to_have_count(1)  # on a new list the focus starts again
+
+
+def test_the_audit_log_shows_what_a_key_decided_and_leads_to_the_task(page):
+    text = page.locator(".row.focus .text").inner_text()
+    page.keyboard.press("d")
+    caught_up(page)
+    page.goto("/log")
+    latest = page.locator(".group").first
+    expect(latest.locator(".by")).to_have_text("in the pages")
+    expect(latest.locator(".entries li").first).to_contain_text(f"done {text}")
+    expect(latest.locator(".field").first).to_have_text("status: open → done")
+    folded = page.locator(".log details")  # the import that made the demo's tasks
+    expect(folded.locator(".entries")).to_be_hidden()
+    folded.locator("summary").click()
+    expect(folded.locator(".entries li").first).to_be_visible()
+    page.keyboard.press("u")  # the keys of every page work here too
+    expect(flash(page)).to_have_text(f"Undid done: “{text}”.")
+    expect(page).to_have_url("/log")
+    expect(page.locator(".group").nth(1).locator(".undone")).to_have_text("undone since")
+    page.locator(".group").first.locator("a.task").click()
+    expect(page.locator("form.edit")).to_be_visible()
+    page.locator("form.edit button").first.click()
+    expect(page).to_have_url("/log")  # saving returns to where the task was found
 
 
 def test_c_starts_the_clock_on_the_focused_row_and_capital_c_stops_it_from_any_page(page):
@@ -808,7 +831,7 @@ def test_without_the_script_every_row_shows_its_buttons_and_they_work(new_page):
 def test_every_page_asks_only_the_app_itself(page, site, asked):
     page.keyboard.press("e")
     expect(page.locator("form.edit")).to_be_visible()
-    for address in ("/today", "/later", "/someday", "/closed", "/time", "/nowhere"):
+    for address in ("/today", "/later", "/someday", "/closed", "/time", "/log", "/nowhere"):
         page.goto(address)
     expect(page.locator("main.error")).to_contain_text("there is nothing at this address")
     files = {f"{site.url}/static/{name}" for name in ("app.css", "app.js", "htmx.min.js")}

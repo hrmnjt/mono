@@ -55,47 +55,27 @@ What it would cost:
 It waits for the owner, who asked whether there is one and said not to build
 one yet. They have not said whether they want one, or what it should show.
 
-## A page that shows the change log
+## Time tracking in the audit log
 
-Noted on 2026-12-26.
+Noted on 2026-12-27.
 
-The owner asked whether there is a log of what is done, in place of changes
-that destroy what was there. In the store there is. Every change is added to
-the change log with its time, the task, what it was before and after, and
-where it came from. Nothing is deleted: done and dropped are statuses, and an
-undo adds an entry that reverses another.
+The audit log is a page now. It shows every change to a task, back to the
+first, because the change log has recorded those from the start.
 
-No page shows it. What can be seen is Recently closed, which holds the last
-14 days, the "moved N×" mark on a row, and the sentence an undo or a redo
-says. A task closed longer ago, and the log itself, can only be read from
-`mono tasks export`.
-
-A page could show what was closed and decided, day by day, or one task's own
-history, or only a Recently closed that reaches further back.
+The clock is not in it. Time spans change through `mono.time.spans`, outside
+the change log, and nothing has kept what a span was before it was changed or
+removed. So the owner's "any element in mono" is not met yet for time.
 
 What it would cost:
 
-- A page and its route. What it asks of the log has to be read by index,
-  because the log only grows: that was the lesson of migration 4.
-- A choice of what counts as a line. An undo and the decision it took back,
-  and the next task that a repeat rule makes, are entries too.
-- A long page: it needs an end, or a way to go further back.
+- A migration that adds a log for spans, and `spans` writing to it with every
+  start, stop, change and removal, in the transaction that makes the change.
+- The history would begin on the day that ships. What was done to a span
+  before then is not known and cannot be shown.
+- A choice of how the two logs read on one page: by time, with a span named
+  by its task.
 
-Added on 2026-12-27: the owner now wants this, as an audit log in the app. In
-their words: "so that we can track what task was added/deleted/updated when
-with all details", and "changes done to tasks or any element in mono should
-be also shown as a page in ui". It is an open item for now: wanted, and not
-yet asked for as a build.
-
-What that adds to the cost:
-
-- "Any element" reaches past tasks. The clock is not in the change log: time
-  spans change through `mono.time.spans`, outside it. An audit log of every
-  element has to say what it does about those.
-- "Deleted" has no entry of its own today, because nothing is deleted. The
-  page would show a task dropped, or a change undone.
-
-It waits for the owner to say when to build it, and what a line should show.
+It waits for the owner to ask for this second step.
 
 ## Adding several tasks in a row
 
