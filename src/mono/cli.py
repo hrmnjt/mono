@@ -113,18 +113,6 @@ def _demo(args, home: None) -> int:
     return 0
 
 
-def _dev(args, home: None) -> int:
-    """Invented data in a temp folder of its own, imported and served: one step to a page."""
-    if args.home:
-        raise SafeError("`mono dev` makes its own invented data home; leave --home out")
-    folder = demo.scratch()
-    made = demo.ready(folder, demo.SEED, clock.today(), args.reset)
-    print(f"Invented data, in a temp folder: {folder}")
-    print(f"For other commands, in another terminal: export MONO_HOME={made}")
-    print(f"A failure in full, values included: {made / safe.DETAIL_FILE}")
-    return _serve(args, made)
-
-
 def _calendar(args, home: Path) -> int:
     folder = events.settings(homes.require(home))
     if folder is None:
@@ -293,8 +281,9 @@ def _parser() -> _Parser:
     parser = _Parser(
         prog="mono",
         description="One private place for my tasks. Local only.",
-        epilog="An installed mono also has `mono update`. That one is the installer's, not the "
-        "app's: nothing here fetches anything or knows how to update.",
+        epilog="An installed mono also has `mono update` and `mono dev`. Neither is the app's. "
+        "`mono update` is the installer's: nothing here fetches anything or knows how to "
+        "update. `mono dev` is the development tool of a checkout, and serves invented data.",
     )
     parser.add_argument("--home", metavar="DIR", help="the data home; or set MONO_HOME")
     parser.add_argument("--debug", action="store_true", help="say where in the code an error was")
@@ -310,10 +299,6 @@ def _parser() -> _Parser:
     made.add_argument("dir", metavar="DIR", help="a new or empty folder outside any repository")
     made.add_argument("--seed", type=int, default=demo.SEED)
     made.set_defaults(needs_home=False)
-    dev = command(commands, "dev", _dev, "serve invented data from a temp folder, built if needed")
-    dev.add_argument("--reset", action="store_true", help="throw the invented data away first")
-    dev.add_argument("--port", type=int, default=web.DEV_PORT)
-    dev.set_defaults(needs_home=False)
     serve = command(commands, "serve", _serve, "start the web app on 127.0.0.1")
     serve.add_argument("--port", type=int, default=web.DEFAULT_PORT)
     kept = command(commands, "backup", _backup, "copy the store into backups/ in the data home")

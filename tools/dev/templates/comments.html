@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comments · mono dev</title>
+  <link rel="stylesheet" href="/dev/static/dev.css">
+  <script src="/dev/static/review.js" defer></script>
+</head>
+<body class="dev-review">
+<header class="dev-top">
+  <h1>Comments <span class="dev-quiet">{{ comments|length }}</span></h1>
+  <a href="/">Back to mono</a>
+</header>
+<main>
+  {% for one in comments %}
+  <article class="dev-comment">
+    <p>
+      <span class="dev-number">#{{ one.n }}</span>
+      <a href="{{ one.page }}">{{ one.page }}</a>
+      {% if one.about %}<code class="dev-code">{{ one.about }}</code>{% else %}<span class="dev-quiet">the whole page</span>{% endif %}
+    </p>
+    <p class="dev-text">{{ one.text }}</p>
+    <p class="dev-quiet dev-detail">
+      {{ one.at }} · window {{ one.window[0] }}×{{ one.window[1] }}
+      {%- if one.focus %} · focus on row {{ one.focus }} of {{ one.rows }}{% endif %}
+      {%- if one["keys"] %} · keys before: {% for key in one["keys"] %}<kbd class="dev-key">{{ key }}</kbd> {% endfor %}{% endif %}
+    </p>
+    <form method="post" action="/dev/comments/{{ one.n }}/remove">
+      <button class="dev-button">Remove</button>
+    </form>
+  </article>
+  {% else %}
+  <p class="dev-quiet">No comments yet. On any page of mono, press <kbd class="dev-key">!</kbd> or the button in the corner, click what the comment is about, and type.</p>
+  {% endfor %}
+  {% if comments %}
+  <section>
+    <h2>To hand them over</h2>
+    <p class="dev-quiet">This is everything that was kept: where each comment was made, and the words typed into it. Nothing the pages said is in it.</p>
+    <textarea class="dev-all" id="all" rows="8" readonly aria-label="Every comment">{{ raw }}</textarea>
+    <p><button class="dev-button dev-save" type="button" id="copy">Copy all</button> <span id="copied" role="status"></span></p>
+  </section>
+  {% endif %}
+</main>
+</body>
+</html>
