@@ -119,7 +119,7 @@ exporter.
 
 ## Scope
 
-`docs/spec.md` is the starting spec, kept as it was written. Since then the
+`docs/spec.md` is the starting spec, and is not kept up to date. Since then the
 owner has asked for two things from its "Later" list, and they are built: the
 calendar, read-only on the Today page, and time tracking, started and stopped
 from a task. Where the spec and this file differ, this file is current.

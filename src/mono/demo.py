@@ -46,7 +46,7 @@ REPEATS = (  # text, phrase, days between occurrences
     ("Send the weekly update", "every week on Friday", 7),
     ("Check the smoke alarm", "every month", 30),
     ("Pay the electricity bill", "every month on the 1st", 30),
-    ("Renew the domain name", "every year", 365),
+    ("Renew the travel card", "every year", 365),
     ("Book the boiler service", "every March", 365),
 )
 
@@ -123,7 +123,7 @@ def _task(day: date, rng: random.Random, today: date) -> list[str]:
     if rng.random() < 0.04:
         text += rng.choice((" from the [[onboarding guide]]",
                             " with [the form](https://example.com/form)"))  # fmt: skip
-    tags = f"#{area}" + (" #grooming" if rng.random() < 0.06 else "")
+    tags = f"#{area}" + (" #cleaning" if rng.random() < 0.06 else "")
     priority = rng.choice((" ⏫", " 🔼", " 🔽")) if rng.random() < 0.05 else ""
     if rng.random() < 0.1:  # roughly one in ten is open, and a third of those have no day
         due = "" if rng.random() < 1 / 3 else f" 📅 {day + timedelta(days=rng.randint(-2, 9))}"
@@ -145,7 +145,7 @@ def _planted(today: date) -> dict[int, list[str]]:
         -1: [
             f"- [ ] Draft the {MARK_TEXT} proposal #work 📅 {today}",
             f"- [ ] Review the #work budget draft {MARK_TEXT} 📅 {soon}",  # a tag mid-text
-            f"- [ ] Sort out the backlog #work #grooming #{MARK_TAG} ⏫ 📅 {ago(49)}",
+            f"- [ ] Sort out the backlog #work #cleaning #{MARK_TAG} ⏫ 📅 {ago(49)}",
             f"- [ ] Send the agenda #work 📅 {today} ^agenda",
             "1. [ ] Read the [[onboarding guide]] and [the form](https://example.com/form) #work",
             "* [ ] Water the balcony plants #recurring 🔁 every week",  # no day anywhere
