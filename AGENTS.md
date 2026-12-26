@@ -113,12 +113,19 @@ Conventions that follow from the rules:
   the log back as it was, then checks the tasks against it.
 - **The command line never echoes what was typed.** A command line can hold
   task text.
-- **The installer is not the app.** `install.py` lives outside `src/mono`. It
-  runs `git` and `uv`, and fetches from the network when the owner runs it.
-  Nothing under `src/mono` runs `git` or `uv` or fetches anything, and no
-  command of the app installs or updates it. What it installs is the remote's
-  `main`, never a checkout: the owner's data home is opened by that copy, and
-  your own checks use `mono dev`.
+- **The installer is not the app, and `mono update` is the installer's.**
+  `install.sh` lives outside `src/mono`. It runs `git` and `uv`, and fetches
+  from the network when the owner runs it. It also owns the `mono` command on
+  `PATH`: a launcher that hands `mono update` to the installer and everything
+  else to the app. Nothing under `src/mono` fetches, runs `git` or `uv` or any
+  other program, or knows how to update. Rule 4's "no update checks" stands as
+  written: nothing checks by itself, and an update happens only when the owner
+  types it, by code outside the app.
+- **What is installed is `main` at the address the owner gave, never a
+  checkout.** The owner's data home is opened by that copy, and your own
+  checks use `mono dev`. The repository's own address is never written into
+  it: the owner gives it to the installer, which keeps it outside the
+  repository.
 
 One thing to know about the stack: FastAPI depends on `opentelemetry-api` and
 has telemetry hooks built in. They do nothing without an exporter package, and
@@ -155,10 +162,12 @@ uv run mono demo "$(mktemp -d)/demo"   # the same data in a folder you name, not
 
 - Run the tests with a temp folder that is outside every git work tree. The
   fixtures check this.
-- `tests/test_install.py` runs the installer in throwaway repositories. It
+- `tests/test_install.py` runs `install.sh` in throwaway repositories. It
   needs `git` and `uv`, and `uv` fetches what the lock file names unless it
   has it already. That download is made by a development tool. The app itself
-  still makes no request.
+  still makes no request. After changing `install.sh`, also run
+  `sh -n install.sh`, and `shellcheck --shell=sh install.sh` where there is
+  one: macOS runs it with its own `/bin/sh`, so it stays POSIX.
 - Commit after each working step. Commit messages follow the same rule as
   code: nothing of the owner's in them.
 - `main` takes changes through pull requests only: work on a branch. A pull

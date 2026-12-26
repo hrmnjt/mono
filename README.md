@@ -57,20 +57,30 @@ uv run mono --help
 uv run mono dev                     # see "Try it on invented data"
 ```
 
-**To use it for real,** install it apart from this folder:
+**To use it for real,** install it apart from this folder, with one line:
 
 ```sh
-uv run install.py                   # and again, to update
+curl -fsSL <where install.sh on main can be fetched> | sh -s -- <where the repository is>
+mono update                         # afterwards, to update
 ```
 
-That installs `main` as the remote has it, with exactly the dependencies in
-`uv.lock`, into an environment of its own at `~/.local/share/mono/app` (under
-`XDG_DATA_HOME` instead, when that is set), and links `mono` into
-`~/.local/bin`. `--to` and `--bin` name other places. What it installs is a
-copy: it never holds what is checked out here, and it does not change when
-this folder does. Run the installer again to update, then start `mono serve`
-again. The installer fetches from the network, when you run it. mono itself
-still makes no request.
+Both addresses are yours to fill in, because this repository does not name
+where it lives. The first is `install.sh` on `main` as a plain file. The
+second is what `git clone` takes, a URL or a folder; the installer remembers
+it, so `mono update` needs none. From a folder that has the file,
+`sh install.sh <where the repository is>` does the same.
+
+That installs `main` as that address has it, with exactly the dependencies in
+`uv.lock`, into an environment of its own under `~/.local/share/mono` (under
+`XDG_DATA_HOME` instead, when that is set), and puts the `mono` command in
+`~/.local/bin`. What it installs is a copy: it never holds what is checked
+out anywhere, and it does not change when this folder does. After an update,
+start `mono serve` again.
+
+The `mono` command it writes is a small launcher. `mono update` is the
+installer's: it fetches `main` and installs it again, when you type it.
+Everything else goes to the app, which makes no request, checks for nothing,
+and does not know how to update.
 
 Keep the two apart, and open your data home with the installed `mono` only.
 A checkout may be on a branch that changes the store in a way `main` does not
@@ -497,9 +507,9 @@ uv run mono dev                     # the pages, on invented data
 The tests use invented data only and need a temp folder outside every git
 work tree. The Taskwarrior export is tested against a real `task import`
 when `task` is installed, and that test is skipped when it is not. The
-installer's test runs it in throwaway repositories, so it needs `git` and
-`uv`, and `uv` fetches whatever the lock file names that it does not already
-have.
+tests of `install.sh` run it in throwaway repositories, so they need `git`
+and `uv`, and `uv` fetches whatever the lock file names that it does not
+already have.
 
 The pages can also be tried in a real browser: every key, and every form with
 the script switched off. That check is opt-in, because it needs Playwright
@@ -527,7 +537,6 @@ src/mono/
   web/     the app, its guards, base template, static files
   cli.py   the commands
   demo.py  the invented data
-install.py  the installer: a development tool, not part of the app
 ```
 
 ## Commenting on the pages
