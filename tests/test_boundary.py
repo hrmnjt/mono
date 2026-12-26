@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import importlib.util
 import os
+import pwd
 import re
 import subprocess
 import threading
@@ -15,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from mono import cli
+from mono.core import home as homes
 from mono.core.home import in_git_work_tree
 from mono.web import app as web
 from tests.conftest import Client
@@ -63,10 +65,55 @@ def sources() -> list[Path]:
 # --- the data home -----------------------------------------------------------------
 
 
-def test_there_is_no_default_data_home(run):
-    result = run("doctor")
-    assert result.code == 2
-    assert "no data home" in result.err
+def test_a_checkout_has_no_default_data_home(run, nobody_s_home):
+    assert not homes.installed()  # these tests run from a checkout: the code is in a work tree
+    for command in ("doctor", "init", "serve"):
+        result = run(command)
+        assert result.code == 2, command
+        assert "no data home" in result.err and "mono dev" in result.err
+    assert not nobody_s_home.exists()
+
+
+def test_an_installed_mono_keeps_its_data_in_one_fixed_place(run, nobody_s_home, monkeypatch):
+    monkeypatch.setattr(homes, "installed", lambda: True)
+    monkeypatch.setenv("XDG_DATA_HOME", str(nobody_s_home / "elsewhere"))  # it is not asked
+    default = nobody_s_home / ".local" / "share" / "mono-data"
+    assert run("doctor").code == 2 and not default.exists()  # nothing makes it but `mono init`
+    made = run("init")
+    assert made.code == 0 and "Created the data home" in made.out
+    assert (default / "config.toml").is_file() and not (nobody_s_home / "elsewhere").exists()
+    assert default.stat().st_mode & 0o777 == 0o700
+    assert run("tasks", "add", "Renew the car registration", "--area", "personal").code == 0
+    assert run("doctor").code == 0
+
+
+def test_a_folder_that_is_named_comes_before_the_default(run, home, nobody_s_home, monkeypatch):
+    monkeypatch.setattr(homes, "installed", lambda: True)
+    default = nobody_s_home / ".local" / "share" / "mono-data"
+    assert run("doctor", home=home).code == 0
+    monkeypatch.setenv("MONO_HOME", str(home))
+    assert run("doctor").code == 0
+    assert not default.exists()
+
+
+def test_the_default_is_refused_like_any_other_folder_inside_a_work_tree(
+    run, nobody_s_home, monkeypatch
+):
+    monkeypatch.setattr(homes, "installed", lambda: True)
+    (nobody_s_home / ".git").mkdir(parents=True)  # someone keeps their own folder in git
+    refused = run("init")
+    assert refused.code == 2 and "git work tree" in refused.err
+    assert not (nobody_s_home / ".local").exists()
+
+
+def test_the_tests_cannot_reach_the_data_home_of_whoever_runs_them(tmp_path, monkeypatch):
+    theirs = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()  # whatever the surroundings say
+    assert Path.home().resolve() != theirs and tmp_path.resolve() in Path.home().resolve().parents
+    assert os.environ["HOME"] == str(tmp_path / "user")  # and so for a program a test starts
+    monkeypatch.setattr(homes, "installed", lambda: True)
+    found = homes.locate(None)
+    assert found == (tmp_path / "user" / homes.DEFAULT).resolve()
+    assert theirs not in found.parents
 
 
 @pytest.mark.parametrize("marker", ["dir", "file"])

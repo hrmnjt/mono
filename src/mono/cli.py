@@ -263,7 +263,7 @@ def _parser() -> _Parser:
         "--home",
         metavar="DIR",
         default=argparse.SUPPRESS,
-        help="the data home; or set MONO_HOME. There is no default",
+        help=f"the data home; or set MONO_HOME. An installed mono has a default: ~/{homes.DEFAULT}",
     )
     shared.add_argument(
         "--debug",

@@ -41,6 +41,17 @@ def fixed_today(monkeypatch):
     return TODAY
 
 
+@pytest.fixture(autouse=True)
+def nobody_s_home(monkeypatch, tmp_path) -> Path:
+    """The user's own folder is a temp folder for the length of a test.
+
+    An installed mono keeps its data under that folder when none is named. No test, and
+    no program a test starts, can then reach the data of whoever runs the tests.
+    """
+    monkeypatch.setenv("HOME", str(tmp_path / "user"))
+    return tmp_path / "user"
+
+
 @pytest.fixture
 def zone():
     """Put the clock on the wall far from UTC, in a zone that has summer time."""

@@ -13,8 +13,8 @@
 #
 # This is not part of the app. It fetches from the network, when you run it. The
 # app it installs makes no request of any kind, checks for nothing by itself,
-# and does not know how to update. This script never touches or chooses a data
-# home: that is MONO_HOME and `mono init`, afterwards.
+# and does not know how to update. This script never touches a data home: that
+# is `mono init`, afterwards.
 #
 # What it keeps, in ~/.local/share/mono (or in mono/ under XDG_DATA_HOME):
 #   app/          the environment; app/mono-revision names the commit in it
@@ -126,8 +126,8 @@ install_this_tree() {
             "or the update comes from $REPOSITORY."
     fi
     if [ "$first" = yes ]; then
-        printf '%s\n' 'It has no data home yet: set MONO_HOME to a folder outside every' \
-            'repository, then run: mono init'
+        printf '%s\n' 'Next, make its data home: mono init' \
+            'That is ~/.local/share/mono-data, unless MONO_HOME names another folder.'
     else
         printf '%s\n' 'If "mono serve" is running, restart it now: it still runs the code' \
             'from before.'
