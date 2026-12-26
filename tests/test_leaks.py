@@ -40,7 +40,7 @@ def test_mask_replaces_letters_and_digits_and_keeps_the_rest():
 
 @pytest.mark.parametrize(
     "text",
-    ["Zoë's café №5", "नमस्ते दुनिया १२३", "ਸਤ ਸ੍ਰੀ ਅਕਾਲ", "日本語のタスク 42", "Ⅷ ½ ②", "é ä"],
+    ["Zoë's café №5", "សួស្តី ពិភពលោក ១២៣", "Καλημέρα κόσμε", "日本語のタスク 42", "Ⅷ ½ ②", "é ä"],
 )
 def test_mask_leaves_no_letter_digit_or_mark_in_any_script(text):
     masked = mask(text)
