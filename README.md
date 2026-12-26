@@ -45,14 +45,38 @@ The rules are in `AGENTS.md`, each with a test behind it. In short:
 
 ## Install
 
-mono needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
+mono needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). There
+are two ways to have it, for two uses.
+
+**To look at it, or to work on it,** run it from this folder, on invented
+data:
 
 ```sh
 uv sync
 uv run mono --help
+uv run mono dev                     # see "Try it on invented data"
 ```
 
-Every command below is run as `uv run mono …` from this folder.
+**To use it for real,** install it apart from this folder:
+
+```sh
+uv run install.py                   # and again, to update
+```
+
+That installs `main` as the remote has it, with exactly the dependencies in
+`uv.lock`, into an environment of its own at `~/.local/share/mono/app` (under
+`XDG_DATA_HOME` instead, when that is set), and links `mono` into
+`~/.local/bin`. `--to` and `--bin` name other places. What it installs is a
+copy: it never holds what is checked out here, and it does not change when
+this folder does. Run the installer again to update, then start `mono serve`
+again. The installer fetches from the network, when you run it. mono itself
+still makes no request.
+
+Keep the two apart, and open your data home with the installed `mono` only.
+A checkout may be on a branch that changes the store in a way `main` does not
+know yet, and a store written by a newer mono is refused by an older one. So
+from here on `uv run mono …` is this folder, on invented data, and a bare
+`mono …` is the installed one, on yours.
 
 ## Try it on invented data
 
@@ -104,7 +128,8 @@ uv run mono time list               # empty until a clock has run: press c on a 
 
 ## The first real import
 
-Do these in order. Nothing is written to the notes at any step.
+Do these in order, with the installed `mono`. Nothing is written to the notes
+at any step.
 
 1. **Choose the data home.** A new folder that is not inside a repository and
    not inside a folder that syncs to a cloud service. Put the line in your
@@ -112,7 +137,7 @@ Do these in order. Nothing is written to the notes at any step.
 
    ```sh
    export MONO_HOME="$HOME/mono-data"
-   uv run mono init
+   mono init
    ```
 
 2. **Say where the notes are.** Edit `config.toml` in the data home. It has a
@@ -123,7 +148,7 @@ Do these in order. Nothing is written to the notes at any step.
 3. **Check.**
 
    ```sh
-   uv run mono doctor
+   mono doctor
    ```
 
    Every line should say `ok`, except the warning that there are no backups
@@ -132,7 +157,7 @@ Do these in order. Nothing is written to the notes at any step.
 4. **Do the dry run, and read it.**
 
    ```sh
-   uv run mono tasks import
+   mono tasks import
    ```
 
    It writes nothing. It lists the files it read, the lines it could not
@@ -145,23 +170,23 @@ Do these in order. Nothing is written to the notes at any step.
    leave unread is simply not imported.
 
    This output contains your tasks. If something looks wrong and you want
-   help with it, paste the output of `uv run mono report` instead. It has
+   help with it, paste the output of `mono report` instead. It has
    counts and masked shapes only.
 
 5. **Import.**
 
    ```sh
-   uv run mono tasks import --apply
-   uv run mono backup
+   mono tasks import --apply
+   mono backup
    ```
 
-   The import is one change. `uv run mono tasks undo` straight afterwards
+   The import is one change. `mono tasks undo` straight afterwards
    takes all of it back.
 
 6. **Start.**
 
    ```sh
-   uv run mono serve
+   mono serve
    ```
 
    Open <http://127.0.0.1:8321/>. It starts in the comb.
@@ -224,11 +249,11 @@ page. While it runs, it shows above every list.
   says so and does nothing.
 
 ```sh
-uv run mono time start 3f2a      # a task id, or any unique start of one
-uv run mono time stop
-uv run mono time add 3f2a 09:00 10:30 --on 2026-12-20   # without --on, today
-uv run mono time list            # this week and last; it prints your tasks
-uv run mono time list --back 1   # the two weeks before those
+mono time start 3f2a      # a task id, or any unique start of one
+mono time stop
+mono time add 3f2a 09:00 10:30 --on 2026-12-20   # without --on, today
+mono time list            # this week and last; it prints your tasks
+mono time list --back 1   # the two weeks before those
 ```
 
 ## Reaching mono from another device
@@ -336,10 +361,11 @@ Each step ends with a check. Do not go on until it shows what it should.
    that a write gets through. `mono doctor` warns that a tunnel is named, as
    a reminder.
 
-To start the tunnel when you log in, without a terminal, Cloudflare's
-documentation gives `cloudflared service install`, which reads the same
-`config.yml`. That has not been tried here, and `mono serve` has to be running
-as well.
+Both have to be running for the name to answer. To have that without a
+terminal, this machine's service manager can start them when you log in, as
+two jobs: one runs `mono serve` with `MONO_HOME` set, the other runs the
+tunnel. That is set up outside mono, as the tunnel is, and has not been tried
+here.
 
 When it stops working:
 
@@ -451,8 +477,8 @@ when one of them fails.
 To ask for help, run these and paste what they print:
 
 ```sh
-uv run mono doctor
-uv run mono report
+mono doctor
+mono report
 ```
 
 ## Working on the code
@@ -465,11 +491,15 @@ uv sync
 uv run pytest
 uv run ruff check .
 uv run ruff format .
+uv run mono dev                     # the pages, on invented data
 ```
 
 The tests use invented data only and need a temp folder outside every git
 work tree. The Taskwarrior export is tested against a real `task import`
-when `task` is installed, and that test is skipped when it is not.
+when `task` is installed, and that test is skipped when it is not. The
+installer's test runs it in throwaway repositories, so it needs `git` and
+`uv`, and `uv` fetches whatever the lock file names that it does not already
+have.
 
 The pages can also be tried in a real browser: every key, and every form with
 the script switched off. That check is opt-in, because it needs Playwright
@@ -497,6 +527,7 @@ src/mono/
   web/     the app, its guards, base template, static files
   cli.py   the commands
   demo.py  the invented data
+install.py  the installer: a development tool, not part of the app
 ```
 
 ## Commenting on the pages
