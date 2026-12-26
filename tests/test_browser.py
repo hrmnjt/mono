@@ -714,7 +714,8 @@ def test_every_page_asks_only_the_app_itself(page, site, asked):
         page.goto(address)
     expect(page.locator("main.error")).to_contain_text("there is nothing at this address")
     files = {f"{site.url}/static/{name}" for name in ("app.css", "app.js", "htmx.min.js")}
-    assert files <= set(asked)  # the script and the styles come from the app
+    # The script and the styles come from the app, each asked for by its version.
+    assert files <= {address.partition("?v=")[0] for address in asked if "?v=" in address}
     assert all(address.startswith(site.url + "/") for address in asked)  # and so does all else
 
 

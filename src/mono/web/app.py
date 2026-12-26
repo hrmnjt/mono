@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import HTMLResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -41,8 +42,11 @@ HEADERS = {
     "frame-ancestors 'none'",
     "referrer-policy": "no-referrer",
     "x-content-type-options": "nosniff",
-    "cache-control": "no-store",
+    "cache-control": "no-store",  # a page holds the owner's data: no copy of it is kept
 }
+# The script and the styles hold nothing of the owner's, so the browser may keep its
+# copy of those, and only the browser: nothing between it and mono may.
+KEPT = "private, max-age=31536000, immutable"
 _WEB = Path(__file__).parent
 _PARTS = ("tasks", "time", "calendar")  # each part of mono keeps its own templates
 
@@ -85,7 +89,8 @@ class Boundary:
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
-                extra = [(k.encode(), v.encode()) for k, v in HEADERS.items()]
+                ours = HEADERS | {"cache-control": KEPT} if _kept(scope, message) else HEADERS
+                extra = [(k.encode(), v.encode()) for k, v in ours.items()]
                 message = {**message, "headers": [*message.get("headers", []), *extra]}
             await send(message)
 
@@ -97,6 +102,21 @@ class Boundary:
             if not started:
                 summary = safe.record(self.home, "web", exc)
                 await self.error_page(500, summary)(scope, receive, guarded_send)
+
+
+def static_version() -> str:
+    """A word that changes whenever a file under static/ does.
+
+    A page asks for those files by this word, so the copy a browser kept under the old
+    word is never asked for again.
+    """
+    return format(max(path.stat().st_mtime_ns for path in (_WEB / "static").iterdir()), "x")
+
+
+def _kept(scope: Scope, message: Message) -> bool:
+    """Whether the browser may keep this answer: a static file, asked for by its version."""
+    found = message["status"] in (200, 304)
+    return found and scope["path"].startswith("/static/") and scope["query_string"][:2] == b"v="
 
 
 def tunnel_host(home: Path) -> str | None:
@@ -147,7 +167,11 @@ def create_app(home: Path) -> Boundary:
     )
     folders = [_WEB / "templates", *(_WEB.parent / part / "templates" for part in _PARTS)]
     templates = Jinja2Templates(directory=folders)
+    templates.env.globals["static_version"] = static_version
     app.mount("/static", StaticFiles(directory=_WEB / "static"), name="static")
+    # A list is the same few buttons on every row, so a page packs to a twentieth of its
+    # size. Through a tunnel that is what leaves this machine, on the slow side of its line.
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 
     def error_page(status: int, summary: str) -> Response:
         template = templates.get_template("error.html")

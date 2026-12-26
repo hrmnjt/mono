@@ -111,7 +111,11 @@ def demo(tmp_path) -> tuple[Path, Path]:
 class Response:
     status: int
     headers: dict[str, str]
-    text: str
+    body: bytes
+
+    @property
+    def text(self) -> str:
+        return self.body.decode()
 
 
 class Client:
@@ -150,7 +154,11 @@ class Client:
         pending = [{"type": "http.request", "body": body, "more_body": False}]
 
         async def receive():
-            return pending.pop(0) if pending else {"type": "http.disconnect"}
+            if pending:
+                return pending.pop(0)
+            # A browser does not hang up when it has sent its request. It waits for the
+            # answer, and an answer that is a file is only sent to one that is waiting.
+            return await asyncio.Future()
 
         async def send(message):
             messages.append(message)
@@ -159,7 +167,7 @@ class Client:
         start = next(m for m in messages if m["type"] == "http.response.start")
         bodies = [m.get("body", b"") for m in messages if m["type"] == "http.response.body"]
         got = {k.decode().lower(): v.decode() for k, v in start["headers"]}
-        return Response(start["status"], got, b"".join(bodies).decode())
+        return Response(start["status"], got, b"".join(bodies))
 
     def get(self, url: str, **kwargs) -> Response:
         return self.request("GET", url, **kwargs)
