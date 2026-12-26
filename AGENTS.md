@@ -21,6 +21,10 @@ looser rule, stop and ask the owner.
    employers or paths from their machine, in code, tests, fixtures, docs or
    commit messages. Settings that name their things live in the data home.
    `.gitignore` refuses databases, backups and exports.
+   - One exception, which the owner allowed on 2026-12-27 so that mono
+     installs with one line: the repository's own address. It is written in
+     `install.sh`, as one constant, and in the install line of the README, and
+     nowhere else.
 3. **Invented data for everything you do.** `mono demo DIR` builds a complete
    invented data home, notes folder and calendar. Tests and your own checks use
    only that. `mono dev` builds the same, imports it and serves it, in a temp
@@ -132,11 +136,9 @@ Conventions that follow from the rules:
   other program, or knows how to update. Rule 4's "no update checks" stands as
   written: nothing checks by itself, and an update happens only when the owner
   types it, by code outside the app.
-- **What is installed is `main` at the address the owner gave, never a
-  checkout.** The owner's data home is opened by that copy, and your own
-  checks use `mono dev`. The repository's own address is never written into
-  it: the owner gives it to the installer, which keeps it outside the
-  repository.
+- **What is installed is `main`, never a checkout.** The owner's data home
+  is opened by that copy, and your own checks use `mono dev`. Where `main` is
+  fetched from is the one constant in `install.sh` that rule 2 allows.
 
 One thing to know about the stack: FastAPI depends on `opentelemetry-api` and
 has telemetry hooks built in. They do nothing without an exporter package, and

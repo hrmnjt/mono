@@ -61,17 +61,11 @@ uv run mono dev                     # see "Try it on invented data"
 **To use it for real,** install it apart from this folder, with one line:
 
 ```sh
-curl -fsSL <where install.sh on main can be fetched> | sh -s -- <where the repository is>
+curl -fsSL https://raw.githubusercontent.com/hrmnjt/mono/main/install.sh | sh
 mono update                         # afterwards, to update
 ```
 
-Both addresses are yours to fill in, because this repository does not name
-where it lives. The first is `install.sh` on `main` as a plain file. The
-second is what `git clone` takes, a URL or a folder; the installer remembers
-it, so `mono update` needs none. From a folder that has the file,
-`sh install.sh <where the repository is>` does the same.
-
-That installs `main` as that address has it, with exactly the dependencies in
+That installs `main` of this repository, with exactly the dependencies in
 `uv.lock`, into an environment of its own under `~/.local/share/mono` (under
 `XDG_DATA_HOME` instead, when that is set), and puts the `mono` command in
 `~/.local/bin`. What it installs is a copy: it never holds what is checked
