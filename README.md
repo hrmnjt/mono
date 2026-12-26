@@ -221,8 +221,8 @@ uv run mono time list --back 1   # the two weeks before those
 mono stays on this machine, with its data. To open it from a phone or another
 computer, a tunnel on this machine can publish it under a host name of yours,
 with a sign-in in front. This is set up outside mono. What follows is for
-Cloudflare Tunnel with Cloudflare Access. It was written from Cloudflare's
-documentation and has not been run end to end, so check each step as you go.
+Cloudflare Tunnel with Cloudflare Access, on macOS. The steps were run end to
+end on 2026-12-26. Cloudflare's screens change, so check each step as you go.
 
 What changes when you do this:
 
@@ -233,23 +233,27 @@ What changes when you do this:
   tunnel are running.
 - Anyone who can pass the sign-in can read and change everything.
 
-Steps:
+Each step ends with a check. Do not go on until it shows what it should.
+`mono.example.com` stands for your host name everywhere below.
 
 1. **Put the sign-in in place first.** In Cloudflare Zero Trust, add a
-   self-hosted Access application for the host name you will use, such as
-   `mono.example.com`, with a policy that allows only you. Note the
-   application's Audience (AUD) tag and your team name.
+   self-hosted Access application for the host name, with a policy that
+   allows only you, and a way to sign in. Note two things: the application's
+   Audience (AUD) tag, and your team name. The team name is the part before
+   `.cloudflareaccess.com` in the team domain that Zero Trust shows under
+   Settings.
 2. **Create the tunnel** on this machine with `cloudflared`, a program from
    Cloudflare that you install yourself:
 
    ```sh
    cloudflared tunnel login
    cloudflared tunnel create mono
-   cloudflared tunnel route dns mono mono.example.com
    ```
 
-3. **Point it at mono and make it check the sign-in.** In the tunnel's
-   `config.yml`:
+   The second command prints the tunnel's id and the path of its credentials
+   file. That file is the tunnel's secret.
+3. **Point it at mono and make it check the sign-in.** In
+   `~/.cloudflared/config.yml`:
 
    ```yaml
    tunnel: <the tunnel's id>
@@ -267,18 +271,69 @@ Steps:
    ```
 
    The `access` part makes `cloudflared` verify each request's sign-in token
-   before it reaches mono. Do not leave it out: it is the lock.
-4. **Tell mono the name.** In `config.toml` in the data home:
+   before it reaches mono. Do not leave it out: it is the lock. Then check
+   the file. This must say `OK`:
+
+   ```sh
+   cloudflared tunnel ingress validate
+   ```
+
+4. **Tell mono the name.** In `config.toml` in the data home, set `host`
+   under `[tunnel]`. A new data home already has that section, with an empty
+   `host`: fill the line in. Adding a second `[tunnel]` section would make
+   the file invalid.
 
    ```toml
    [tunnel]
    host = "mono.example.com"
    ```
 
-   Then start `mono serve` again, and run `cloudflared tunnel run mono`.
-5. **Check it.** Open the name in a private window: Cloudflare's sign-in must
-   come before anything of mono's. `mono doctor` warns that a tunnel is named,
-   as a reminder.
+   Start `mono serve` again. It now says that it also answers to the tunnel
+   host name. Check that it does, and that it refuses a request with no
+   sign-in:
+
+   ```sh
+   curl -si -H "Host: mono.example.com" 127.0.0.1:8321 | head -1
+   ```
+
+   `403 Forbidden` is right. `421` means mono has not picked the name up: it
+   was not started again, or it is serving another data home.
+5. **Publish the name, and check the lock before opening the tunnel.**
+
+   ```sh
+   cloudflared tunnel route dns mono mono.example.com
+   curl -sI https://mono.example.com | head -5
+   ```
+
+   The answer must be a `302` whose `location` is at
+   `<your team name>.cloudflareaccess.com`. The sign-in answers before the
+   tunnel runs, so this shows that it is in front. If the name is not found
+   yet, wait a minute and ask again. On any other answer, stop and go back
+   to step 1.
+6. **Open the tunnel and try it.**
+
+   ```sh
+   cloudflared tunnel run mono
+   ```
+
+   Open the name in a private window: Cloudflare's sign-in must come before
+   anything of mono's. Then change something, such as adding a task, to see
+   that a write gets through. `mono doctor` warns that a tunnel is named, as
+   a reminder.
+
+To start the tunnel when you log in, without a terminal, Cloudflare's
+documentation gives `cloudflared service install`, which reads the same
+`config.yml`. That has not been tried here, and `mono serve` has to be running
+as well.
+
+When it stops working:
+
+| What you see | What it means |
+| --- | --- |
+| Cloudflare's error 1033 | The tunnel is not running. |
+| Cloudflare's 502, "Unable to reach the origin service" | The tunnel is running and `mono serve` is not, or it is on another port. |
+| "mono refuses a tunnel with no sign-in before it" | A request reached mono without the sign-in's header. The `access` part is missing from `config.yml`, and the Access application does not cover this host name. Stop the tunnel. |
+| "mono did not answer", on a page that was open | Reload the page. The sign-in may have run out. |
 
 mono still listens on `127.0.0.1` only. With the name set, it answers requests
 addressed to that one name as well, and only when they carry the token header
