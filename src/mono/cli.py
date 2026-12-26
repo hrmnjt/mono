@@ -270,7 +270,12 @@ def _parser() -> _Parser:
         default=argparse.SUPPRESS,
         help="on an error, also print where in the code it happened",
     )
-    parser = _Parser(prog="mono", description="One private place for my tasks. Local only.")
+    parser = _Parser(
+        prog="mono",
+        description="One private place for my tasks. Local only.",
+        epilog="An installed mono also has `mono update`. That one is the installer's, not the "
+        "app's: nothing here fetches anything or knows how to update.",
+    )
     parser.add_argument("--home", metavar="DIR", help="the data home; or set MONO_HOME")
     parser.add_argument("--debug", action="store_true", help="say where in the code an error was")
     commands = parser.add_subparsers(metavar="COMMAND", required=True)
