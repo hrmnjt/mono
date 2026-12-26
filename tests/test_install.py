@@ -1,12 +1,14 @@
-"""The installer: what it installs is `main` at the address it is given, whole, never a checkout.
+"""The installer: what it installs is `main`, whole, never a checkout.
 
 `install.sh` is not part of the app: it runs git and uv, and uv fetches what the lock file
 names. These tests run it in throwaway repositories made from this repository's own files,
-which read no settings of this machine's and commit as nobody real. The address is a folder.
-Every run is told where to install, so nothing here reaches this machine's own mono.
+which read no settings of this machine's and commit as nobody real. Every run is told where
+to take `main` from, a folder, and where to install, so nothing here fetches from the real
+repository or reaches this machine's own mono.
 """
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -34,22 +36,30 @@ def git(folder: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
-def run(*command: Path | str, script: str | None = None, **env: str) -> subprocess.CompletedProcess:
-    """Run a command apart from this machine's settings. `script` is what it reads, if given."""
+def run(
+    *command: Path | str, script: str | None = None, cwd: Path | None = None, **env: str | None
+) -> subprocess.CompletedProcess:
+    """Run a command apart from this machine's settings. `script` is what it reads, if given.
+
+    A variable given as None is one the command does not get, whatever this machine has set.
+    """
+    around = {**os.environ, **APART, **env}
     return subprocess.run(
         [str(part) for part in command],
         input=script,
         stdin=None if script is not None else subprocess.DEVNULL,
         capture_output=True,
         text=True,
-        env={**os.environ, **APART, **env},
+        cwd=cwd,
+        env={name: value for name, value in around.items() if value is not None},
     )
 
 
-def places(tmp_path: Path) -> dict[str, str]:
-    """Where a run installs, and where it keeps what it fetches: all inside this test's folder."""
+def places(tmp_path: Path, remote: Path) -> dict[str, str]:
+    """Where a run takes `main` from, installs, and keeps what it fetches: all in this test."""
     (tmp_path / "tmp").mkdir(exist_ok=True)
     return {
+        "MONO_INSTALL_FROM": str(remote),
         "MONO_INSTALL_DIR": str(tmp_path / "share" / "mono"),
         "MONO_INSTALL_BIN": str(tmp_path / "bin"),
         "TMPDIR": str(tmp_path / "tmp"),
@@ -70,27 +80,46 @@ def package(app: Path) -> Path:
     return Path(subprocess.run(asked, check=True, capture_output=True, text=True).stdout.strip())
 
 
-def a_remote(tmp_path: Path) -> Path:
-    """A repository whose `main` is this repository's files as they are now."""
-    remote = tmp_path / "remote"
+def tracked() -> list[str]:
+    """Every file of this repository as it is now, by name: committed or not, never ignored."""
     listed = subprocess.run(
         ["git", "-C", str(REPO), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         check=True,
         capture_output=True,
     )
-    for name in filter(None, listed.stdout.decode().split("\0")):
-        if (REPO / name).is_file():
-            (remote / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(REPO / name, remote / name)
+    return [name for name in listed.stdout.decode().split("\0") if name and (REPO / name).is_file()]
+
+
+def a_remote(tmp_path: Path) -> Path:
+    """A repository whose `main` is this repository's files as they are now."""
+    remote = tmp_path / "remote"
+    for name in tracked():
+        (remote / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / name, remote / name)
     git(remote, "init", "--quiet", "--initial-branch=main")
     git(remote, "add", "--all")
     git(remote, "commit", "--quiet", "--message", "the files of this repository")
     return remote
 
 
+def named() -> str:
+    """The repository the installer names: the one line of it that says where mono lives."""
+    [address] = re.findall(r"^REPOSITORY=(\S+)$", (REPO / "install.sh").read_text(), re.MULTILINE)
+    return address
+
+
+def a_tool_that_only_notes(folder: Path, name: str, code: int) -> Path:
+    """A stand-in for a program: it notes where it was run and what it was asked, in $NOTED."""
+    folder.mkdir()
+    tool = folder / name
+    tool.write_text(f'#!/bin/sh\n{{ pwd; printf "%s\\n" "$@"; }} >"$NOTED"\nexit {code}\n')
+    tool.chmod(0o755)
+    return folder
+
+
 def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path):
-    remote, checkout, env = a_remote(tmp_path), tmp_path / "checkout", places(tmp_path)
-    source = remote / "src" / "mono"
+    remote, checkout = a_remote(tmp_path), tmp_path / "checkout"
+    env, source = places(tmp_path, remote), remote / "src" / "mono"
     share, launcher = Path(env["MONO_INSTALL_DIR"]), Path(env["MONO_INSTALL_BIN"]) / "mono"
     app = share / "app"
 
@@ -103,7 +132,7 @@ def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path):
     with open(checkout / "src" / "mono" / "__init__.py", "a", encoding="utf-8") as handle:
         handle.write("EDITED = 'and not committed'\n")
 
-    # Meanwhile main has moved on at the address since the checkout was cloned.
+    # Meanwhile main has moved on since the checkout was cloned.
     (source / "arrived.py").write_text("WHEN = 'after the checkout was cloned'\n")
     (source / "web" / "static" / "arrived.txt").write_text("a file that is not Python\n")
     git(remote, "add", "--all")
@@ -114,7 +143,7 @@ def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path):
     (tmp_path / "linked").write_text("what a link pointed at\n")
     launcher.symlink_to(tmp_path / "linked")
 
-    done = run(SH, checkout / "install.sh", remote, **env)
+    done = run(SH, checkout / "install.sh", **env)
     assert done.returncode == 0, done.stderr
 
     installed = package(app).parent
@@ -124,22 +153,24 @@ def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path):
     assert files(installed) == files(source)
     assert [name for name in files(installed) if not name.endswith(".py")]
     assert (app / "mono-revision").read_text().strip() == git(remote, "rev-parse", "main")[:7]
-    assert (share / "source").read_text().strip() == str(remote)
     assert (share / "install.sh").read_bytes() == (remote / "install.sh").read_bytes()
+    assert sorted(kept.name for kept in share.iterdir()) == ["app", "install.sh"]
     assert "MONO_HOME" in done.stdout and "mono init" in done.stdout  # what comes next
     assert "not on your PATH" in done.stdout
+    assert 'Set that for "mono update" too' in done.stdout  # it came from somewhere else
     assert not list((tmp_path / "tmp").glob("mono-install.*"))  # the clone it made is gone
 
     # The launcher is the mono command, and it runs the app, on invented data here.
     assert launcher.is_file() and not launcher.is_symlink() and os.access(launcher, os.X_OK)
     assert (tmp_path / "linked").read_text() == "what a link pointed at\n"
+    assert run(SH, "-n", launcher).returncode == 0
     helped = run(launcher, "--help")
     assert helped.returncode == 0 and "usage: mono" in helped.stdout
     assert run(launcher, "demo", tmp_path / "demo").returncode == 0
     assert run(launcher, "--home", tmp_path / "demo" / "home", "doctor").returncode == 0
 
-    # `mono update` is the installer again. Main has moved, and nobody says the address or
-    # the places: the launcher knows its own, whatever the surroundings say.
+    # `mono update` is the installer again. Main has moved, and nobody says the places: the
+    # launcher knows its own, whatever the surroundings say.
     (source / "arrived.py").write_text("WHEN = 'later still'\n")
     git(remote, "commit", "--quiet", "--all", "--message", "main moves again")
     assert str(share) in launcher.read_text() and str(launcher.parent) in launcher.read_text()
@@ -150,11 +181,26 @@ def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path):
     assert (app / "mono-revision").read_text().strip() == git(remote, "rev-parse", "main")[:7]
     assert "restart" in updated.stdout and "MONO_HOME" not in updated.stdout
 
-    # From a file with no address, the remembered one is used. Main's installer has changed
-    # as well: the copy kept for `mono update` is main's own, and the launcher still works.
+    # Where `main` came from is not remembered. With nothing said, an update asks for the
+    # repository the installer names: a git that only notes what it was asked shows that.
+    (source / "arrived.py").write_text("WHEN = 'and not fetched'\n")
+    git(remote, "commit", "--quiet", "--all", "--message", "main moves, and is not asked")
+    before, noted = files(installed), tmp_path / "noted"
+    aside = a_tool_that_only_notes(tmp_path / "aside", "git", code=1)
+    path = f"{aside}{os.pathsep}{os.environ['PATH']}"
+    unsaid = {**env, "MONO_INSTALL_FROM": None, "PATH": path, "NOTED": str(noted)}
+    for command in ([launcher, "update"], [SH, checkout / "install.sh"]):
+        noted.unlink(missing_ok=True)
+        refused = run(*command, **unsaid)
+        assert refused.returncode == 1 and "could not fetch main" in refused.stderr
+        asked = noted.read_text().splitlines()[1:]
+        assert asked[0] == "clone" and named() in asked and str(remote) not in asked
+        assert files(installed) == before
+
+    # Main's installer has changed as well: the copy kept for `mono update` is main's own,
+    # and the launcher still works.
     with open(remote / "install.sh", "a", encoding="utf-8") as handle:
         handle.write("# a later installer\n")
-    (source / "arrived.py").write_text("WHEN = 'and once more'\n")
     git(remote, "commit", "--quiet", "--all", "--message", "main moves once more")
     again = run(SH, checkout / "install.sh", **env)
     assert again.returncode == 0, again.stderr
@@ -165,7 +211,8 @@ def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path):
 
 
 def test_the_piped_form_installs_the_same(tmp_path):
-    remote, env = a_remote(tmp_path), places(tmp_path)
+    remote = a_remote(tmp_path)
+    env = places(tmp_path, remote)
     share, launcher = Path(env["MONO_INSTALL_DIR"]), Path(env["MONO_INSTALL_BIN"]) / "mono"
     script = (remote / "install.sh").read_text(encoding="utf-8")
 
@@ -174,31 +221,29 @@ def test_the_piped_form_installs_the_same(tmp_path):
     cuts = ["".join(lines[:n]) for n in range(len(lines))]
     cuts += [script[: len(script) - n] for n in range(2, len(lines[-1]))]  # inside the last line
     for cut in cuts:
-        run(SH, "-s", "--", remote, script=cut, **env)
+        run(SH, script=cut, **env)
         assert not share.exists() and not launcher.parent.exists()
 
-    done = run(SH, "-s", "--", remote, script=script, **env)
+    done = run(SH, script=script, **env)
     assert done.returncode == 0, done.stderr
     assert files(package(share / "app").parent) == files(remote / "src" / "mono")
-    assert (share / "source").read_text().strip() == str(remote)
     helped = run(launcher, "--help")
     assert helped.returncode == 0 and "usage: mono" in helped.stdout
 
 
 def test_the_installer_stops_before_it_changes_anything(tmp_path):
-    env, script = places(tmp_path), REPO / "install.sh"
+    (tmp_path / "not-a-repository").mkdir()
+    env, script = places(tmp_path, tmp_path / "not-a-repository"), REPO / "install.sh"
     share, bin_ = Path(env["MONO_INSTALL_DIR"]), Path(env["MONO_INSTALL_BIN"])
     (tmp_path / "empty").mkdir()
     (tmp_path / "git-only").mkdir()
     (tmp_path / "git-only" / "git").symlink_to(shutil.which("git"))
-    (tmp_path / "not-a-repository").mkdir()
 
     for said, argv, extra in (
-        ("say where the repository is", [], {}),  # no address, and none remembered
-        ("one address at most", ["one", "two"], {}),
-        ("`git` was not found", ["anywhere"], {"PATH": str(tmp_path / "empty")}),
-        ("`uv` was not found", ["anywhere"], {"PATH": str(tmp_path / "git-only")}),
-        ("`git` could not fetch main", [tmp_path / "not-a-repository"], {}),
+        ("it takes no arguments", ["somewhere"], {}),  # what to install is not asked
+        ("`git` was not found", [], {"PATH": str(tmp_path / "empty")}),
+        ("`uv` was not found", [], {"PATH": str(tmp_path / "git-only")}),
+        ("`git` could not fetch main", [], {}),
     ):
         refused = run(SH, script, *argv, **{**env, **extra})
         assert refused.returncode == 1 and said in refused.stderr, refused.stderr
@@ -207,7 +252,20 @@ def test_the_installer_stops_before_it_changes_anything(tmp_path):
 
     bin_.mkdir()  # a file of that name that is someone's own
     (bin_ / "mono").write_text("#!/bin/sh\necho not the launcher\n")
-    taken = run(SH, script, tmp_path / "not-a-repository", **env)
+    taken = run(SH, script, **env)
     assert taken.returncode == 1 and "left as it is" in taken.stderr
     assert (bin_ / "mono").read_text() == "#!/bin/sh\necho not the launcher\n"
     assert not share.exists()
+
+
+def test_the_repository_is_named_once_in_the_installer_and_in_the_readme_s_install_line():
+    _, owner, name = named().removeprefix("https://").split("/")
+    script, readme = (REPO / "install.sh").read_text(), (REPO / "README.md").read_text()
+    assert script.count(owner) == 1  # one constant, which a fork changes
+    assert "${MONO_INSTALL_FROM:-$REPOSITORY}" in script  # and the one way to say another
+    [line] = [line for line in readme.splitlines() if owner in line]
+    assert line.startswith("curl -fsSL https://")
+    assert line.endswith(f"/{owner}/{name}/main/install.sh | sh")  # no argument after it
+    for other in tracked():
+        if other not in ("install.sh", "README.md"):
+            assert owner.lower().encode() not in (REPO / other).read_bytes().lower(), other
