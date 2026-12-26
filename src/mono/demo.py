@@ -289,7 +289,7 @@ def build(
 
 
 def scratch() -> Path:
-    """The temp folder `mono dev` keeps its invented data in: one for each copy of this code.
+    """The temp folder the development tool keeps its invented data in: one for each checkout.
 
     Two checkouts get two folders, so a branch that changes the store never opens the
     store that another branch wrote.
@@ -298,14 +298,18 @@ def scratch() -> Path:
     return Path(tempfile.gettempdir()) / f"mono-dev-{os.getuid()}-{code}"
 
 
-def ready(folder: Path, seed: int, today: date, reset: bool = False) -> Path:
-    """The invented data home in `folder`, built and imported when it is not there yet.
+def ready(folder: Path, seed: int, today: date, reset: bool = False) -> tuple[Path, str]:
+    """The invented data home in `folder`, and what it took to have it there.
+
+    That is "kept" when it was there already, "built" when it was not, or when `reset`
+    asked for a new one, and "rebuilt" when what was there could not be opened by this
+    code. The data is invented, so it is not repaired: it is built again from nothing.
 
     A temp folder has a name anyone on the machine could have taken first. What is
-    already there is used, or removed for `reset`, only when it is a real folder of
-    this user's. A build that stops part-way leaves nothing behind.
+    already there is used or removed only when it is a real folder of this user's. A
+    build that stops part-way leaves nothing behind.
     """
-    home = folder / "home"
+    home, did = folder / "home", "built"
     if os.path.lexists(folder):
         found = folder.lstat()
         if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.getuid():
@@ -313,26 +317,21 @@ def ready(folder: Path, seed: int, today: date, reset: bool = False) -> Path:
                 "the temp folder for invented data is not a folder of yours, so mono leaves "
                 "it alone; move it out of the way"
             )
-        if reset:
-            shutil.rmtree(folder)
-    if not folder.exists():
-        try:
-            build(folder, seed, today)
-            with db.session(home) as conn:
-                importer.apply(conn, importer.plan(conn, importer.settings(home)))
-        except BaseException:
-            shutil.rmtree(folder, ignore_errors=True)
-            raise
-        return home
+        if not reset:
+            try:
+                with db.session(homes.require(home)):
+                    return home, "kept"
+            except Exception:  # written by other code, or not whole: invented, so not mended
+                did = "rebuilt"
+        shutil.rmtree(folder)
     try:
-        with db.session(homes.require(home)):
-            pass
-    except Exception as exc:
-        raise SafeError(
-            "the invented data that is there cannot be opened by this mono; "
-            "`mono dev --reset` builds it again"
-        ) from exc
-    return home
+        build(folder, seed, today)
+        with db.session(home) as conn:
+            importer.apply(conn, importer.plan(conn, importer.settings(home)))
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    return home, did
 
 
 def write_notes(

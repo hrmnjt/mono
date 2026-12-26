@@ -156,10 +156,10 @@ is_checkout() {
         grep -Eq '^name[[:space:]]*=[[:space:]]*"mono"'
 }
 
-# "mono dev", typed inside a checkout of mono, is that checkout's: the code that
-# is checked out, on invented data, with the comment button when it has one. It
-# is the only thing of a checkout that this command runs, and it never opens a
-# data home. Anywhere else "dev" is the app's, as the rest is.
+# "mono dev", typed inside a checkout of mono, is that checkout's development
+# tool: the code that is checked out, served on invented data. It is the only
+# thing of a checkout that this command runs, and it never opens a data home.
+# The app has no "dev" of its own, so anywhere else it says there is none.
 if [ "${1-}" = dev ]; then
     folder=$(pwd)
     while [ -n "$folder" ]; do
@@ -170,10 +170,7 @@ if [ "${1-}" = dev ]; then
             }
             shift
             cd "$folder" || exit 1
-            if [ -f tools/feedback/__main__.py ]; then
-                exec uv run python -m tools.feedback "$@"
-            fi
-            exec uv run mono dev "$@"
+            exec uv run python -m tools.dev "$@"
         fi
         [ "$folder" != / ] || break
         folder=${folder%/*}

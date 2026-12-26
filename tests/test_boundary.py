@@ -511,6 +511,15 @@ def test_the_app_has_no_update_command(run):
     assert helped.code == 0 and "mono update" in helped.out and "installer" in helped.out
 
 
+def test_the_app_has_no_dev_command(run):
+    """`mono dev` is a checkout's development tool, under tools/. The app does not know it."""
+    refused = run("dev")
+    assert refused.code == 2 and "was not accepted" in refused.err
+    helped = run("--help")
+    assert helped.code == 0 and "mono dev" in helped.out and "development tool" in helped.out
+    assert not hasattr(web, "DEV_PORT")
+
+
 def test_telemetry_is_off_and_cannot_be_switched_on_from_outside(home, monkeypatch):
     # FastAPI ships OpenTelemetry hooks. They are inert without an exporter, and
     # mono also turns them off in code. This fails if either stops being true.

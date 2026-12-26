@@ -307,8 +307,6 @@ def test_mono_dev_typed_in_a_checkout_is_that_checkout_and_anywhere_else_the_app
         (folder / "pyproject.toml").write_text(project)
         if folder != bare:  # a project of that name with no code beside it is not a checkout
             (folder / "src" / "mono").mkdir(parents=True)
-    (commented / "tools" / "feedback").mkdir(parents=True)
-    (commented / "tools" / "feedback" / "__main__.py").write_text("")
 
     # A uv that only notes where it was run and what it was asked: nothing is served here.
     aside, noted = a_tool_that_only_notes(tmp_path / "aside", "uv", code=0), tmp_path / "noted"
@@ -320,24 +318,24 @@ def test_mono_dev_typed_in_a_checkout_is_that_checkout_and_anywhere_else_the_app
         done = run(launcher, *words, cwd=where, PATH=path, NOTED=str(noted))
         return done, noted.read_text().splitlines() if noted.exists() else None
 
-    # In a checkout, from any folder of it: that checkout, with its comments when it has them.
+    # In a checkout, from any folder of it: that checkout's development tool.
     for where in (commented, commented / "docs" / "deep", commented / "src" / "mono"):
-        done, asked = typed(where, "dev", "--reset", "--port", "9")
+        done, asked = typed(where, "dev", "--port", "9")
         assert done.returncode == 0, done.stderr
         assert Path(asked[0]).resolve() == commented.resolve()  # run in the checkout's own folder
-        assert asked[1:] == ["run", "python", "-m", "tools.feedback", "--reset", "--port", "9"]
-    done, asked = typed(plain / "docs" / "deep", "dev", "--reset")
+        assert asked[1:] == ["run", "python", "-m", "tools.dev", "--port", "9"]
+    done, asked = typed(plain / "docs" / "deep", "dev", "check")
     assert Path(asked[0]).resolve() == plain.resolve()
-    assert asked[1:] == ["run", "mono", "dev", "--reset"]
+    assert asked[1:] == ["run", "python", "-m", "tools.dev", "check"]
 
-    # Anywhere else `dev` is the installed app's own, and no checkout is run.
+    # Anywhere else no checkout is run, and the app has no `dev` of its own.
     for where in (unlike, unlike / "docs" / "deep", bare, tmp_path):
-        done, asked = typed(where, "dev", "--help")
+        done, asked = typed(where, "dev")
         assert asked is None
-        assert done.returncode == 0 and "usage: mono dev" in done.stdout
+        assert done.returncode == 2 and "was not accepted" in done.stderr
 
     # `dev` is the only word that reaches a checkout. Every other one is the installed app.
-    for words in ("--help", "serve --help", "tasks --help", "--debug dev --help"):
+    for words in ("--help", "serve --help", "tasks --help", "--debug serve --help"):
         done, asked = typed(commented, *words.split())
         assert asked is None
         assert done.returncode == 0 and "usage: mono" in done.stdout

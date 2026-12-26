@@ -13,6 +13,9 @@ detail.log*
 errors.log*
 config.toml
 
+# What the development tool keeps in a checkout: the comments made on the pages.
+scratch/
+
 # Python
 __pycache__/
 *.py[cod]
