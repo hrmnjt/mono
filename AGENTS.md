@@ -23,7 +23,9 @@ looser rule, stop and ask the owner.
    `.gitignore` refuses databases, backups and exports.
 3. **Invented data for everything you do.** `mono demo DIR` builds a complete
    invented data home, notes folder and calendar. Tests and your own checks use
-   only that.
+   only that. `mono dev` builds the same, imports it and serves it, in a temp
+   folder that it picks for itself. Rule 1 stands: that folder only ever holds
+   invented data, and `mono dev` never reads `MONO_HOME` and refuses `--home`.
 4. **No network.**
    - The web app binds to `127.0.0.1`. That is a constant in the code, not a
      setting. Do not add a bind-address option.
@@ -74,6 +76,7 @@ weaken a test to make a change pass.
 | Rule | Code | Test |
 | --- | --- | --- |
 | Data home guards | `mono.core.home.locate` | `tests/test_boundary.py` |
+| Invented data in a temp folder of its own | `mono.demo.scratch`, `ready` | the `mono dev` tests in `tests/test_demo.py` |
 | Loopback only, host and site checks | `mono.web.app.Boundary`, `HOST` | `tests/test_boundary.py` |
 | The one tunnel host name | `mono.web.app.tunnel_host`, `Boundary` | the tunnel tests in `tests/test_boundary.py` |
 | No network client imported | nothing: there is none | `test_nothing_under_src_imports_a_network_client` |
@@ -140,7 +143,8 @@ uv sync                      # install, from the lock file
 uv run pytest                # all tests, on invented data
 uv run ruff check .          # lint
 uv run ruff format .         # format
-uv run mono demo "$(mktemp -d)/demo"   # an invented data home, notes and calendar
+uv run mono dev              # invented data in a temp folder, imported and served
+uv run mono demo "$(mktemp -d)/demo"   # the same data in a folder you name, not imported
 ```
 
 - Run the tests with a temp folder that is outside every git work tree. The

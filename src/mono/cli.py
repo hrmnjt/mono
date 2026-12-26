@@ -76,6 +76,7 @@ def _serve(args, home: Path) -> int:
     print(f"mono is at http://{web.HOST}:{args.port}/ (Ctrl+C stops it)")
     if tunnel:
         print("It also answers to the tunnel host name in config.toml.")
+    sys.stdout.flush()  # into a log file, these lines would otherwise wait until it stops
     try:
         web.server(home, args.port).run()
     except SystemExit as exc:
@@ -91,6 +92,17 @@ def _demo(args, home: None) -> int:
     print("  mono tasks import --apply")
     print("  mono serve")
     return 0
+
+
+def _dev(args, home: None) -> int:
+    """Invented data in a temp folder of its own, imported and served: one step to a page."""
+    if args.home:
+        raise SafeError("`mono dev` makes its own invented data home; leave --home out")
+    folder = demo.scratch()
+    made = demo.ready(folder, demo.SEED, clock.today(), args.fresh)
+    print(f"Invented data, in a temp folder: {folder}")
+    print(f"For other commands, in another terminal: export MONO_HOME={made}")
+    return _serve(args, made)
 
 
 def _calendar(args, home: Path) -> int:
@@ -271,8 +283,12 @@ def _parser() -> _Parser:
     command(commands, "init", _init, "create the data home, or bring one up to date")
     made = command(commands, "demo", _demo, "write an invented data home, notes and calendar")
     made.add_argument("dir", metavar="DIR", help="a new or empty folder outside any repository")
-    made.add_argument("--seed", type=int, default=1)
+    made.add_argument("--seed", type=int, default=demo.SEED)
     made.set_defaults(needs_home=False)
+    dev = command(commands, "dev", _dev, "serve invented data from a temp folder, built if needed")
+    dev.add_argument("--fresh", action="store_true", help="throw the invented data away first")
+    dev.add_argument("--port", type=int, default=web.DEV_PORT)
+    dev.set_defaults(needs_home=False)
     serve = command(commands, "serve", _serve, "start the web app on 127.0.0.1")
     serve.add_argument("--port", type=int, default=web.DEFAULT_PORT)
     command(commands, "backup", _backup, "copy the store into backups/ in the data home")

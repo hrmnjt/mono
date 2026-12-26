@@ -4,10 +4,18 @@ Seeded: the same seed on the same day writes the same notes. Every shape the
 importer and the calendar reader have to cope with is here, the awkward ones
 included, and so are the marker strings the leak tests look for. Nothing in
 this file comes from anyone's real notes or calendar.
+
+`mono dev` keeps one of these in a temp folder of its own, imported and ready
+to serve: see `scratch` and `ready`.
 """
 
+import hashlib
 import json
+import os
 import random
+import shutil
+import stat
+import tempfile
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -27,6 +35,7 @@ MARKERS = (MARK_TEXT, MARK_LINE, MARK_TAG, MARK_FILE, MARK_PHRASE)
 EXTRA = f"lists/{MARK_FILE}.md"
 CALENDAR = "calendar"  # the folder of .ics files, beside the notes
 DAYS = 200
+SEED = 1
 CLI = "user:cli"
 
 VERBS = ("Renew", "Book", "Call about", "Order", "Return", "Review", "Draft", "Send", "Fix",
@@ -75,6 +84,53 @@ def build(target: Path, seed: int, today: date) -> tuple[Path, Path]:
         store.act(conn, store.add(conn, "Confirm the hotel booking", "work", CLI), "done", CLI)
         store.act(conn, store.add(conn, "Alphabetise the spice rack", "personal", CLI), "drop", CLI)
     return home, notes
+
+
+def scratch() -> Path:
+    """The temp folder `mono dev` keeps its invented data in: one for each copy of this code.
+
+    Two checkouts get two folders, so a branch that changes the store never opens the
+    store that another branch wrote.
+    """
+    code = hashlib.sha256(str(Path(__file__).resolve().parent).encode()).hexdigest()[:8]
+    return Path(tempfile.gettempdir()) / f"mono-dev-{os.getuid()}-{code}"
+
+
+def ready(folder: Path, seed: int, today: date, fresh: bool = False) -> Path:
+    """The invented data home in `folder`, built and imported when it is not there yet.
+
+    A temp folder has a name anyone on the machine could have taken first. What is
+    already there is used, or removed for `fresh`, only when it is a real folder of
+    this user's. A build that stops part-way leaves nothing behind.
+    """
+    home = folder / "home"
+    if os.path.lexists(folder):
+        found = folder.lstat()
+        if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.getuid():
+            raise SafeError(
+                "the temp folder for invented data is not a folder of yours, so mono leaves "
+                "it alone; move it out of the way"
+            )
+        if fresh:
+            shutil.rmtree(folder)
+    if not folder.exists():
+        try:
+            build(folder, seed, today)
+            with db.session(home) as conn:
+                importer.apply(conn, importer.plan(conn, importer.settings(home)))
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        return home
+    try:
+        with db.session(homes.require(home)):
+            pass
+    except Exception as exc:
+        raise SafeError(
+            "the invented data that is there cannot be opened by this mono; "
+            "`mono dev --fresh` builds it again"
+        ) from exc
+    return home
 
 
 def write_notes(notes: Path, rng: random.Random, today: date) -> None:

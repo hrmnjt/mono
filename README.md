@@ -56,9 +56,24 @@ Every command below is run as `uv run mono …` from this folder.
 
 ## Try it on invented data
 
-`mono demo` writes a complete invented data home, an invented notes folder of
-200 daily notes, and an invented calendar. The folder must be new or empty,
-and outside every repository.
+One command builds an invented notes folder of 200 daily notes, an invented
+calendar and a data home, imports the notes, and serves the result:
+
+```sh
+uv run mono dev                     # then open http://127.0.0.1:8322/
+```
+
+The data goes in a temp folder that mono picks, one for each copy of the
+code, outside every repository. It is kept from one run to the next, until
+the system clears its temp folder or `uv run mono dev --fresh` builds it
+again. `mono dev` never reads `MONO_HOME`, and its port is not the one
+`mono serve` uses, so it can run beside a mono that serves your own data. It
+prints the `export MONO_HOME=…` line that points the other commands at the
+same invented data.
+
+To take the steps one at a time, with the dry run of the import, `mono demo`
+writes the same invented data into a folder you name. The folder must be new
+or empty, and outside every repository.
 
 ```sh
 demo="$(mktemp -d)/demo"
