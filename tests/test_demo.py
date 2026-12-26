@@ -4,6 +4,7 @@ import hashlib
 import os
 import re
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ import pytest
 from mono import demo as generator
 from mono.core import db
 from mono.core.home import in_git_work_tree
+from mono.core.safe import SafeError
 from mono.tasks import importer, store
 from mono.web import app as web
 from tests.conftest import TODAY
@@ -117,6 +119,71 @@ def test_every_page_has_something_on_it_after_the_import(demo, run):
         ]
         assert len(soon) == 2
     assert run("doctor", home=home).code == 0
+
+
+# --- the cases: each shape that is there whatever the seed, by name ----------------------
+
+
+def planted(case) -> generator.Demo:
+    """What one case plants."""
+    demo = generator.Demo(TODAY)
+    case(demo)
+    return demo
+
+
+@pytest.mark.parametrize("case", generator.CASES, ids=lambda case: case.__name__)
+def test_every_case_builds_and_imports_by_itself(tmp_path, run, case):
+    asked = planted(case)
+    assert asked.notes or asked.tasks, "a case plants a line in the notes or a task in mono"
+    assert (case.__doc__ or "").strip(), "a case says in its docstring what the shape is"
+    home, notes = generator.build(tmp_path / "demo", seed=1, today=TODAY, cases=(case,))
+    for ago, lines in asked.notes.items():  # each line is in the note for its day, as written
+        note = notes / "daily" / f"{asked.day(-ago):%Y%m%d}.md"
+        assert note.read_bytes().decode().splitlines()[-len(lines) :] == lines
+    assert run("tasks", "import", "--apply", home=home).code == 0
+    assert run("doctor", home=home).code == 0
+    with db.session(home) as conn:
+        texts = {row["text"] for row in conn.execute("SELECT text FROM tasks")}
+        assert {text for text, *_ in asked.tasks} <= texts
+        assert db.sound(conn)
+    assert run("tasks", "import", home=home).code == 0  # and a second import reads it again
+
+
+def test_the_cases_have_names_of_their_own_and_the_demo_holds_them_all(demo):
+    _, notes = demo
+    names = [case.__name__ for case in generator.CASES]
+    assert len(set(names)) == len(names) >= 20
+    text = "\n".join(path.read_bytes().decode() for path in (notes / "daily").glob("2*.md"))
+    for case in generator.CASES:
+        for lines in planted(case).notes.values():
+            assert all(line in text for line in lines), case.__name__
+
+
+def test_a_new_case_is_one_function_at_the_end_of_the_list(tmp_path):
+    def two_days_ago_and_a_kettle(demo: generator.Demo) -> None:
+        """A line in the note of two days ago, and a task put in someday."""
+        demo.note(2, f"- [ ] Ring the surgery #personal 📅 {demo.today}")
+        demo.task("Buy a new kettle", "personal", then="park")
+
+    _, before = generator.build(tmp_path / "a", seed=1, today=TODAY)
+    more = (*generator.CASES, two_days_ago_and_a_kettle)
+    home, after = generator.build(tmp_path / "b", seed=1, today=TODAY, cases=more)
+    was, now = contents(before), contents(after)
+    changed = {name for name in now if was[name] != now[name]}
+    assert changed == {f"daily/{TODAY - timedelta(days=2):%Y%m%d}.md"}  # and nothing else moved
+    with db.session(home) as conn:
+        kettle = conn.execute("SELECT * FROM tasks WHERE text = 'Buy a new kettle'").fetchone()
+        assert store.Task.from_row(kettle).parked
+        created = importer.plan(conn, importer.settings(home)).create
+    assert [line.area for line in created if line.text == "Ring the surgery"] == ["personal"]
+
+
+def test_a_case_cannot_plant_into_a_note_the_demo_does_not_write():
+    demo = generator.Demo(TODAY)
+    for ago in (-1, generator.DAYS):
+        with pytest.raises(SafeError, match="does not write"):
+            demo.note(ago, "- [ ] Too far away #work")
+    demo.note(generator.DAYS - 1, "- [ ] The oldest note #work")
 
 
 # --- `mono dev`: the same invented data, in a temp folder of its own, imported and served ---

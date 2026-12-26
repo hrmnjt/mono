@@ -5,8 +5,19 @@ importer and the calendar reader have to cope with is here, the awkward ones
 included, and so are the marker strings the leak tests look for. Nothing in
 this file comes from anyone's real notes or calendar.
 
-`mono dev` keeps one of these in a temp folder of its own, imported and ready
-to serve: see `scratch` and `ready`.
+The shapes that must be there whatever the seed are the cases in `CASES`. To
+add one, write a function that takes a `Demo` and plants what it needs, with
+`note` for lines in a daily note and `task` for a task made in mono itself.
+Say in its docstring what the shape is, and add it to the end of `CASES`. A
+test builds and imports every case by name.
+
+That is also how a bug seen on real data is worked on. Nobody sends their
+data: `mono report` shows the shape of it, as counts and masked samples. A
+case with that shape, in invented words, makes the bug happen here, and it
+stays as the test that the bug is gone.
+
+The development tool keeps one of these in a temp folder of its own, imported
+and ready to serve: see `scratch` and `ready`.
 """
 
 import hashlib
@@ -16,6 +27,7 @@ import random
 import shutil
 import stat
 import tempfile
+from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -60,7 +72,196 @@ REPEATS = (  # text, phrase, days between occurrences
 )
 
 
-def build(target: Path, seed: int, today: date) -> tuple[Path, Path]:
+class Demo:
+    """What a case plants into: the daily notes, and the tasks made in mono itself."""
+
+    def __init__(self, today: date) -> None:
+        self.today = today
+        self.notes: dict[int, list[str]] = {}  # by how many days ago the daily note is for
+        self.tasks: list[tuple[str, str, date | None, date | None, str | None]] = []
+
+    def day(self, ahead: int = 0) -> date:
+        """The day that many days from today. A negative number is that many days ago."""
+        return self.today + timedelta(days=ahead)
+
+    def note(self, ago: int, *lines: str) -> None:
+        """Lines at the end of the daily note of that many days ago. 0 is today's."""
+        if not 0 <= ago < DAYS:
+            raise SafeError("a case names a daily note that the demo does not write")
+        self.notes.setdefault(ago, []).extend(lines)
+
+    def task(self, text: str, area: str, on: date | None = None, deadline: date | None = None,
+             then: str | None = None) -> None:  # fmt: skip
+        """A task added in mono itself, for today unless `on` says otherwise.
+
+        `then` is one decision taken on it afterwards: park, done or drop.
+        """
+        self.tasks.append((text, area, on, deadline, then))
+
+
+# --- the cases: in the notes ------------------------------------------------------------
+
+
+def ordinary_for_today(demo: Demo) -> None:
+    """An open task for today, with nothing unusual about it."""
+    demo.note(0, f"- [ ] Draft the {MARK_TEXT} proposal #work 📅 {demo.today}")
+
+
+def tag_in_the_middle(demo: Demo) -> None:
+    """The area tag comes before the end of the text."""
+    demo.note(0, f"- [ ] Review the #work budget draft {MARK_TEXT} 📅 {demo.day(3)}")
+
+
+def more_tags_a_priority_and_long_overdue(demo: Demo) -> None:
+    """Two tags that are not areas, a priority mark, and a day seven weeks back."""
+    demo.note(0, f"- [ ] Sort out the backlog #work #cleaning #{MARK_TAG} ⏫ 📅 {demo.day(-49)}")
+
+
+def block_reference(demo: Demo) -> None:
+    """The line ends in a block reference, which is not part of the text."""
+    demo.note(0, f"- [ ] Send the agenda #work 📅 {demo.today} ^agenda")
+
+
+def numbered_with_links(demo: Demo) -> None:
+    """A numbered item, with a wiki link and a web link in its text."""
+    demo.note(
+        0, "1. [ ] Read the [[onboarding guide]] and [the form](https://example.com/form) #work"
+    )
+
+
+def repeat_with_no_day(demo: Demo) -> None:
+    """A star for a bullet, and a repeat rule with no day anywhere to start from."""
+    demo.note(0, "* [ ] Water the balcony plants #recurring 🔁 every week")
+
+
+def day_that_does_not_exist(demo: Demo) -> None:
+    """The day is the 30th of February."""
+    demo.note(1, f"- [ ] Collect the parcel {MARK_LINE} #personal 📅 {demo.today.year}-02-30")
+
+
+def half_done_box(demo: Demo) -> None:
+    """A checkbox that is neither open nor done."""
+    demo.note(1, f"- [/] Halfway through the audit {MARK_LINE} #work 📅 {demo.day(-1)}")
+
+
+def done_with_a_capital(demo: Demo) -> None:
+    """Done, written with a capital X and no day it was done on."""
+    demo.note(1, f"- [X] Shouted as done {MARK_LINE} #personal")
+
+
+def field_before_more_text(demo: Demo) -> None:
+    """The day is in the middle of the text."""
+    demo.note(1, f"- [ ] Move the 📅 {demo.day(-1)} meeting {MARK_LINE} #work")
+
+
+def both_areas(demo: Demo) -> None:
+    """Tagged with both areas, so it belongs to neither."""
+    demo.note(1, f"- [ ] Decide who owns the shared calendar {MARK_LINE} #work #personal")
+
+
+def repeat_phrase_mono_does_not_know(demo: Demo) -> None:
+    """A repeat written in words mono has no rule for."""
+    demo.note(
+        1,
+        "- [ ] Rotate the backup drives #recurring 🔁 every fortnight "
+        f"{MARK_PHRASE} 📅 {demo.day(3)}",
+    )
+
+
+def same_text_twice(demo: Demo) -> None:
+    """Two lines in one file that say the same."""
+    demo.note(3, "- [ ] Chase the missing invoice #work", "- [ ] Chase the missing invoice #work")
+
+
+def under_a_plain_bullet(demo: Demo) -> None:
+    """Indented with a tab, under a bullet that is not a task."""
+    demo.note(3, "- Errands", f"\t- [ ] Book the venue #personal 📅 {demo.day(3)}")
+
+
+def ends_in_a_space(demo: Demo) -> None:
+    """The line ends in a space."""
+    demo.note(3, "- [ ] Tidy the shared drive #work ")
+
+
+def scheduled_and_due(demo: Demo) -> None:
+    """A day to start on as well as the day it is for."""
+    demo.note(3, f"- [ ] Compare the quotes #personal ⏳ {demo.day(-2)} 📅 {demo.day(-1)}")
+
+
+def repeats_with_a_finished_occurrence(demo: Demo) -> None:
+    """Each rule mono knows: an occurrence that was finished, and the open one after it."""
+    today = demo.today
+    friday = today + timedelta(days=(4 - today.weekday()) % 7 or 7)
+    first = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
+    march = date(today.year + (today.month >= 3), 3, 15)
+    nexts = (today, demo.day(2), friday, demo.day(11), first, demo.day(200), march)
+    for n, ((text, phrase, every), due) in enumerate(zip(REPEATS, nexts, strict=True)):
+        last = due - timedelta(days=every)
+        demo.note(
+            5 + n,  # the two have the same text
+            f"- [ ] {text} #recurring 🔁 {phrase} 📅 {due}",
+            f"- [x] {text} #recurring 🔁 {phrase} 📅 {last} ✅ {last}",
+        )
+
+
+# --- the cases: made in mono itself, so every page has a row ----------------------------
+
+
+def deadline_before_its_day(demo: Demo) -> None:
+    """For a day ahead, with a deadline that comes sooner."""
+    demo.task("Submit the tax return", "personal", demo.day(10), deadline=demo.day(5))
+
+
+def deadline_that_has_passed(demo: Demo) -> None:
+    """Overdue, and its deadline has passed as well."""
+    demo.task("Prepare the board pack", "work", demo.day(-3), deadline=demo.day(-1))
+
+
+def parked(demo: Demo) -> None:
+    """Put in someday."""
+    demo.task("Learn to bake sourdough", "personal", then="park")
+
+
+def done_today(demo: Demo) -> None:
+    """Closed as done today, so Recently closed has a row."""
+    demo.task("Confirm the hotel booking", "work", then="done")
+
+
+def dropped_today(demo: Demo) -> None:
+    """Closed as dropped today."""
+    demo.task("Alphabetise the spice rack", "personal", then="drop")
+
+
+# Every shape that must be there whatever the seed. A new case goes at the end.
+CASES: tuple[Callable[[Demo], None], ...] = (
+    ordinary_for_today,
+    tag_in_the_middle,
+    more_tags_a_priority_and_long_overdue,
+    block_reference,
+    numbered_with_links,
+    repeat_with_no_day,
+    day_that_does_not_exist,
+    half_done_box,
+    done_with_a_capital,
+    field_before_more_text,
+    both_areas,
+    repeat_phrase_mono_does_not_know,
+    same_text_twice,
+    under_a_plain_bullet,
+    ends_in_a_space,
+    scheduled_and_due,
+    repeats_with_a_finished_occurrence,
+    deadline_before_its_day,
+    deadline_that_has_passed,
+    parked,
+    done_today,
+    dropped_today,
+)
+
+
+def build(
+    target: Path, seed: int, today: date, cases: tuple[Callable[[Demo], None], ...] = CASES
+) -> tuple[Path, Path]:
     """Write DIR/home, DIR/notes and DIR/calendar. DIR is new or empty, outside every work tree."""
     target = target.expanduser().resolve()
     if homes.in_git_work_tree(target):
@@ -68,7 +269,10 @@ def build(target: Path, seed: int, today: date) -> tuple[Path, Path]:
     if target.exists() and any(target.iterdir()):
         raise SafeError("that folder is not empty")
     home, notes = target / "home", target / "notes"
-    write_notes(notes, random.Random(seed), today)
+    demo = Demo(today)
+    for case in cases:
+        case(demo)
+    write_notes(notes, random.Random(seed), today, demo.notes)
     write_calendar(target / CALENDAR, today)
     homes.create(
         home,
@@ -76,13 +280,11 @@ def build(target: Path, seed: int, today: date) -> tuple[Path, Path]:
         + events.SETTINGS.format(folder=json.dumps(str(target / CALENDAR)))
         + web.SETTINGS.format(host='""'),
     )
-    with db.session(home) as conn:  # a few tasks made in mono itself, so every page has a row
-        day = lambda n: today + timedelta(days=n)  # noqa: E731
-        store.add(conn, "Submit the tax return", "personal", CLI, day(10), deadline=day(5))
-        store.add(conn, "Prepare the board pack", "work", CLI, day(-3), deadline=day(-1))
-        store.act(conn, store.add(conn, "Learn to bake sourdough", "personal", CLI), "park", CLI)
-        store.act(conn, store.add(conn, "Confirm the hotel booking", "work", CLI), "done", CLI)
-        store.act(conn, store.add(conn, "Alphabetise the spice rack", "personal", CLI), "drop", CLI)
+    with db.session(home) as conn:
+        for text, area, on, deadline, then in demo.tasks:
+            made = store.add(conn, text, area, CLI, on, deadline=deadline)
+            if then:
+                store.act(conn, made, then, CLI)
     return home, notes
 
 
@@ -133,13 +335,16 @@ def ready(folder: Path, seed: int, today: date, reset: bool = False) -> Path:
     return home
 
 
-def write_notes(notes: Path, rng: random.Random, today: date) -> None:
+def write_notes(
+    notes: Path, rng: random.Random, today: date, planted: dict[int, list[str]]
+) -> None:
+    """A daily note for each of the last DAYS days, with what the cases planted at its end."""
     (notes / "daily").mkdir(parents=True)
     (notes / "lists").mkdir()
     days = [today - timedelta(days=n) for n in range(DAYS - 1, -1, -1)]  # oldest first
     pages = {day: _page(day, rng, today) for day in days}
-    for index, lines in _planted(today).items():
-        pages[days[index]] += lines
+    for ago, lines in planted.items():
+        pages[today - timedelta(days=ago)] += lines
     for day, lines in pages.items():
         ending = "\r\n" if day == days[-3] else "\n"  # one file written on another system
         path = notes / "daily" / f"{day:%Y%m%d}.md"
@@ -191,50 +396,6 @@ def _task(day: date, rng: random.Random, today: date) -> list[str]:
     if rng.random() < 0.04:  # under a plain bullet, or under another checkbox
         return [rng.choice(("- Errands", "- [ ] Get ready for the week")), f"\t{line}"]
     return [line]
-
-
-def _planted(today: date) -> dict[int, list[str]]:
-    """The shapes that must be there whatever the seed. The key counts back from today (-1)."""
-    ago = lambda n: today - timedelta(days=n)  # noqa: E731
-    soon = today + timedelta(days=3)
-    planted = {
-        -1: [
-            f"- [ ] Draft the {MARK_TEXT} proposal #work 📅 {today}",
-            f"- [ ] Review the #work budget draft {MARK_TEXT} 📅 {soon}",  # a tag mid-text
-            f"- [ ] Sort out the backlog #work #cleaning #{MARK_TAG} ⏫ 📅 {ago(49)}",
-            f"- [ ] Send the agenda #work 📅 {today} ^agenda",
-            "1. [ ] Read the [[onboarding guide]] and [the form](https://example.com/form) #work",
-            "* [ ] Water the balcony plants #recurring 🔁 every week",  # no day anywhere
-        ],
-        -2: [
-            f"- [ ] Collect the parcel {MARK_LINE} #personal 📅 {today.year}-02-30",
-            f"- [/] Halfway through the audit {MARK_LINE} #work 📅 {ago(1)}",
-            f"- [X] Shouted as done {MARK_LINE} #personal",
-            f"- [ ] Move the 📅 {ago(1)} meeting {MARK_LINE} #work",  # a field before more text
-            f"- [ ] Decide who owns the shared calendar {MARK_LINE} #work #personal",
-            f"- [ ] Rotate the backup drives #recurring 🔁 every fortnight {MARK_PHRASE} 📅 {soon}",
-        ],
-        -4: [
-            "- [ ] Chase the missing invoice #work",  # the same text twice in one file
-            "- [ ] Chase the missing invoice #work",
-            "- Errands",
-            f"\t- [ ] Book the venue #personal 📅 {soon}",
-            "- [ ] Tidy the shared drive #work ",  # ends in a space
-            f"- [ ] Compare the quotes #personal ⏳ {ago(2)} 📅 {ago(1)}",
-        ],
-    }
-    friday = today + timedelta(days=(4 - today.weekday()) % 7 or 7)
-    first = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
-    march = date(today.year + (today.month >= 3), 3, 15)
-    nexts = (today, today + timedelta(days=2), friday, today + timedelta(days=11), first,
-             today + timedelta(days=200), march)  # fmt: skip
-    for n, ((text, phrase, every), due) in enumerate(zip(REPEATS, nexts, strict=True)):
-        last = due - timedelta(days=every)
-        planted[-6 - n] = [  # a finished occurrence and its open successor, same text
-            f"- [ ] {text} #recurring 🔁 {phrase} 📅 {due}",
-            f"- [x] {text} #recurring 🔁 {phrase} 📅 {last} ✅ {last}",
-        ]
-    return planted
 
 
 def write_calendar(folder: Path, today: date) -> None:
