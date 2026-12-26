@@ -12,7 +12,8 @@ task that has gone stale.
 - **Repeating tasks never pile up.** Closing one creates the next, and a
   series has one open task at a time.
 - **Every change is logged and can be undone.** Nothing is ever deleted, and
-  an undo too many can be taken back.
+  an undo too many can be taken back. The **Audit log** page shows every
+  change, with what was there before.
 - **It imports from Markdown notes once,** read-only, and then it is where
   tasks change.
 - **The calendar is on the Today page,** read-only, from `.ics` files in a
@@ -47,69 +48,89 @@ The rules are in `AGENTS.md`, each with a test behind it. In short:
 
 ## Install
 
-mono needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). There
-are two ways to have it, for two uses.
-
-**To look at it, or to work on it,** run it from this folder, on invented
-data:
-
-```sh
-uv sync
-uv run mono --help
-uv run mono dev                     # see "Try it on invented data"
-```
-
-**To use it for real,** install it apart from this folder, with one line:
+mono needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). One
+line installs it:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/hrmnjt/mono/main/install.sh | sh
-mono update                         # afterwards, to update
 ```
 
 That installs `main` of this repository, with exactly the dependencies in
 `uv.lock`, into an environment of its own under `~/.local/share/mono` (under
 `XDG_DATA_HOME` instead, when that is set), and puts the `mono` command in
 `~/.local/bin`. What it installs is a copy: it never holds what is checked
-out anywhere, and it does not change when this folder does. After an update,
-start `mono serve` again.
+out anywhere, and it does not change when a checkout does.
 
-The `mono` command it writes is a small launcher. `mono update` is the
-installer's: it fetches `main` and installs it again, when you type it.
-`mono dev`, typed inside a checkout of mono, runs that checkout: the branch
-that is checked out there, served on invented data, with the comment button
-when the checkout has it (see "Commenting on the pages"). Everything else
-goes to the app, which makes no request, checks for nothing, and does not
-know how to update.
+The commands, as you type them:
+
+```sh
+mono init            # once: make the data home
+mono serve           # the web app, at http://127.0.0.1:8321/
+mono update          # fetch main and install it again
+mono dev             # in a checkout: that checkout, on invented data
+mono dev check       # in a checkout: what a pull request is held to
+mono dev real        # in a checkout, for an emergency: see "Working on the code"
+mono --help          # the rest: tasks, time, calendar, backup, doctor, report
+```
+
+- **The data home** is `~/.local/share/mono-data`, unless `MONO_HOME` or
+  `--home` names another folder. It is one fixed place, so that a terminal
+  and a service always open the same data. Only an installed mono has this
+  default: code that runs from a checkout has none, and never finds your
+  data by itself.
+- **`mono serve`** is what runs for real use, and it is the command to give
+  a service that starts mono when you log in. It needs nothing set.
+- **`mono update`** is the installer again. It fetches `main` and installs
+  it, when you type it. Then start `mono serve` again: it still runs the
+  code from before.
+- **`mono dev`** is not the app's either. The `mono` command is a small
+  launcher: it hands `update` to the installer, `dev` to the development
+  tool of the checkout it is typed in, and everything else to the app. The
+  app makes no request, checks for nothing, does not know how to update, and
+  starts no program.
 
 Keep the two apart, and open your data home with the installed `mono` only.
 A checkout may be on a branch that changes the store in a way `main` does not
 know yet, and a store written by a newer mono is refused by an older one. So
-from here on `uv run mono …` is this folder, on invented data, and a bare
-`mono …` is the installed one, on yours. `mono dev` inside a checkout is the
-one thing of a checkout that the installed command runs, and it never opens a
-data home.
+`mono …` is the installed one, on your data, and `mono dev` is a checkout, on
+invented data.
 
 ## Try it on invented data
 
-One command builds an invented notes folder of 200 daily notes, an invented
-calendar and a data home, imports the notes, and serves the result:
+Clone the repository, and in the clone:
 
 ```sh
-uv run mono dev                     # then open http://127.0.0.1:8322/
+mono dev                            # or: uv run python -m tools.dev
 ```
 
-The data goes in a temp folder that mono picks, one for each copy of the
-code, outside every repository. It is kept from one run to the next, until
-the system clears its temp folder or `uv run mono dev --reset` builds it
-again. `mono dev` never reads `MONO_HOME`, and its port is not the one
-`mono serve` uses, so it can run beside a mono that serves your own data. It
-prints the `export MONO_HOME=…` line that points the other commands at the
-same invented data, and where that data home's `detail.log` is: on invented
-data, that file is the place to read a failure in full.
+That builds an invented notes folder of 200 daily notes, an invented calendar
+and a data home, imports the notes, serves the result with the code that is
+checked out, and prints the address to open. It needs no installed mono:
+`uv run python -m tools.dev` is the same thing, and `uv` installs what the
+lock file names the first time.
+
+- **Each checkout has its own invented data and its own port,** the same
+  every time, so two worktrees run side by side. The data is in a temp
+  folder, outside every repository, and is kept from one run to the next.
+  The port is taken from the checkout's path, between 8400 and 8899, so it
+  never meets a mono that serves your own data on 8321. `--port N` fixes it.
+- **A strip along the bottom of every page** says "invented data", the branch
+  and the revision. It has a link to the audit log, a **Reset** button that
+  builds the invented data again, and the comment button: see "Commenting on
+  the pages". When the data that is there cannot be opened by the code that
+  is checked out, as after a change to the store, it is built again by
+  itself.
+- **It starts again when the code changes:** Python under `src/mono` or
+  `tools`. Templates, styles and the script show on the next page without
+  that. Code that cannot start is shown in the terminal, and it waits for
+  the next change.
+- **The terminal shows a line for each request,** as `mono serve` does, and
+  a failure in full, traceback and values: the data is invented.
 
 To take the steps one at a time, with the dry run of the import, `mono demo`
 writes the same invented data into a folder you name. The folder must be new
-or empty, and outside every repository.
+or empty, and outside every repository. From a checkout, `uv run mono` is
+that checkout's own app:
 
 ```sh
 demo="$(mktemp -d)/demo"
@@ -271,6 +292,22 @@ mono time list            # this week and last; it prints your tasks
 mono time list --back 1   # the two weeks before those
 ```
 
+## The audit log
+
+The **Audit log** page, the last one along the top of every page, shows
+every change to a task, newest first, day by day: when it was made, what happened (added, changed,
+moved, done, dropped, reopened, undone and so on), which task, what each
+field held before and after, and where the change came from: the pages, the
+command line, an import from the notes, or a repeat rule.
+
+- Changes made by one decision stay together. An import is one decision, and
+  is folded until you open it.
+- A change that was undone since is marked so. Nothing leaves the log: an
+  undo is one more entry.
+- A task's name leads to its own page, and comes back to the log.
+- "Earlier changes" goes further back, as far as the first one.
+- Time on the clock is not in this log yet. It is on the Time page.
+
 ## Reaching mono from another device
 
 mono stays on this machine, with its data. To open it from a phone or another
@@ -378,9 +415,22 @@ Each step ends with a check. Do not go on until it shows what it should.
 
 Both have to be running for the name to answer. To have that without a
 terminal, this machine's service manager can start them when you log in, as
-two jobs: one runs `mono serve` with `MONO_HOME` set, the other runs the
-tunnel. That is set up outside mono, as the tunnel is, and has not been tried
-here.
+two jobs: one runs `mono serve`, the other runs the tunnel. An installed
+mono needs nothing set for that: it opens `~/.local/share/mono-data`. That
+is set up outside mono, as the tunnel is.
+
+A second tunnel can publish a checkout on invented data in the same way, to
+look at `main` before it is installed. Set `MONO_DEV_HOST` to that tunnel's
+host name for `mono dev`, and give it a port with `--port`, so that the
+tunnel knows where to connect:
+
+```sh
+MONO_DEV_HOST=preview.example.com mono dev --port 8399
+```
+
+mono then answers to that name for the invented data, behind the sign-in as
+for any tunnel. Your own data is never served this way: `mono dev real`
+ignores the name.
 
 When it stops working:
 
@@ -508,7 +558,8 @@ served gets no line.
 
 Nothing in a line is taken from the request: not the address, a query, a
 header, the host name, or anything that was typed. So these lines are safe to
-paste too.
+paste too. After a failure, `mono dev` also prints the traceback in full. Its
+data is invented, so that is safe as well.
 
 The tasks do not wait on the parts built around them. If the calendar cannot
 be read, the Today page says so where the calendar would be. If time tracking
@@ -530,11 +581,25 @@ Read `AGENTS.md` first. It holds the rules that outrank everything else.
 What was noticed and not decided yet is in `docs/open.md`.
 
 ```sh
-uv sync
-uv run pytest
+mono dev                            # this checkout, served on invented data
+mono dev check                      # what a pull request is held to
+```
+
+Both are typed anywhere inside a checkout, and the installed launcher runs
+that checkout's tool with `uv`. Without an installed mono they are
+`uv run python -m tools.dev` and `uv run python -m tools.dev check`.
+`mono dev` is described under "Try it on invented data".
+
+`mono dev check` runs the lint, the format check, every test,
+`sh -n install.sh`, and shellcheck where there is one. It ends by saying what
+was skipped and why, and fails when anything failed. One at a time, they are:
+
+```sh
 uv run ruff check .
-uv run ruff format .
-uv run mono dev                     # the pages, on invented data
+uv run ruff format --check .
+uv run pytest
+sh -n install.sh
+shellcheck --shell=sh install.sh
 ```
 
 The tests use invented data only and need a temp folder outside every git
@@ -550,7 +615,7 @@ and a browser, and `uv sync` installs neither.
 
 ```sh
 uv run --group browser playwright install chromium   # once; downloads a browser
-uv run --group browser pytest tests/test_browser.py
+uv run --group browser pytest tests/test_browser.py tests/test_dev_browser.py
 ```
 
 That download is made by a development tool, when you choose to run it. mono
@@ -561,6 +626,55 @@ Playwright out again, and without it the check is skipped and says so.
 Every pull request runs the lint and all of these tests on GitHub, with
 Taskwarrior and a browser installed there, so nothing is skipped.
 
+### A new shape in the invented data
+
+The invented data holds every shape the importer and the pages have to cope
+with. Each shape that must be there whatever the seed is a small function in
+`src/mono/demo.py`, listed in `CASES`. To add one, write a function that
+takes a `Demo`, say in its docstring what the shape is, and add it to the
+end of the list:
+
+```python
+def a_day_to_start_and_no_day_it_is_for(demo: Demo) -> None:
+    """A day to start on, with no day that it is for."""
+    demo.note(2, f"- [ ] Renew the passport #personal ⏳ {demo.day(30)}")
+
+
+CASES = (
+    ...,
+    a_day_to_start_and_no_day_it_is_for,
+)
+```
+
+`demo.note(ago, line, …)` puts lines at the end of the daily note of that
+many days ago, and `demo.task(…)` makes a task in mono itself. A test builds
+and imports every case by its name, and the Reset button puts the new one on
+the pages.
+
+This is also how a bug seen on your own data is worked on. Nobody needs the
+data: `mono report` shows its shape, as counts and masked samples. A case
+with that shape, in invented words, makes the bug happen in a checkout, and
+it stays as the test that the bug is gone.
+
+### When a bug does not show on invented data
+
+`mono dev real` is for that, and for nothing else. Typed in a checkout:
+
+1. The installed mono makes a whole copy of your data home, store and
+   settings, in one private folder in the temp folder
+   (`mono backup --to` does this). The copy's settings name no tunnel host.
+2. The checkout's code serves the copy. It is given the copy and nothing
+   else: not your data home, and not where it is.
+3. When it stops, the copy is removed. One that was left behind, after a
+   crash, is removed the next time `mono dev` or `mono dev real` starts.
+
+The strip is red and says that this is a copy of your real tasks, thrown
+away when it stops. What you change there changes nothing of yours. There is
+no reset and no comment button, nothing is written into the checkout, and
+the terminal keeps to the safe line for each request, with no traceback. The
+full detail of a failure is in `detail.log` inside the copy, and goes with
+it.
+
 ```text
 src/mono/
   core/    data home, store and migrations, clock, safe errors, doctor and report
@@ -570,47 +684,37 @@ src/mono/
   web/     the app, its guards, base template, static files
   cli.py   the commands
   demo.py  the invented data
+tools/dev/   `mono dev`: the development tool. No part of the app
+install.sh   the installer, and the `mono` launcher it writes
 ```
 
 ## Commenting on the pages
 
 To work on how mono looks and feels, a comment can be written on any part of
-any page, on invented data. This is a development tool in `tools/feedback`
-and no part of mono: nothing under `src/mono` knows it is there.
+any page that `mono dev` serves, on invented data. This is part of the
+development tool in `tools/dev` and no part of mono: nothing under `src/mono`
+knows it is there.
 
-```sh
-uv run python -m tools.feedback                    # a new folder under /tmp each time
-uv run python -m tools.feedback ~/mono-feedback    # a folder you name, to carry on in
-```
+Every page is mono's own, with the strip along the bottom.
 
-The tool builds the invented demo in a folder, imports its tasks, and serves
-mono on it at `http://127.0.0.1:8322/`, beside a mono of your own on its
-usual port. It only ever serves a demo it made itself: it takes no data home,
-does not read `MONO_HOME`, and refuses any other folder.
-
-With no folder named, it makes a new one under `/tmp` every time it starts
-and says which, so each start is a fresh demo with no comments. That suits
-one sitting: comment, copy the comments, stop. The machine clears `/tmp` in
-time, and when it restarts. To gather comments over several sittings, name a
-folder: a new or empty one outside every repository, or one the tool made
-before, which it carries on with as it was left.
-
-Every page is mono's own, with a button in the corner.
-
-- Press `!`, or the button. A box opens to type in.
+- Press `!`, or the comment button in the strip. A box opens to type in.
 - Click anything on the page to say what the comment is about. While the box
   is open a click points and presses nothing, and no key reaches mono.
 - Enter saves. Shift+Enter starts a new line. Esc closes the box and keeps
   what was typed.
 
-`/feedback/comments` lists them. Remove the ones not wanted, and "Copy all"
-puts the rest on the clipboard, to paste to the model that works on the
-code. They are also in `feedback/comments.jsonl` in that folder.
+The comments are kept in `scratch/comments.jsonl` at the top of the
+checkout, a folder that git ignores. They are there for whoever works in
+that checkout, a model included, to read. Reset does not touch them. The
+count in the strip leads to `/dev/comments`, which lists them: remove the
+ones not wanted, and "Copy all" puts the rest on the clipboard.
 
 A comment holds the words typed into it and where it was made: the page, the
 element's tags, ids and classes, the id of the task in that row, the window's
-size, and the keys pressed before it outside any text box. It never holds
+size, and the keys pressed before it outside any text box. Of the page's
+address it keeps the path, without what was asked after it. It never holds
 what the page said.
 
-Its tests are `tests/test_feedback.py`, and `tests/test_feedback_browser.py`
-for the box itself, which is opt-in like the other browser check.
+The tool's tests are `tests/test_dev.py`, and `tests/test_dev_browser.py` for
+the strip and the box themselves, which is opt-in like the other browser
+check.
