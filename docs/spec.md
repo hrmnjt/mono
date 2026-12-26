@@ -12,20 +12,20 @@ Three ideas shape everything here.
 2. **Built for me, not adopted.** Taskwarrior, Obsidian Tasks and similar tools spent years getting things right. Learn from them, take only the parts listed here, and don't make any of them a runtime dependency. Keep the door open by exporting in their formats.
 3. **Code and data are separate.** You, a hosted model, work on the code. My real data never enters this repository, your session, or any hosted service.
 
-The problem tasks solves: I capture tasks fine, as lines in my daily notes, but I don't keep up with combing them. The list grows, gets old, and stops meaning "today". I need to get through a long overdue list in minutes, by keyboard, deciding each task once: today, a later date, done, or dropped.
+The problem tasks solves: a task list that grows, gets old, and stops meaning "today". I need to get through a long overdue list in minutes, by keyboard, deciding each task once: today, a later date, done, or dropped.
 
 This session builds the foundations and that first slice. Nothing else.
 
 ## 2. How I'll judge it
 
-- On my Mac I can import my open tasks from my notes after reviewing a dry run, then comb the whole list by keyboard, with undo.
+- On my machine I can import my open tasks from my notes after reviewing a dry run, then comb the whole list by keyboard, with undo.
 - Everything was built and tested on invented data. You never needed mine, and nothing you built can send it anywhere.
 - When something fails on my real data, I can hand you a report with no task text in it, and it is enough for you to fix the problem.
 - I can read the code. Aim for about 2,000 lines of Python outside tests. If you are heading past 3,000, stop and tell me what is costing the lines.
 
 ## 3. The boundary
 
-These rules outrank everything else in this spec. The repository is private today but may become public, and hosted models will keep working on it. The data is as private as my finances.
+These rules outrank everything else in this spec. The repository may be public, and hosted models will keep working on it. The data is as private as my finances.
 
 1. **One data home, outside every repository.** All real data lives in one folder given by `MONO_HOME` or `--home`. There is no default. Refuse to run when that folder is inside any git work tree. No exception for demos: put those in a temp folder.
 2. **Nothing of mine in the repository.** No real task text, names, employers, or paths from my machine in code, tests, fixtures, docs or commit messages. Settings that name my things live in the data home. `.gitignore` refuses databases, backups and exports.
@@ -42,7 +42,7 @@ These rules outrank everything else in this spec. The repository is private toda
    - Errors you raise never interpolate values. Catch everything at the command and web entry points, and print or show a safe summary.
    - The full detail goes to one file inside the data home. That file is the only place values may appear, it is for my eyes, and `mono report` never includes it.
    - Never log request bodies or SQL parameters.
-6. **Few dependencies, pinned.** Each runtime dependency runs on my Mac beside my data. Keep to the list in section 9, commit `uv.lock`, and justify any addition in its commit message.
+6. **Few dependencies, pinned.** Each runtime dependency runs on my machine beside my data. Keep to the list in section 9, commit `uv.lock`, and justify any addition in its commit message.
 7. **You never ask for my data.** If you need to know what my data looks like, ask me to run `mono report` and paste the result. Don't ask me to paste task lines or to point you at my notes or my data home.
 
 Write these rules into `AGENTS.md` at the repository root, so every later session starts with them. You may tighten the wording, not the rules.
@@ -59,7 +59,7 @@ Write these rules into `AGENTS.md` at the repository root, so every later sessio
 - Calendar, read-only, on the day page.
 - Time tracking, started and stopped from a task.
 - Suggestions: rules first, then a local model on a loopback address.
-- Finances: an existing separate project of mine moves in.
+- Finances.
 - My notes.
 - Marking imported lines in my notes, and importing finished tasks as history.
 - Reaching the app from my phone. This will be handled outside the app, so don't add a bind-address setting.
@@ -131,7 +131,7 @@ It matters beyond undo. Later, a rule or a local model will have to earn its pla
 
 ### 5.4 Repeating tasks
 
-Support only the shapes my notes use: `every day`, `every week`, `every week on <weekday>`, `every month`, `every month on the <N>th`, `every year`, and `every <month name>`.
+Support only these shapes: `every day`, `every week`, `every week on <weekday>`, `every month`, `every month on the <N>th`, `every year`, and `every <month name>`.
 
 - Store a small structured rule, not the phrase.
 - Where the phrase gives no day, take it from the task's `do_on` at import and store it in the rule. A repeating line with neither is listed in the import report.
@@ -163,26 +163,25 @@ The shapes, with invented text:
 - [ ] Pay the electricity bill #recurring 🔁 every month on the 1st 📅 2027-01-01
 - [ ] Read the [[onboarding guide]] and [the form](https://example.com/form) #work
     - [ ] Book the venue #personal 📅 2026-12-22
-- [ ] Sort out the backlog #work #grooming ⏫ 📅 2026-11-02
+- [ ] Sort out the backlog #work #cleaning ⏫ 📅 2026-11-02
 ```
 
-What the real notes look like, as shapes and rough proportions:
+What the importer has to cope with:
 
-- About 600 tagged task lines across about 200 daily notes. Roughly one in ten is open.
-- A third of the open ones have no date.
+- Most task lines are finished. Some open ones have no date.
 - Tags come after the text and before the emoji fields. Dates are always `YYYY-MM-DD`.
-- A few percent are indented with a tab, under another task or under a plain bullet.
-- A few percent contain links. Some lines end in a space.
-- The same text sometimes appears twice in one file, usually a finished repeating task and its open successor.
-- Lines tagged `#recurring` carry no area tag.
-- The notes also hold about 800 untagged checkbox lines, which are checklists and not tasks, and fenced code blocks.
+- Some lines are indented with a tab, under another task or under a plain bullet.
+- Some lines contain links. Some lines end in a space.
+- The same text can appear twice in one file, usually a finished repeating task and its open successor.
+- Lines that carry the repeating tag have no area tag.
+- Untagged checkbox lines, which are checklists and not tasks, and fenced code blocks.
 
 Rules:
 
 1. **Which lines.** A checkbox item, at any indent, that carries an area tag or the repeating tag. Ignore everything else, including anything inside a fenced code block.
 2. **Open only.** `[ ]` becomes an open task. `[x]` is skipped in this phase. Any other mark is listed as unread.
 3. **Text.** The line without its checkbox, its area and repeating tags, and its emoji fields. Other tags go to `tags`. Links stay in the text. Indentation is ignored: each line is its own task.
-4. **`📅` becomes `do_on`, never `deadline`.** In my notes every task gets a date when I write it, only so that it shows up that day. A line without `📅` comes in with no `do_on`, not parked, so it lands in the comb. Priority emoji are dropped and counted.
+4. **`📅` becomes `do_on`, never `deadline`.** A date on a line is the day the task should show up, not an outside deadline. A line without `📅` comes in with no `do_on`, not parked, so it lands in the comb. Priority emoji are dropped and counted.
 5. **`🔁`** becomes a rule (5.4).
 6. **Running it twice changes nothing.** Each imported task remembers its source well enough to be recognised again. Don't key on line number alone, because lines move as I edit, and handle the same text twice in one file. After import, mono is where a task changes. Choose the key, and record what it does when I later edit or tick an imported line in my notes: the import report should list such lines for me rather than act on them.
 7. **Always two steps.** `mono tasks import` is a dry run: counts by area and by file, the tasks it would create, and every line it skipped or couldn't read, with a reason. `mono tasks import --apply` creates exactly what the dry run showed.
@@ -229,7 +228,7 @@ The command line is thin, calls the same functions as the web app, and exists fo
 
 ## 9. Stack and layout
 
-Use the stack of my finance project, so the two can merge later: Python 3.12 or newer, `uv`, a `src/` layout, FastAPI with uvicorn and Jinja2 (and `python-multipart` for forms), pytest, ruff. Those are the runtime dependencies. `dateutil` is for tests only.
+Use this stack: Python 3.12 or newer, `uv`, a `src/` layout, FastAPI with uvicorn and Jinja2 (and `python-multipart` for forms), pytest, ruff. Those are the runtime dependencies. `dateutil` is for tests only.
 
 A suggested layout, not a mandate. Keep `core` to what tasks actually uses.
 
