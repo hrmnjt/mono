@@ -135,7 +135,12 @@ def serve(port: int, copy: Path | None, starter=start, look=snapshot, wait=time.
     except KeyboardInterrupt:
         return 130
     finally:
-        stop(server)
+        while True:
+            try:
+                stop(server)
+                break
+            except KeyboardInterrupt:  # asked again while it was being stopped: it is
+                continue
 
 
 def _stopped(number: int, frame) -> None:

@@ -752,6 +752,33 @@ def test_a_server_is_stopped_the_hard_way_only_when_it_will_not_stop():
     keeper.stop(SimpleNamespace(poll=lambda: 0))  # one that is gone already is left alone
 
 
+def test_asked_to_stop_twice_it_still_stops_the_server_and_says_nothing_more(capsys):
+    """Ctrl+C can arrive twice: once from the terminal, and once handed on by what ran this."""
+    asked = []
+
+    def wait(timeout=None):
+        asked.append("wait")
+        if asked.count("wait") == 1:
+            raise KeyboardInterrupt  # the second one, in the middle of stopping the server
+
+    server = SimpleNamespace(poll=lambda: None, wait=wait)
+    server.terminate = lambda: asked.append("terminate")
+
+    def look():
+        if asked:
+            raise AssertionError("it went on looking after it was asked to stop")
+        if look.times:
+            raise KeyboardInterrupt  # the first one
+        look.times += 1
+        return "a"
+
+    look.times = 0
+    code = keeper.serve(8456, None, lambda port, copy, again: server, look, lambda seconds: None)
+    assert code == 130
+    assert asked == ["terminate", "wait", "terminate", "wait"]  # stopped, for all that
+    assert capsys.readouterr().err == ""
+
+
 def test_the_command_line_takes_a_port_and_never_repeats_what_was_typed(monkeypatch, capsys):
     asked = []
     monkeypatch.setattr(keeper, "serve", lambda port, copy: asked.append((port, copy)) or 0)

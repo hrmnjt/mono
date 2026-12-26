@@ -16,6 +16,10 @@
 # and does not know how to update. This script never touches a data home: that
 # is `mono init`, afterwards.
 #
+# The launcher it writes hands on what is typed: `mono update` to this script,
+# `mono dev` to the development tool of the checkout it is typed in, and
+# everything else to the app. See launcher_body at the end.
+#
 # What it keeps, in ~/.local/share/mono (or in mono/ under XDG_DATA_HOME):
 #   app/          the environment; app/mono-revision names the commit in it
 #   install.sh    a copy of this file, which `mono update` runs
@@ -156,26 +160,83 @@ is_checkout() {
         grep -Eq '^name[[:space:]]*=[[:space:]]*"mono"'
 }
 
-# "mono dev", typed inside a checkout of mono, is that checkout's development
-# tool: the code that is checked out, served on invented data. It is the only
-# thing of a checkout that this command runs, and it never opens a data home.
-# The app has no "dev" of its own, so anywhere else it says there is none.
-if [ "${1-}" = dev ]; then
+# The checkout this was typed in: the folder itself, or the nearest one above it.
+checkout() {
     folder=$(pwd)
-    while [ -n "$folder" ]; do
-        if is_checkout "$folder"; then
-            command -v uv >/dev/null 2>&1 || {
-                echo 'mono: a checkout is run with uv, and uv was not found' >&2
-                exit 1
-            }
-            shift
-            cd "$folder" || exit 1
-            exec uv run python -m tools.dev "$@"
-        fi
-        [ "$folder" != / ] || break
+    while ! is_checkout "$folder"; do
+        [ "$folder" != / ] || return 1
         folder=${folder%/*}
         folder=${folder:-/}
     done
+    printf '%s\n' "$folder"
+}
+
+# Whether a "mono dev real" is running now: the copy it serves names the
+# launcher that keeps it, and that one is still there.
+in_use() {
+    [ -f "$copy/kept-by" ] || return 1
+    keeper=$(cat "$copy/kept-by")
+    case $keeper in
+        '' | *[!0-9]*) return 1 ;;
+    esac
+    kill -0 "$keeper" 2>/dev/null
+}
+
+# "mono dev" is the development tool of the checkout it is typed in: the code
+# that is checked out there, served on invented data. "mono dev check" runs
+# what a pull request is held to. The tool is run with uv, in the checkout, and
+# is never told where the data home is. It is the only thing of a checkout that
+# this command runs.
+if [ "${1-}" = dev ]; then
+    shift
+    root=$(checkout) || {
+        echo 'mono dev: this is not inside a checkout of mono; type it in one' >&2
+        exit 2
+    }
+    [ -f "$root/tools/dev/__main__.py" ] || {
+        echo 'mono dev: this checkout is from before the tool; bring it up to date with main' >&2
+        exit 2
+    }
+    command -v uv >/dev/null 2>&1 || {
+        echo 'mono dev: a checkout is run with uv, and uv was not found' >&2
+        exit 1
+    }
+    # The one place a copy of the data home is ever put. One that was left
+    # behind is removed whenever "mono dev" starts.
+    copy=${TMPDIR:-/tmp}
+    copy=${copy%/}/mono-dev-real-$(id -u)
+    if [ "${1-}" != real ]; then
+        in_use || rm -rf "$copy"
+        unset MONO_HOME
+        cd "$root" || exit 1
+        exec uv run python -m tools.dev "$@"
+    fi
+
+    # "mono dev real" is for an emergency: a bug that does not show on invented
+    # data. The installed mono makes a whole copy of the data home, which names
+    # no tunnel host. The checkout's tool is given the copy and nothing else,
+    # and the copy is removed when the tool stops, however it stops.
+    shift
+    if in_use; then
+        echo 'mono dev real: one is running already, and there is one copy at a time' >&2
+        echo "If none is, remove $copy and type this again." >&2
+        exit 1
+    fi
+    rm -rf "$copy"
+    trap 'rm -rf "$copy"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
+    "$dir/app/bin/mono" backup --to "$copy" >/dev/null || {
+        echo 'mono dev real: the installed mono could not make the copy, and said why above' >&2
+        exit 1
+    }
+    echo "$$" >"$copy/kept-by"
+    (
+        unset MONO_HOME
+        cd "$root" || exit 1
+        uv run python -m tools.dev real "$copy" "$@"
+    )
+    exit "$?"
 fi
 
 exec "$dir/app/bin/mono" "$@"

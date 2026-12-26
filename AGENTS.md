@@ -24,6 +24,12 @@ looser rule, stop and ask the owner.
      `XDG_DATA_HOME`: a service and a shell must never disagree. A checkout
      still has no default, and the refusal applies to this folder like any
      other.
+   - One exception, which the owner allowed on 2026-12-27 for an emergency, a
+     bug that does not show on invented data: `mono dev real`. The installed
+     mono makes a whole copy of the data home (`mono backup --to`) in one
+     private folder in the temp folder, outside every work tree, and the copy
+     is removed when the command stops. Real data is in that second place for
+     that long, and nowhere else.
 2. **Nothing of the owner's in the repository.** No real task text, names,
    employers or paths from their machine, in code, tests, fixtures, docs or
    commit messages. Settings that name their things live in the data home.
@@ -38,6 +44,13 @@ looser rule, stop and ask the owner.
    same, imports it and serves it, in a temp folder that it picks for itself.
    Rule 1 stands: that folder only ever holds invented data, and `mono dev`
    never reads `MONO_HOME` and takes no data home.
+   - One exception, which the owner allowed on 2026-12-27: `mono dev real`
+     serves a checkout's code on the copy that rule 1 allows. Only the
+     launcher starts it. The checkout's tool is given the copy and never the
+     data home or its path. On a copy it has no reset and takes no comments,
+     writes nothing into the checkout, publishes nothing, and its terminal
+     keeps to rule 5: the request line, with no traceback and no value. It is
+     not a way to work: your own checks still use invented data only.
 4. **No network.**
    - The web app binds to `127.0.0.1`. That is a constant in the code, not a
      setting. Do not add a bind-address option.
@@ -102,6 +115,8 @@ weaken a test to make a change pass.
 | Invented data in a temp folder of its own | `mono.demo.scratch`, `ready` | the `ready` tests in `tests/test_demo.py` |
 | The development tool is not the app | nothing: `mono dev` is `tools/dev`, which the launcher runs | `test_the_app_has_no_dev_command`, `test_mono_itself_knows_nothing_of_the_tool` |
 | The tool serves invented data, inside mono's boundary | `tools.dev.serve.invented`, `tools.dev.app.create_app` | `tests/test_dev.py` |
+| A copy of the data home is whole, private and never published | `mono.core.home.copy`, `mono.web.app.without_tunnel` | the `mono backup --to` tests in `tests/test_storage.py` |
+| Real tasks reach a checkout only as a copy that is thrown away | the launcher in `install.sh`, `tools.dev.serve.copied` | the `mono dev real` tests in `tests/test_install.py` and `tests/test_dev.py` |
 | Loopback only, host and site checks | `mono.web.app.Boundary`, `HOST` | `tests/test_boundary.py` |
 | The one tunnel host name | `mono.web.app.tunnel_host`, `Boundary` | the tunnel tests in `tests/test_boundary.py` |
 | No network client imported | nothing: there is none | `test_nothing_under_src_imports_a_network_client` |
@@ -145,11 +160,11 @@ Conventions that follow from the rules:
   from the network when the owner runs it. It also owns the `mono` command on
   `PATH`: a launcher that hands `mono update` to the installer, `mono dev`
   typed inside a checkout to that checkout's development tool, on invented
-  data only, and everything else to the app. Nothing under `src/mono`
-  fetches, runs `git` or `uv` or any other program, or knows how to update.
-  Rule 4's "no update checks" stands as written: nothing checks by itself,
-  and an update happens only when the owner types it, by code outside the
-  app.
+  data unless it is `mono dev real`, and everything else to the app. Nothing
+  under `src/mono` fetches, runs `git` or `uv` or any other program, or knows
+  how to update. Rule 4's "no update checks" stands as written: nothing
+  checks by itself, and an update happens only when the owner types it, by
+  code outside the app.
 - **What is installed is `main`, never a checkout.** The owner's data home
   is opened by that copy, and your own checks use `mono dev`. Where `main` is
   fetched from is the one constant in `install.sh` that rule 2 allows.
@@ -222,8 +237,9 @@ uv run mono demo "$(mktemp -d)/demo"   # the same data in a folder you name, not
   comments go to `scratch/` at the top of the checkout, which git ignores,
   for whoever works in that checkout to read. Three things stay true of it.
   Nothing under `src/mono` imports it. It takes no data home, only invented
-  data it built. A comment records where it was made and never what the page
-  said. After changing it, `app.js` or a template, run
+  data it built, or for `mono dev real` the copy that rule 3 allows. A
+  comment records where it was made and never what the page said. After
+  changing it, `app.js` or a template, run
   `tests/test_dev_browser.py` the way `tests/test_browser.py` is run.
 - Every pull request runs the lint and all the tests on GitHub
   (`.github/workflows/ci.yml`), with Taskwarrior and a browser installed, and
