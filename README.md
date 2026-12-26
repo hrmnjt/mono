@@ -372,6 +372,18 @@ buttons, and with the script switched off every row shows its own.
 | `Esc` | Leave a box, or cancel |
 | `?` | Show or hide the keys |
 
+A decision shows at once. Its row leaves and the focus moves to the next one
+while the decision is on its way to mono, so the next key can follow as fast
+as it is pressed. When the answer takes a while, the page says `sending…`.
+When there is no answer at all, the rows that were waiting come back and the
+page says that mono did not answer.
+
+- A key that leaves the page waits for what is on its way: `h`, `l`, `e`, and
+  `n` from a list other than Today. Until the page has turned, no other key
+  is taken.
+- While something is typed in a box, the page is left as it is. It is drawn
+  again from mono's answer when the box is left.
+
 A repeat is written as `every day`, `every week`, `every week on Friday`,
 `every month`, `every month on the 15th`, `every year`, `every March` or
 `every March on the 15th`. To end a series, empty the repeat box of its open
@@ -431,6 +443,7 @@ uv run mono report
 ## Working on the code
 
 Read `AGENTS.md` first. It holds the rules that outrank everything else.
+What was noticed and not decided yet is in `docs/open.md`.
 
 ```sh
 uv sync
