@@ -116,3 +116,18 @@ What it would cost:
 - The third puts more into an add box that already holds four things.
 
 It waits for the owner to say which of the three they want.
+
+## Going over AGENTS.md
+
+Noted on 2026-12-27.
+
+The owner wants `AGENTS.md` reviewed. In their words: "there are things in
+there that I don't align with per se". Which things has not been said, and
+nothing here guesses at them.
+
+What it would cost:
+
+- It depends on which things. Each rule in that file has code and a test
+  behind it, so a rule that changes takes those with it.
+
+It waits for the owner to say which things.
