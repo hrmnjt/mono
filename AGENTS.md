@@ -158,11 +158,15 @@ uv run pytest                # all tests, on invented data
 uv run ruff check .          # lint
 uv run ruff format .         # format
 uv run mono dev              # invented data in a temp folder, imported and served
+uv run mono dev --reset      # the same, built again from nothing
 uv run mono demo "$(mktemp -d)/demo"   # the same data in a folder you name, not imported
 ```
 
 - Run the tests with a temp folder that is outside every git work tree. The
   fixtures check this.
+- `mono dev` prints where its invented data home's `detail.log` is. On
+  invented data that file holds nothing of the owner's, so read a failure in
+  full there. Never ask for, or read, the one in the owner's data home.
 - `tests/test_install.py` runs `install.sh` in throwaway repositories. It
   needs `git` and `uv`, and `uv` fetches what the lock file names unless it
   has it already. That download is made by a development tool. The app itself

@@ -96,11 +96,11 @@ def scratch() -> Path:
     return Path(tempfile.gettempdir()) / f"mono-dev-{os.getuid()}-{code}"
 
 
-def ready(folder: Path, seed: int, today: date, fresh: bool = False) -> Path:
+def ready(folder: Path, seed: int, today: date, reset: bool = False) -> Path:
     """The invented data home in `folder`, built and imported when it is not there yet.
 
     A temp folder has a name anyone on the machine could have taken first. What is
-    already there is used, or removed for `fresh`, only when it is a real folder of
+    already there is used, or removed for `reset`, only when it is a real folder of
     this user's. A build that stops part-way leaves nothing behind.
     """
     home = folder / "home"
@@ -111,7 +111,7 @@ def ready(folder: Path, seed: int, today: date, fresh: bool = False) -> Path:
                 "the temp folder for invented data is not a folder of yours, so mono leaves "
                 "it alone; move it out of the way"
             )
-        if fresh:
+        if reset:
             shutil.rmtree(folder)
     if not folder.exists():
         try:
@@ -128,7 +128,7 @@ def ready(folder: Path, seed: int, today: date, fresh: bool = False) -> Path:
     except Exception as exc:
         raise SafeError(
             "the invented data that is there cannot be opened by this mono; "
-            "`mono dev --fresh` builds it again"
+            "`mono dev --reset` builds it again"
         ) from exc
     return home
 
