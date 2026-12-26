@@ -8,6 +8,7 @@ from pathlib import Path
 
 from mono.core.safe import SafeError
 
+DEFAULT = ".local/share/mono-data"  # under the user's own folder, for an installed mono only
 CONFIG_FILE = "config.toml"
 DB_FILE = "mono.db"
 BACKUP_DIR = "backups"
@@ -44,12 +45,31 @@ def in_git_work_tree(path: Path) -> bool:
     return any(os.path.lexists(folder / ".git") for folder in (path, *path.parents))
 
 
+def installed() -> bool:
+    """Whether this mono is an installed copy: its own code is outside every git work tree.
+
+    A checkout is code that is being worked on. It must never find the owner's data by
+    itself, so it is the installed copy alone that has a default data home.
+    """
+    return not in_git_work_tree(Path(__file__).parent)
+
+
 def locate(arg: str | None) -> Path:
-    """The data home from --home or MONO_HOME. There is no default, on purpose."""
+    """The data home from --home or MONO_HOME, or the one default of an installed mono.
+
+    The default is a fixed place, and is not read from XDG_DATA_HOME: a service and a
+    shell have different surroundings, and must never disagree about where the data is.
+    """
     raw = arg or os.environ.get("MONO_HOME")
-    if not raw:
-        raise SafeError("no data home: set MONO_HOME or pass --home (there is no default)")
-    home = Path(raw).expanduser().resolve()
+    if raw:
+        home = Path(raw).expanduser().resolve()
+    elif installed():
+        home = (Path.home() / DEFAULT).resolve()
+    else:
+        raise SafeError(
+            "no data home: this mono runs from a git work tree, so it has no default. "
+            "`mono dev` serves a checkout on invented data; --home or MONO_HOME names a folder"
+        )
     if in_git_work_tree(home):
         raise SafeError("the data home is inside a git work tree; mono refuses to run there")
     return home

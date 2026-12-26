@@ -17,6 +17,13 @@ looser rule, stop and ask the owner.
    folder named by `MONO_HOME` or `--home`. There is no default. mono refuses to
    run when that folder is inside any git work tree. Demos get no exception:
    they go in a temp folder.
+   - One exception, which the owner allowed on 2026-12-27 so that an installed
+     mono needs nothing set: when neither names a folder, and mono's own code
+     is outside every git work tree, the data home is
+     `~/.local/share/mono-data`. The path is fixed, and is not read from
+     `XDG_DATA_HOME`: a service and a shell must never disagree. A checkout
+     still has no default, and the refusal applies to this folder like any
+     other.
 2. **Nothing of the owner's in the repository.** No real task text, names,
    employers or paths from their machine, in code, tests, fixtures, docs or
    commit messages. Settings that name their things live in the data home.
@@ -89,6 +96,8 @@ weaken a test to make a change pass.
 | Rule | Code | Test |
 | --- | --- | --- |
 | Data home guards | `mono.core.home.locate` | `tests/test_boundary.py` |
+| A default data home for an installed mono only | `mono.core.home.installed`, `locate` | the default data home tests in `tests/test_boundary.py` |
+| No test reaches the data of whoever runs it | `nobody_s_home` in `tests/conftest.py` | `test_the_tests_cannot_reach_the_data_home_of_whoever_runs_them` |
 | Invented data in a temp folder of its own | `mono.demo.scratch`, `ready` | the `mono dev` tests in `tests/test_demo.py` |
 | Loopback only, host and site checks | `mono.web.app.Boundary`, `HOST` | `tests/test_boundary.py` |
 | The one tunnel host name | `mono.web.app.tunnel_host`, `Boundary` | the tunnel tests in `tests/test_boundary.py` |

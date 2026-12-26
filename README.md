@@ -29,8 +29,9 @@ calendar and time tracking are in `docs/calendar-and-time.md`.
 The rules are in `AGENTS.md`, each with a test behind it. In short:
 
 - The data lives in one folder, the **data home**, named by `MONO_HOME` or
-  `--home`. There is no default, and mono refuses a folder inside a git
-  repository.
+  `--home`. An installed mono that is told neither uses
+  `~/.local/share/mono-data`. A checkout has no default, and mono refuses a
+  folder inside a git repository.
 - The web app listens on `127.0.0.1` only. That is fixed in the code. To use
   it from another device you run a tunnel yourself, behind a sign-in: see
   "Reaching mono from another device". It
@@ -142,14 +143,17 @@ uv run mono time list               # empty until a clock has run: press c on a 
 Do these in order, with the installed `mono`. Nothing is written to the notes
 at any step.
 
-1. **Choose the data home.** A new folder that is not inside a repository and
-   not inside a folder that syncs to a cloud service. Put the line in your
-   shell profile so that every command finds it.
+1. **Make the data home.**
 
    ```sh
-   export MONO_HOME="$HOME/mono-data"
    mono init
    ```
+
+   With nothing named, that is `~/.local/share/mono-data`: one fixed place,
+   so that a service and a terminal always open the same data. To keep it
+   somewhere else, set `MONO_HOME` to a new folder that is not inside a
+   repository and not inside a folder that syncs to a cloud service, in your
+   shell profile and for anything that runs `mono serve` for you.
 
 2. **Say where the notes are.** Edit `config.toml` in the data home. It has a
    comment on every setting: the notes folder, the folder of daily notes named

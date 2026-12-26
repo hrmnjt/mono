@@ -15,7 +15,29 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 SH = "/bin/sh"
+
+
+def kept_by_uv() -> dict[str, str]:
+    """Where uv keeps what it has fetched, and its Pythons, asked before any test runs.
+
+    Both are under the user's own folder, and for the length of a test that folder is a
+    temp folder (see conftest). Without these, every install here would fetch it all again.
+    """
+    if shutil.which("uv") is None:
+        return {}  # the tests that need it say so
+    said = {}
+    for name, asked in (
+        ("UV_CACHE_DIR", ["cache", "dir"]),
+        ("UV_PYTHON_INSTALL_DIR", ["python", "dir"]),
+    ):
+        done = subprocess.run(["uv", *asked], capture_output=True, text=True, check=False)
+        if done.returncode == 0 and done.stdout.strip():
+            said[name] = done.stdout.strip()
+    return said
+
+
 APART = {
+    **kept_by_uv(),
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_NOSYSTEM": "1",
     "GIT_AUTHOR_NAME": "mono test",
@@ -155,7 +177,7 @@ def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path):
     assert (app / "mono-revision").read_text().strip() == git(remote, "rev-parse", "main")[:7]
     assert (share / "install.sh").read_bytes() == (remote / "install.sh").read_bytes()
     assert sorted(kept.name for kept in share.iterdir()) == ["app", "install.sh"]
-    assert "MONO_HOME" in done.stdout and "mono init" in done.stdout  # what comes next
+    assert "mono init" in done.stdout and "~/.local/share/mono-data" in done.stdout  # what is next
     assert "not on your PATH" in done.stdout
     assert 'Set that for "mono update" too' in done.stdout  # it came from somewhere else
     assert not list((tmp_path / "tmp").glob("mono-install.*"))  # the clone it made is gone
@@ -169,6 +191,16 @@ def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path):
     assert run(launcher, "demo", tmp_path / "demo").returncode == 0
     assert run(launcher, "--home", tmp_path / "demo" / "home", "doctor").returncode == 0
 
+    # An installed mono has one default data home, under the user's own folder: here a temp
+    # folder. Nothing makes it but `mono init`, and from then on no folder need be named.
+    default = Path(os.environ["HOME"]) / ".local" / "share" / "mono-data"
+    assert tmp_path in default.parents and not default.exists()
+    assert run(launcher, "doctor").returncode == 2
+    assert run(launcher, "init").returncode == 0 and (default / "config.toml").is_file()
+    assert run(launcher, "doctor").returncode == 0
+    assert run(launcher, "doctor", XDG_DATA_HOME=str(tmp_path / "xdg")).returncode == 0
+    assert not (tmp_path / "xdg").exists()
+
     # `mono update` is the installer again. Main has moved, and nobody says the places: the
     # launcher knows its own, whatever the surroundings say.
     (source / "arrived.py").write_text("WHEN = 'later still'\n")
@@ -179,7 +211,7 @@ def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path):
     assert updated.returncode == 0, updated.stderr
     assert files(installed) == files(source) and not (tmp_path / "no").exists()
     assert (app / "mono-revision").read_text().strip() == git(remote, "rev-parse", "main")[:7]
-    assert "restart" in updated.stdout and "MONO_HOME" not in updated.stdout
+    assert "restart" in updated.stdout and "mono init" not in updated.stdout
 
     # Where `main` came from is not remembered. With nothing said, an update asks for the
     # repository the installer names: a git that only notes what it was asked shows that.
