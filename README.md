@@ -295,10 +295,11 @@ mono time list --back 1   # the two weeks before those
 ## The audit log
 
 The **Audit log** page, the last one along the top of every page, shows
-every change to a task, newest first, day by day: when it was made, what happened (added, changed,
-moved, done, dropped, reopened, undone and so on), which task, what each
-field held before and after, and where the change came from: the pages, the
-command line, an import from the notes, or a repeat rule.
+every change to a task, newest first, day by day: when it was made, what
+happened (added, changed, moved, done, dropped, reopened, undone and so on),
+which task, what each field held before and after, and where the change came
+from: the pages, the command line, an import from the notes, or a repeat
+rule.
 
 - Changes made by one decision stay together. An import is one decision, and
   is folded until you open it.
