@@ -162,7 +162,7 @@ uv run mono demo "$(mktemp -d)/demo"   # an invented data home, notes and calend
   a download made by a development tool at the owner's choice. The app itself
   still makes no request.
 - `tools/feedback` is how the owner comments on the pages:
-  `uv run python -m tools.feedback DIR`. It is a development tool that serves
+  `uv run python -m tools.feedback [DIR]`. It is a development tool that serves
   mono's own app on an invented demo it builds itself, with a comment box
   added to every page. Three things stay true of it. Nothing under `src/mono`
   imports it. It takes no data home, only a folder it made. A comment records

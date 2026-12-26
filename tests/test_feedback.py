@@ -9,6 +9,7 @@ import ast
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -93,6 +94,30 @@ def test_the_command_refuses_without_repeating_what_was_typed(tmp_path, capsys):
     with pytest.raises(SystemExit):
         feedback.main([str(stray), "--port", "mzqleakport"])
     assert "mzqleak" not in capsys.readouterr().err
+
+
+def test_without_a_folder_it_makes_a_new_one_each_time_and_says_which(
+    tmp_path, monkeypatch, capsys
+):
+    served = []
+    stopped = SimpleNamespace(run=lambda: None)  # a server that is stopped as soon as it starts
+    monkeypatch.setattr(feedback, "TEMP", tmp_path)
+    monkeypatch.setattr(feedback, "server", lambda home, kept, port: served.append(kept) or stopped)
+
+    assert feedback.main([]) == 0
+    first = capsys.readouterr().out
+    assert feedback.main([]) == 0
+    one, other = (kept.parent for kept in served)
+    assert one != other and {one.parent, other.parent} == {tmp_path}
+    for folder in (one, other):
+        assert folder.name.startswith(feedback.PREFIX)
+        assert folder.stat().st_mode & 0o077 == 0  # under a shared folder, and its owner's alone
+        assert (folder / "home").is_dir() and (folder / feedback.FOLDER / feedback.ABOUT).is_file()
+    assert f"uv run python -m tools.feedback {one}" in first  # how to carry on with it
+
+    assert feedback.main([str(one)]) == 0  # named, it is taken up, and no third one is made
+    assert served[-1].parent == one
+    assert sorted(tmp_path.iterdir()) == sorted([one, other])
 
 
 # --- mono as it is, with one thing added ---------------------------------------------
