@@ -287,16 +287,16 @@ def test_an_export_cannot_be_written_into_a_repository_or_over_a_file(lived_in, 
 
 
 @pytest.fixture
-def half_past_five(monkeypatch):
-    """A local time zone five and a half hours ahead of UTC, whatever the machine has."""
-    monkeypatch.setenv("TZ", "MONOTEST-5:30")
+def half_past_nine(monkeypatch):
+    """A local time zone nine and a half hours ahead of UTC, whatever the machine has."""
+    monkeypatch.setenv("TZ", "MONOTEST-9:30")
     time.tzset()
     yield
     monkeypatch.undo()
     time.tzset()
 
 
-def test_the_taskwarrior_mapping(conn, half_past_five):
+def test_the_taskwarrior_mapping(conn, half_past_nine):
     series = store.new_id()
     plain = make(conn, "Call the bank", "personal", do_on=date(2026, 12, 24), tags=["money", "a/b"],
                  deadline=date(2026, 12, 31))  # fmt: skip
@@ -315,8 +315,8 @@ def test_the_taskwarrior_mapping(conn, half_past_five):
 
     assert got[plain] | {"entry": "", "modified": ""} == {
         "uuid": plain, "description": "Call the bank", "status": "pending", "project": "personal",
-        "entry": "", "modified": "", "scheduled": "20261223T183000Z",  # local midnight, in UTC
-        "due": "20261230T183000Z", "tags": ["money", "a/b"],
+        "entry": "", "modified": "", "scheduled": "20261223T143000Z",  # local midnight, in UTC
+        "due": "20261230T143000Z", "tags": ["money", "a/b"],
     }  # fmt: skip
     assert got[plain]["entry"].startswith(stamp) and len(got[plain]["entry"]) == 16
     assert got[parked]["wait"] == "99991230T000000Z" and "scheduled" not in got[parked]
@@ -325,7 +325,7 @@ def test_the_taskwarrior_mapping(conn, half_past_five):
     assert got[weekly]["entry"] <= got[weekly]["end"] <= got[weekly]["modified"]
     assert got[weekly]["mono_repeat"] == "every week on Friday"
     assert got[weekly]["mono_series"] == got[following]["mono_series"] == series
-    assert got[following]["scheduled"] == "20261224T183000Z"  # Friday the 25th
+    assert got[following]["scheduled"] == "20261224T143000Z"  # Friday the 25th
     assert "recur" not in json.dumps(list(got.values()))  # Taskwarrior must not make instances
 
 

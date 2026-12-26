@@ -400,7 +400,7 @@ NOTE = """\
 - [ ] Send the update #work #recurring 🔁 every week on Friday 📅 2026-12-21
 - [ ] Check the smoke alarm #recurring 🔁 every month 📅 2027-01-31
 - [ ] Pay the bill #recurring 🔁 every month on the 1st
-- [ ] Renew the domain #recurring 🔁 every year 📅 2028-02-29
+- [ ] Renew the permit #recurring 🔁 every year 📅 2028-02-29
 - [ ] Book the boiler service #recurring 🔁 every March 📅 2027-03-15
 - [ ] Rotate the drives #recurring 🔁 every fortnight 📅 2026-12-24
 - [ ] Water the plants #recurring 🔁 every week
@@ -427,7 +427,7 @@ def test_phrases_in_the_notes_become_rules_with_the_day_from_the_date(conn, note
         "Send the update": {"every": "week", "weekday": 4},  # the phrase says Friday
         "Check the smoke alarm": {"every": "month", "day": 31},
         "Pay the bill": {"every": "month", "day": 1},  # no date needed: the phrase has the day
-        "Renew the domain": {"every": "year", "month": 2, "day": 29},
+        "Renew the permit": {"every": "year", "month": 2, "day": 29},
         "Book the boiler service": {"every": "year", "month": 3, "day": 15},
         "Rotate the drives": None,
         "Water the plants": None,

@@ -164,7 +164,7 @@ def test_the_shapes_in_the_spec():
         "- [ ] Pay the electricity bill #recurring 🔁 every month on the 1st 📅 2027-01-01\n"
         "- [ ] Read the [[onboarding guide]] and [the form](https://example.com/form) #work\n"
         "    - [ ] Book the venue #personal 📅 2026-12-22\n"
-        "- [ ] Sort out the backlog #work #grooming ⏫ 📅 2026-11-02\n"
+        "- [ ] Sort out the backlog #work #cleaning ⏫ 📅 2026-11-02\n"
     )
     got = [(l.mark, l.text, l.area, l.tags, l.day, l.phrase, l.problem) for l in lines]  # noqa: E741
     assert got == [
@@ -175,7 +175,7 @@ def test_the_shapes_in_the_spec():
         (" ", "Read the [[onboarding guide]] and [the form](https://example.com/form)", "work",
          (), None, None, None),
         (" ", "Book the venue", "personal", (), date(2026, 12, 22), None, None),
-        (" ", "Sort out the backlog", "work", ("grooming",), date(2026, 11, 2), None, None),
+        (" ", "Sort out the backlog", "work", ("cleaning",), date(2026, 11, 2), None, None),
     ]  # fmt: skip
     assert shapes["dropped priority"] == 1
     assert shapes["with a link"] == 1
@@ -185,7 +185,7 @@ def test_the_shapes_in_the_spec():
     ("line", "text", "area", "tags"),
     [
         ("- [ ] Review the #work budget 📅 2026-12-20", "Review the budget", "work", ()),
-        ("- [ ] Fix the #grooming pile #work", "Fix the #grooming pile", "work", ("grooming",)),
+        ("- [ ] Fix the #cleaning pile #work", "Fix the #cleaning pile", "work", ("cleaning",)),
         ("- [ ] Shout #WORK", "Shout", "work", ()),
         ("- [ ] Other word for it #job #Errand #errand", "Other word for it", "work", ("Errand",)),
         ("- [ ] Trailing space #personal ", "Trailing space", "personal", ()),
