@@ -414,7 +414,7 @@ def test_the_day_page_shows_the_calendar_and_nothing_can_be_changed_there(home, 
     assert "could not be read in full" not in strip
     for control in ("<form", "<button", "<a ", "<input", "data-row", "data-key"):
         assert control not in strip
-    for other in ("/comb", "/later", "/someday", "/closed", "/time"):
+    for other in ("/comb", "/later", "/someday", "/closed", "/time", "/log"):
         assert 'class="calendar"' not in client.get(other).text  # the day page only
 
 

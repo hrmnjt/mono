@@ -392,7 +392,7 @@ def test_c_starts_the_clock_from_a_row_and_c_again_stops_it(client, conn, task, 
     assert '<span class="timed">42m</span>' in page
     assert 'role="status"' not in page  # starting needs no message
     # The clock shows on every page, with the control that stops it.
-    for other in ("/comb", "/later", "/closed", "/time", f"/tasks/{task}/edit"):
+    for other in ("/comb", "/later", "/closed", "/time", "/log", f"/tasks/{task}/edit"):
         assert f'action="/tasks/{task}/act" aria-label="The clock"' in client.get(other).text
 
     at("10:05")
@@ -754,7 +754,8 @@ def broken(request, conn, task, at, monkeypatch) -> str:
 
 
 def test_time_tracking_that_fails_does_not_take_the_task_pages_with_it(client, home, task, broken):
-    for path in ("/today", "/comb", "/later", "/someday", "/closed", f"/tasks/{task}/edit"):
+    pages = ("/today", "/comb", "/later", "/someday", "/closed", "/log", f"/tasks/{task}/edit")
+    for path in pages:
         page = client.get(path)
         assert page.status == 200, path
         assert (

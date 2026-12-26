@@ -456,6 +456,43 @@ def rows(conn, tasks: list[Task], today: date) -> list[Row]:
     ]
 
 
+# What the audit log page shows of a change: the change itself, whether an undo of its
+# group stands, and the task as it is now.
+_HISTORY = (
+    "SELECT changes.seq, changes.at, changes.task_id, changes.kind, changes.before, "
+    f"changes.after, changes.source, changes.grp, {_UNDONE} AS undone, "
+    "tasks.text, tasks.status FROM changes JOIN tasks ON tasks.id = changes.task_id "
+    "WHERE (:area IS NULL OR tasks.area = :area) AND "
+)
+_LATEST = _HISTORY + "changes.seq < :before ORDER BY changes.seq DESC LIMIT :about"
+_REST_OF_GROUP = _HISTORY + "changes.grp = :grp AND changes.seq < :before ORDER BY changes.seq DESC"
+
+
+def history(conn, area: str | None = None, before: int | None = None, about: int = 200) -> list:
+    """The latest changes before change number `before` (default: the end), newest first.
+
+    About `about` of them: a group is never cut in two, so the last group is read to its
+    start. The log only grows, and this reads it from one end by its numbers, so a page
+    of it costs the same however long the log is.
+    """
+    asked = {"area": area, "before": before if before is not None else 2**62, "about": about}
+    found = conn.execute(_LATEST, asked).fetchall()
+    if found:
+        asked |= {"grp": found[-1]["grp"], "before": found[-1]["seq"]}
+        found += conn.execute(_REST_OF_GROUP, asked).fetchall()
+    return found
+
+
+def earlier(conn, seq: int, area: str | None = None) -> bool:
+    """Whether the log holds a change before change number `seq`, for this area."""
+    found = conn.execute(
+        "SELECT 1 FROM changes JOIN tasks ON tasks.id = changes.task_id "
+        "WHERE (:area IS NULL OR tasks.area = :area) AND changes.seq < :before LIMIT 1",
+        {"area": area, "before": seq},
+    ).fetchone()
+    return found is not None
+
+
 # --- for `mono doctor` and `mono report`: counts and shapes, never values ---------------
 
 
