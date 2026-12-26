@@ -322,6 +322,104 @@ def test_a_key_that_turns_the_page_waits_for_what_is_on_its_way(page, site):
     caught_up(page)
 
 
+def test_until_the_page_has_turned_no_key_decides_anything(page, site):
+    start, today = left(page), tab_count(page, "today")
+    site.answer_after(0.25)
+    for key in "dlxw":  # done, then on to Today, and two keys before Today is there
+        page.keyboard.press(key)
+    expect(page).to_have_url("/today")
+    caught_up(page)
+    # Those two were about the comb, which was going, or about Today, which nobody had seen.
+    expect_tab(page, "comb", start - 1)
+    expect_tab(page, "today", today)
+    page.keyboard.press("h")  # nothing is on its way now, so the page turns at once
+    page.keyboard.press("x")  # and this was pressed while it did
+    expect(page).to_have_url("/comb")
+    caught_up(page)
+    site.answer_after(0)
+    page.reload()
+    expect_left(page, start - 1)
+    expect_tab(page, "today", today)
+    expect(flash(page)).to_have_count(0)
+
+
+def test_what_is_typed_in_the_add_box_is_text_even_right_after_a_decision(page, site):
+    page.goto("/today")
+    expect(page.locator(".row.focus")).to_have_count(1)
+    add, rows = page.locator("#add"), page.locator(".row:visible")
+    counts = page.locator("nav.pages .count")  # the app's own, so they show what it answered
+    start, before = rows.count(), counts.all_inner_texts()
+    site.answer_after(0.3)
+    page.keyboard.press("d")
+    page.keyboard.press("n")  # the box is on this page, so it opens at once
+    page.keyboard.type("Water the plants d x u")  # and this is text, not seven keys
+    expect(add).to_be_focused()
+    caught_up(page)  # the answer to the decision has come
+    page.wait_for_timeout(200)
+    # It did not take the box away, nor what was typed in it. The page waits instead.
+    expect(add).to_be_focused()
+    expect(add).to_have_value("Water the plants d x u")
+    assert rows.count() == start - 1 and counts.all_inner_texts() == before
+    page.keyboard.press("Escape")  # the typing is over: now the page is drawn
+    expect(counts).not_to_have_text(before)
+    expect(rows).to_have_count(start - 1)  # one decision, and no more
+
+
+def test_a_task_added_with_a_slow_click_right_after_a_decision_is_added_whole(page, site):
+    page.goto("/today")
+    expect(page.locator(".row.focus")).to_have_count(1)
+    site.answer_after(0.3)
+    page.keyboard.press("d")
+    page.keyboard.press("n")
+    page.keyboard.type("Water the plants")
+    page.locator("form.add select").select_option("work")
+    caught_up(page)  # the answer to the decision has come, and the page waits to be drawn
+    spot = page.locator("form.add button").bounding_box()
+    page.mouse.move(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2)
+    page.mouse.down()  # the focus leaves the boxes for the button
+    page.wait_for_timeout(700)  # long enough to draw the page that waits, were it drawn now
+    page.mouse.up()
+    expect(page.locator(".row .text", has_text="Water the plants")).to_have_count(1)
+    expect(page.locator("#add")).to_have_value("")
+
+
+def test_a_day_typed_right_after_a_decision_goes_in_its_box(page, site):
+    start, later = left(page), tab_count(page, "later")
+    picker = page.locator(".row.focus form.pick input[type=date]")
+    site.answer_after(0.3)
+    page.keyboard.press("d")
+    page.keyboard.press("p")  # opens at once, on the row that now has the focus
+    page.keyboard.press("1")  # a digit of the day, and not the key for tomorrow
+    expect(picker).to_be_focused()
+    caught_up(page)  # the answer to the decision has come, and left the box alone
+    page.wait_for_timeout(200)
+    expect(picker).to_be_focused()
+    assert left(page) == start - 1 and tab_count(page, "comb") == start
+    picker.fill((TODAY + timedelta(days=45)).isoformat())
+    page.keyboard.press("Enter")
+    expect_left(page, start - 2)
+    caught_up(page)
+    expect_tab(page, "comb", start - 2)
+    expect_tab(page, "later", later + 1)  # one picked day and no tomorrow
+
+
+def test_a_decision_far_down_a_long_list_leaves_the_page_where_it_was(page, site):
+    start = left(page)
+    for _ in range(40):
+        page.keyboard.press("j")
+    texts = page.locator(".row .text").all_inner_texts()
+    site.answer_after(0.25)
+    page.keyboard.press("w")
+    expect(page.locator(".row.focus .text")).to_have_text(texts[41])
+    at = page.evaluate("scrollY")
+    assert at > 0
+    caught_up(page)
+    expect_tab(page, "comb", start - 1)  # the page has been drawn again, from the app's answer
+    assert page.evaluate("scrollY") == at
+    expect(page.locator(".row.focus .text")).to_have_text(texts[41])
+    expect(page.locator(".row.focus")).to_be_in_viewport()
+
+
 def test_a_double_click_decides_one_row(page):
     start = left(page)
     page.locator(".row.focus button[value=done]").dblclick()
