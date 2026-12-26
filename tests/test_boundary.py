@@ -439,6 +439,31 @@ def test_nothing_under_src_imports_a_network_client():
     assert "sqlite3" in seen  # the scan really did read the imports
 
 
+def test_nothing_under_src_starts_another_program():
+    """No git, no uv, nothing else: the app cannot fetch or update through a helper either."""
+    starters = ("system", "popen", "exec", "spawn", "posix_spawn", "fork", "startfile")
+    seen = 0
+    for path in sources():
+        for node in ast.walk(ast.parse(path.read_text())):
+            names = []
+            if isinstance(node, ast.Attribute) and getattr(node.value, "id", "") == "os":
+                names = [node.attr]
+            elif isinstance(node, ast.ImportFrom) and node.module == "os":
+                names = [alias.name for alias in node.names]
+            seen += len(names)
+            for name in names:
+                assert not name.startswith(starters), f"{path.name}:{node.lineno} uses os.{name}"
+    assert seen >= 5  # the scan really did read what is used from os
+
+
+def test_the_app_has_no_update_command(run):
+    """`mono update` is the installer's: its launcher answers it. The app does not know it."""
+    refused = run("update")
+    assert refused.code == 2 and "was not accepted" in refused.err
+    helped = run("--help")
+    assert helped.code == 0 and "mono update" in helped.out and "installer" in helped.out
+
+
 def test_telemetry_is_off_and_cannot_be_switched_on_from_outside(home, monkeypatch):
     # FastAPI ships OpenTelemetry hooks. They are inert without an exporter, and
     # mono also turns them off in code. This fails if either stops being true.

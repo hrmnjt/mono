@@ -80,6 +80,7 @@ weaken a test to make a change pass.
 | Loopback only, host and site checks | `mono.web.app.Boundary`, `HOST` | `tests/test_boundary.py` |
 | The one tunnel host name | `mono.web.app.tunnel_host`, `Boundary` | the tunnel tests in `tests/test_boundary.py` |
 | No network client imported | nothing: there is none | `test_nothing_under_src_imports_a_network_client` |
+| No update from inside the app | nothing: `mono update` is the installer's launcher | `test_the_app_has_no_update_command`, `test_nothing_under_src_starts_another_program` |
 | Safe errors | `mono.core.safe.SafeError`, `record` | `tests/test_leaks.py` |
 | Literal error messages | every `raise` | `test_raised_errors_never_interpolate_values` |
 | Telemetry off | `create_app` | `test_telemetry_is_off_and_cannot_be_switched_on_from_outside` |
