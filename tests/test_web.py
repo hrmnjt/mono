@@ -5,6 +5,7 @@ control is there for the key, and that its endpoint changes the task as the spec
 says. Moving the focus (j, k) and opening the help (?) happen in the browser.
 """
 
+import gzip
 import re
 from datetime import timedelta
 
@@ -508,6 +509,20 @@ def test_the_area_switch_applies_to_every_page_and_is_remembered(client, conn, h
     assert texts(again.get("/comb").text) == ["Work overdue"]
     again.post("/area", {"area": "nonsense", "next": "comb"})
     assert 'value="all" aria-pressed="true"' in again.get("/comb").text
+
+
+def test_a_page_is_sent_packed_small_to_a_browser_that_can_unpack_it(client, conn):
+    for n in range(40):
+        make(conn, f"Overdue {n}", do_on=TODAY - timedelta(days=1))
+    plain = client.get("/comb")
+    packed = client.get("/comb", headers={"accept-encoding": "gzip, deflate, br"})
+    assert "content-encoding" not in plain.headers
+    assert packed.headers["content-encoding"] == "gzip"
+    assert "accept-encoding" in packed.headers["vary"].lower()
+    assert gzip.decompress(packed.body).decode() == plain.text  # the same page
+    assert len(packed.body) * 10 < len(plain.body)
+    assert packed.headers["cache-control"] == "no-store"  # and it is fenced like any other
+    assert "default-src 'self'" in packed.headers["content-security-policy"]
 
 
 def test_task_text_is_shown_as_text_never_as_markup(client, conn):

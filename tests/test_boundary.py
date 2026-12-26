@@ -2,8 +2,10 @@
 
 import ast
 import contextlib
+import gzip
 import hashlib
 import importlib.util
+import os
 import re
 import subprocess
 import threading
@@ -361,6 +363,38 @@ def test_every_response_forbids_other_hosts(client):
     assert client.get("/today").headers["cache-control"] == "no-store"
 
 
+def test_only_the_script_and_the_styles_are_kept_and_only_by_the_browser(client):
+    """A page holds the owner's data and is never kept. mono's own files hold none of it."""
+    page = client.get("/today")
+    assert page.headers["cache-control"] == "no-store"
+    files = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
+    assert len(files) == 3
+    for address in files:
+        assert re.fullmatch(r"/static/[\w.]+\?v=[0-9a-f]+", address)
+        kept = client.get(address)
+        assert kept.status == 200
+        assert kept.headers["cache-control"] == "private, max-age=31536000, immutable"
+        assert "default-src 'self'" in kept.headers["content-security-policy"]
+        # Asked for without its version, a file is not kept: an old copy never passes for new.
+        assert client.get(address.partition("?")[0]).headers["cache-control"] == "no-store"
+    for address in ("/today?v=1", "/?v=1", "/static/nothing.js?v=1", "/static/../today?v=1"):
+        assert client.get(address).headers["cache-control"] == "no-store"
+    wrote = client.post("/undo?v=1", {"next": "today"}, headers={"prefer": "return=minimal"})
+    assert wrote.headers["cache-control"] == "no-store"
+
+
+def test_a_static_file_that_changes_is_asked_for_by_a_new_address(tmp_path, monkeypatch):
+    (tmp_path / "static").mkdir()
+    for name in ("app.js", "app.css"):
+        (tmp_path / "static" / name).write_text("")
+    monkeypatch.setattr(web, "_WEB", tmp_path)
+    before = web.static_version()
+    assert re.fullmatch(r"[0-9a-f]+", before) and web.static_version() == before
+    later = (tmp_path / "static" / "app.js").stat().st_mtime_ns + 1_000_000_000
+    os.utime(tmp_path / "static" / "app.js", ns=(later, later))
+    assert web.static_version() != before
+
+
 def test_no_page_refers_to_another_host():
     files = [*SRC.rglob("*.html"), *SRC.rglob("*.css"), *SRC.rglob("*.js")]
     assert len(files) >= 4
@@ -372,8 +406,12 @@ def test_no_page_refers_to_another_host():
 def test_htmx_is_the_vendored_copy(client):
     vendored = SRC / "web" / "static" / "htmx.min.js"
     assert hashlib.sha256(vendored.read_bytes()).hexdigest() == HTMX_SHA256
-    assert 'src="/static/htmx.min.js"' in client.get("/today").text
-    assert client.get("/static/htmx.min.js").status == 200
+    asked = re.search(r'src="(/static/htmx\.min\.js\?v=[0-9a-f]+)"', client.get("/today").text)
+    served = client.get(asked[1])  # what a page is given is that same file, byte for byte
+    assert served.status == 200 and hashlib.sha256(served.body).hexdigest() == HTMX_SHA256
+    packed = client.get(asked[1], headers={"accept-encoding": "gzip"})
+    assert packed.headers["content-encoding"] == "gzip"
+    assert hashlib.sha256(gzip.decompress(packed.body)).hexdigest() == HTMX_SHA256
 
 
 def test_the_stock_docs_pages_are_off(client):
