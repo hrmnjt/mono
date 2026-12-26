@@ -99,9 +99,10 @@ def _dev(args, home: None) -> int:
     if args.home:
         raise SafeError("`mono dev` makes its own invented data home; leave --home out")
     folder = demo.scratch()
-    made = demo.ready(folder, demo.SEED, clock.today(), args.fresh)
+    made = demo.ready(folder, demo.SEED, clock.today(), args.reset)
     print(f"Invented data, in a temp folder: {folder}")
     print(f"For other commands, in another terminal: export MONO_HOME={made}")
+    print(f"A failure in full, values included: {made / safe.DETAIL_FILE}")
     return _serve(args, made)
 
 
@@ -291,7 +292,7 @@ def _parser() -> _Parser:
     made.add_argument("--seed", type=int, default=demo.SEED)
     made.set_defaults(needs_home=False)
     dev = command(commands, "dev", _dev, "serve invented data from a temp folder, built if needed")
-    dev.add_argument("--fresh", action="store_true", help="throw the invented data away first")
+    dev.add_argument("--reset", action="store_true", help="throw the invented data away first")
     dev.add_argument("--port", type=int, default=web.DEV_PORT)
     dev.set_defaults(needs_home=False)
     serve = command(commands, "serve", _serve, "start the web app on 127.0.0.1")

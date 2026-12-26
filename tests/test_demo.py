@@ -151,6 +151,7 @@ def test_dev_builds_imports_and_serves_in_one_step(dev, run):
     assert served == [(folder / "home", web.DEV_PORT)]
     assert web.DEV_PORT != web.DEFAULT_PORT  # it never meets a mono that serves a real data home
     assert f"export MONO_HOME={folder / 'home'}" in result.out
+    assert str(folder / "home" / "detail.log") in result.out  # where to read a failure in full
     assert f"http://127.0.0.1:{web.DEV_PORT}/" in result.out
     with db.session(folder / "home") as conn:  # the notes are in: every list has a row
         assert all(store.lists(conn, TODAY).values())
@@ -160,7 +161,7 @@ def test_dev_builds_imports_and_serves_in_one_step(dev, run):
     assert served[-1] == (folder / "home", 8400)
 
 
-def test_dev_keeps_what_was_changed_until_it_is_asked_for_fresh_data(dev, run):
+def test_dev_keeps_what_was_changed_until_it_is_reset(dev, run):
     folder, _ = dev
     assert run("dev").code == 0
     before = open_tasks(folder / "home")
@@ -169,7 +170,7 @@ def test_dev_keeps_what_was_changed_until_it_is_asked_for_fresh_data(dev, run):
     )
     assert run("dev").code == 0
     assert open_tasks(folder / "home") == before + 1
-    assert run("dev", "--fresh").code == 0
+    assert run("dev", "--reset").code == 0
     assert open_tasks(folder / "home") == before
 
 
@@ -191,7 +192,7 @@ def test_dev_leaves_alone_a_folder_that_is_not_its_owners(dev, tmp_path, run, mo
     elsewhere.mkdir()
     (elsewhere / "kept").write_text("x")
     folder.symlink_to(elsewhere, target_is_directory=True)  # a link someone put in its place
-    for argv in (("dev",), ("dev", "--fresh")):
+    for argv in (("dev",), ("dev", "--reset")):
         refused = run(*argv)
         assert refused.code == 2 and "not a folder of yours" in refused.err
     assert folder.is_symlink() and [path.name for path in elsewhere.iterdir()] == ["kept"]
@@ -200,7 +201,7 @@ def test_dev_leaves_alone_a_folder_that_is_not_its_owners(dev, tmp_path, run, mo
     assert run("dev").code == 0  # a real folder, and then it is someone else's
     me = os.getuid()
     monkeypatch.setattr(os, "getuid", lambda: me + 1)
-    for argv in (("dev",), ("dev", "--fresh")):
+    for argv in (("dev",), ("dev", "--reset")):
         refused = run(*argv)
         assert refused.code == 2 and "not a folder of yours" in refused.err
     assert (folder / "home" / "config.toml").is_file()
@@ -218,20 +219,20 @@ def test_a_dev_build_that_stops_part_way_leaves_nothing_behind(dev, run, monkeyp
     assert not folder.exists() and not served
 
 
-def test_dev_data_from_a_newer_mono_is_not_opened_and_fresh_replaces_it(dev, run):
+def test_dev_data_from_a_newer_mono_is_not_opened_and_a_reset_replaces_it(dev, run):
     folder, served = dev
     assert run("dev").code == 0
     with db.session(folder / "home") as conn:
         conn.execute("PRAGMA user_version = 999")
     refused = run("dev")
-    assert refused.code == 2 and "mono dev --fresh" in refused.err
+    assert refused.code == 2 and "mono dev --reset" in refused.err
     assert len(served) == 1
-    assert run("dev", "--fresh").code == 0
+    assert run("dev", "--reset").code == 0
     assert len(served) == 2
 
     (folder / "home" / "config.toml").unlink()  # a folder that is there and is no data home
     refused = run("dev")
-    assert refused.code == 2 and "mono dev --fresh" in refused.err
+    assert refused.code == 2 and "mono dev --reset" in refused.err
 
 
 def test_the_dev_folder_is_a_temp_folder_that_belongs_to_this_copy_of_the_code():
