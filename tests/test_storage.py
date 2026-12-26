@@ -1,5 +1,6 @@
 """Acceptance test 9, and backups: the store, its migrations and its copies."""
 
+import os
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -12,6 +13,7 @@ from mono.core import home as homes
 from mono.core.home import cloud_mark
 from mono.core.safe import SafeError
 from mono.tasks import store
+from mono.web import app as web
 from mono.web.app import create_app
 from tests.conftest import Client
 from tests.test_lists import CLI, make
@@ -93,6 +95,130 @@ def test_backup_keeps_the_last_thirty(home, monkeypatch):
     kept = sorted((home / "backups").glob("mono-*.db"))
     assert kept == made[4:]  # the oldest four went
     assert old.exists()  # a copy from before a migration is never one of the thirty
+
+
+# --- `mono backup --to DIR`: a whole copy, in a folder of its own, that is never published ---
+
+
+def set_tunnel(home, written: str) -> None:
+    config = home / "config.toml"
+    settings = config.read_text()
+    assert settings.count('host = ""') == 1
+    config.write_text(settings.replace('host = ""', written))
+
+
+def test_a_copy_holds_every_task_and_the_log_and_names_no_tunnel_host(home, run, conn, tmp_path):
+    task = make(conn, "Kept whole mzqleaktext")
+    store.act(conn, task, "done", CLI)
+    set_tunnel(home, 'host = "mono.example.com"')
+    assert web.tunnel_host(home) == "mono.example.com"
+    before = (home / "config.toml").read_text()
+
+    copy = tmp_path / "mzqleakfolder"
+    made = run("backup", "--to", copy, home=home)
+    assert made.code == 0 and "name no tunnel host" in made.out
+    assert "mzqleak" not in made.text  # neither what is in it nor where it went is printed
+    assert sorted(path.name for path in copy.iterdir()) == ["config.toml", "copy.txt", "mono.db"]
+    assert copy.stat().st_mode & 0o777 == 0o700
+    assert all(path.stat().st_mode & 0o777 == 0o600 for path in copy.iterdir())
+
+    # The copy is a data home that this mono opens: whole, with the log, and not published.
+    assert web.tunnel_host(copy) is None and "example.com" not in (copy / "config.toml").read_text()
+    assert run("doctor", home=copy).code == 0
+    with db.session(copy) as copied:
+        assert db.sound(copied)
+        assert [tuple(row) for row in copied.execute("SELECT id, text, status FROM tasks")] == [
+            (task, "Kept whole mzqleaktext", "done")
+        ]
+        assert copied.execute("SELECT count(*) FROM changes").fetchone()[0] == 2
+        store.act(copied, task, "reopen", CLI)  # what is done to the copy stays in the copy
+    assert conn.execute("SELECT status FROM tasks").fetchone()[0] == "done"
+    assert (home / "config.toml").read_text() == before  # the data home's own settings stand
+    assert not (home / "copy.txt").exists()  # the note is in the copy, and in no data home
+
+
+def test_a_copy_keeps_every_other_setting_as_it_was(demo, run, tmp_path):
+    home, _ = demo
+    set_tunnel(home, 'host = "mono.example.com"')
+    assert run("backup", "--to", tmp_path / "copy", home=home).code == 0
+    theirs, ours = homes.read_config(home), homes.read_config(tmp_path / "copy")
+    assert theirs.pop("tunnel") == {"host": "mono.example.com"} and "tunnel" not in ours
+    assert ours == theirs and set(ours) == {"notes", "import", "calendar"}
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        'host = "mono.example.com"\n\n[more]\nkept = 1',
+        'host="mono.example.com"',
+        "host = 'mono.example.com' # by hand",
+    ],
+)
+def test_the_tunnel_host_is_left_out_however_its_line_is_written(home, run, tmp_path, written):
+    set_tunnel(home, written)
+    assert run("backup", "--to", tmp_path / "copy", home=home).code == 0
+    assert web.tunnel_host(tmp_path / "copy") is None
+    assert "example.com" not in (tmp_path / "copy" / "config.toml").read_text()
+    assert homes.read_config(tmp_path / "copy").get("more") == homes.read_config(home).get("more")
+
+
+def test_a_tunnel_named_where_it_cannot_be_left_out_stops_the_copy(home, run, tmp_path):
+    config = home / "config.toml"
+    whole = config.read_text()
+    table = whole[whole.index("[tunnel]") :]
+    for written in (
+        'tunnel.host = "mono.example.com"\n',
+        'tunnel = { host = "mono.example.com" }\n',
+    ):
+        config.write_text(written + whole.replace(table, ""))
+        assert web.tunnel_host(home) == "mono.example.com"
+        refused = run("backup", "--to", tmp_path / "copy", home=home)
+        assert refused.code == 2 and "cannot be left out of a copy" in refused.err
+        assert "example.com" not in refused.text and not (tmp_path / "copy").exists()
+
+
+def test_a_copy_goes_into_a_new_or_empty_folder_of_ones_own_outside_every_work_tree(
+    home, run, conn, tmp_path, monkeypatch
+):
+    make(conn, "Not to be copied here")
+    (tmp_path / "repo" / ".git").mkdir(parents=True)
+    inside = run("backup", "--to", tmp_path / "repo" / "copy", home=home)
+    assert inside.code == 2 and "git work tree" in inside.err
+    assert not (tmp_path / "repo" / "copy").exists()
+
+    used, linked = tmp_path / "used", tmp_path / "linked"
+    used.mkdir()
+    (used / "something").write_text("x")
+    (tmp_path / "elsewhere").mkdir()
+    linked.symlink_to(tmp_path / "elsewhere", target_is_directory=True)  # put there by someone
+    for folder in (used, linked, home):
+        refused = run("backup", "--to", folder, home=home)
+        assert refused.code == 2 and "new folder, or an empty one of your own" in refused.err
+    assert [path.name for path in used.iterdir()] == ["something"]
+    assert not list((tmp_path / "elsewhere").iterdir()) and not (home / "copy.txt").exists()
+
+    empty = tmp_path / "empty"
+    empty.mkdir(mode=0o755)
+    me = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: me + 1)  # an empty folder, and someone else's
+    assert run("backup", "--to", empty, home=home).code == 2 and not list(empty.iterdir())
+    monkeypatch.setattr(os, "getuid", lambda: me)
+    assert run("backup", "--to", empty, home=home).code == 0  # one's own: taken, and closed
+    assert empty.stat().st_mode & 0o777 == 0o700 and (empty / "mono.db").is_file()
+
+
+def test_a_copy_is_whole_while_the_store_is_being_written_to(home, run, conn, tmp_path):
+    make(conn, "Written before the copy")
+    conn.execute("BEGIN IMMEDIATE")  # a server in the middle of a change
+    conn.execute("UPDATE tasks SET text = 'Half written'")
+    try:
+        made = run("backup", "--to", tmp_path / "copy", home=home)
+    finally:
+        conn.execute("ROLLBACK")
+    assert made.code == 0  # it is not held up, and takes the store as it last was whole
+    with db.session(tmp_path / "copy") as copied:
+        assert copied.execute("SELECT text FROM tasks").fetchone()[0] == "Written before the copy"
+        assert db.sound(copied)
 
 
 # --- the daily copy, made without being asked for ------------------------------------------

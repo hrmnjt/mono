@@ -47,11 +47,30 @@ def _init(args, home: Path) -> int:
 
 
 def _backup(args, home: Path) -> int:
+    if args.to:
+        return _copy(homes.require(home), args.to)
     made = db.backup(homes.require(home))
     kept = len(list(made.parent.glob("mono-*.db")))
     print(f"Backed up to {homes.BACKUP_DIR}/{made.name} in the data home.")
     print(f"{kept} kept; the oldest go once there are more than {db.KEEP_BACKUPS}.")
     print("These stay on this machine. A copy elsewhere, encrypted, is yours to arrange.")
+    return 0
+
+
+def _copy(home: Path, target: Path) -> int:
+    """`mono backup --to DIR`: the store and the settings, in a folder of their own.
+
+    The copy is whole, and its settings name no tunnel host, so it is never published.
+    It is what `mono dev real` serves, for a bug that does not show on invented data.
+    """
+    settings = (home / homes.CONFIG_FILE).read_text(encoding="utf-8")
+    made = homes.copy(target, web.without_tunnel(settings))
+    with db.session(home):  # brought up to date first, as for any command
+        pass
+    db.copy(home, made / homes.DB_FILE)
+    print("Copied the store and the settings into the folder you named.")
+    print("The copy's settings name no tunnel host: it answers on this machine only.")
+    print("It holds your tasks in full. Remove the folder when you are done with it.")
     return 0
 
 
@@ -297,7 +316,14 @@ def _parser() -> _Parser:
     dev.set_defaults(needs_home=False)
     serve = command(commands, "serve", _serve, "start the web app on 127.0.0.1")
     serve.add_argument("--port", type=int, default=web.DEFAULT_PORT)
-    command(commands, "backup", _backup, "copy the store into backups/ in the data home")
+    kept = command(commands, "backup", _backup, "copy the store into backups/ in the data home")
+    kept.add_argument(
+        "--to",
+        type=Path,
+        metavar="DIR",
+        help="instead, copy the store and the settings into DIR: a new or empty folder "
+        "outside any repository. The copy's settings name no tunnel host",
+    )
     command(commands, "doctor", _doctor, "check the data home; safe to paste")
     command(commands, "report", _report, "counts and shapes for debugging; safe to paste")
     shown = command(commands, "calendar", _calendar, "a day in the calendar; prints your events")
