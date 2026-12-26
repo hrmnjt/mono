@@ -81,7 +81,21 @@ What it would cost:
   and the next task that a repeat rule makes, are entries too.
 - A long page: it needs an end, or a way to go further back.
 
-It waits for the owner to say what they want to see from the log.
+Added on 2026-12-27: the owner now wants this, as an audit log in the app. In
+their words: "so that we can track what task was added/deleted/updated when
+with all details", and "changes done to tasks or any element in mono should
+be also shown as a page in ui". It is an open item for now: wanted, and not
+yet asked for as a build.
+
+What that adds to the cost:
+
+- "Any element" reaches past tasks. The clock is not in the change log: time
+  spans change through `mono.time.spans`, outside it. An audit log of every
+  element has to say what it does about those.
+- "Deleted" has no entry of its own today, because nothing is deleted. The
+  page would show a task dropped, or a change undone.
+
+It waits for the owner to say when to build it, and what a line should show.
 
 ## Adding several tasks in a row
 
