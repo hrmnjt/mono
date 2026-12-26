@@ -48,7 +48,8 @@ looser rule, stop and ask the owner.
      accept loopback addresses only.
 5. **Two kinds of output.** What the app shows its owner, on screens and in
    normal command output, contains their data. What they might paste to a model
-   must not: error messages, logs, `--debug` output, `mono doctor`, `mono report`.
+   must not: error messages, logs, `--debug` output, `mono doctor`, `mono report`,
+   and the line `mono serve` prints for each request.
    - There, name a task by id, a source line by file and line number, and a
      field by name. Show counts and shapes, never values. A calendar file is
      named by its position, and an event by its line in that file.
@@ -60,6 +61,14 @@ looser rule, stop and ask the owner.
      only place values may appear. It is for the owner's eyes, and
      `mono report` never reads it.
    - Never log request bodies or SQL parameters.
+   - The request line is mono's own, and uvicorn's access log stays off: a raw
+     request line can carry data. A line may hold the time of day, the method
+     when it is one of a fixed few, the matched route as the code wrote its
+     pattern (`/tasks/{task_id}/edit`, a mount by its mount path, `-` for no
+     match), the status, the milliseconds, the word `tunnel`, and after those
+     a fixed reason for a refusal or the safe summary of a failure. Nothing in
+     it is taken from the request: never the path, the query string, a header,
+     the host name or the body, and so never a task id either.
 6. **Few dependencies, pinned.** Every runtime dependency runs beside the data.
    Keep to FastAPI, uvicorn, Jinja2 and python-multipart. `uv.lock` is
    committed. Justify any addition in its commit message, and ask first if it
@@ -82,6 +91,7 @@ weaken a test to make a change pass.
 | No network client imported | nothing: there is none | `test_nothing_under_src_imports_a_network_client` |
 | No update from inside the app | nothing: `mono update` is the installer's launcher | `test_the_app_has_no_update_command`, `test_nothing_under_src_starts_another_program` |
 | Safe errors | `mono.core.safe.SafeError`, `record` | `tests/test_leaks.py` |
+| A request line with nothing of what was asked | `mono.web.app.Boundary.line` | the request line tests in `tests/test_leaks.py` |
 | Literal error messages | every `raise` | `test_raised_errors_never_interpolate_values` |
 | Telemetry off | `create_app` | `test_telemetry_is_off_and_cannot_be_switched_on_from_outside` |
 

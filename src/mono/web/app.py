@@ -7,7 +7,10 @@ host name the tunnel publishes, when the owner has set one in the data home.
 """
 
 import re
+from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
+from time import monotonic
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -16,9 +19,10 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import HTMLResponse, PlainTextResponse, Response
+from starlette.routing import Mount
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from mono.core import safe
+from mono.core import clock, safe
 from mono.core.home import read_config
 from mono.tasks import routes
 
@@ -48,48 +52,69 @@ HEADERS = {
 # The script and the styles hold nothing of the owner's, so the browser may keep its
 # copy of those, and only the browser: nothing between it and mono may.
 KEPT = "private, max-age=31536000, immutable"
+STATIC = "/static"
+# The methods a request line names. Any other is a word someone made up, and is not shown.
+METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+ROUTE_WIDTH = 22  # room for the longest route, so the columns of the request lines line up
 _WEB = Path(__file__).parent
 _PARTS = ("tasks", "time", "calendar")  # each part of mono keeps its own templates
 
 
 class Boundary:
-    """The outermost layer: who may ask, who may write, and what an error may say."""
+    """The outermost layer: who may ask, who may write, and what an error may say.
 
-    def __init__(self, app: ASGIApp, home: Path, error_page, tunnel: str | None = None) -> None:
+    It also writes the one line the terminal shows for a request: see `line`.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        home: Path,
+        error_page,
+        tunnel: str | None = None,
+        say: Callable[[str], None] | None = None,
+    ) -> None:
         self.app = app
         self.home = home
         self.error_page = error_page
         self.tunnel = tunnel  # the one other host name mono answers to, if the owner set one
+        self.say = say  # where a request's line goes: the terminal, when mono is served
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
             return await self.app(scope, receive, send)
         if scope["type"] != "http":
             return None  # no websockets here
+        began = monotonic()
         headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]}
         host = headers.get("host", "")
         tunnelled = self.tunnel is not None and host.lower() == self.tunnel
         ours = f"https://{host}" if tunnelled else f"http://{host}"  # a tunnel's pages are https
-        refusal = None
+        refusal, why = None, ""  # `why` is for the request line: a fixed word or two
         if not tunnelled and host.lower().split(":")[0] not in HOSTNAMES:
+            why = "wrong host"
             refusal = PlainTextResponse("mono only answers to 127.0.0.1 and localhost.\n", 421)
         elif tunnelled and not headers.get(ACCESS_TOKEN):
             # A seat belt, not the lock: the tunnel checks the sign-in. This catches a
             # tunnel that was set up with no sign-in in front of it at all.
+            why = "no sign-in token"
             refusal = PlainTextResponse("mono refuses a tunnel with no sign-in before it.\n", 403)
         elif scope["method"] not in ("GET", "HEAD", "POST"):
+            why = "method"
             refusal = PlainTextResponse("Method not allowed.\n", 405)
         elif scope["method"] == "POST" and not _same_site(headers, ours):
+            why = "another site"
             refusal = PlainTextResponse("mono refuses writes that come from another site.\n", 403)
         if refusal is not None:
+            self.line(began, scope, refusal.status_code, tunnelled, f"refused: {why}")
             return await refusal(scope, receive, send)
 
-        started = False
+        started, status, said = False, None, ""
 
         async def guarded_send(message: Message) -> None:
-            nonlocal started
+            nonlocal started, status
             if message["type"] == "http.response.start":
-                started = True
+                started, status = True, message["status"]
                 ours = HEADERS | {"cache-control": KEPT} if _kept(scope, message) else HEADERS
                 extra = [(k.encode(), v.encode()) for k, v in ours.items()]
                 message = {**message, "headers": [*message.get("headers", []), *extra]}
@@ -103,6 +128,44 @@ class Boundary:
             if not started:
                 summary = safe.record(self.home, "web", exc)
                 await self.error_page(500, summary)(scope, receive, guarded_send)
+            # The line says what `safe.record` returned, here or in the app's handler. A
+            # safe error's facts stay off it: a task id in one came from the path.
+            said = exc.message if isinstance(exc, safe.SafeError) else safe.describe(exc)
+        finally:
+            self.line(began, scope, status, tunnelled, said)
+
+    def line(
+        self, began: float, scope: Scope, status: int | None, tunnelled: bool, said: str
+    ) -> None:
+        """One line about a request, for the terminal. Nothing in it is taken from the request.
+
+        It holds the time of day, the method if it is one of a fixed few, the route as this
+        code wrote its pattern (`/tasks/{task_id}/edit`, never the path that was asked for),
+        the status, the milliseconds it took, the word `tunnel` for a request that came by
+        the tunnel's name, and then a refusal's reason or a failure's safe summary, both
+        written in this code. The path, the query, the headers, the host name and the body
+        are not read here, so none of them can be in it, and the line is safe to paste.
+        """
+        if self.say is None:
+            return
+        route = _route(self.app, scope)
+        if route == STATIC and (status or 0) < 400:
+            return  # a static file that was served is not worth a line
+        method = scope["method"] if scope["method"] in METHODS else "OTHER"
+        took = round((monotonic() - began) * 1000)
+        parts = [f"{clock.local(clock.now()):%H:%M:%S}", f"{method:<7}", f"{route:<{ROUTE_WIDTH}}"]
+        parts += [str(status or "-"), f"{took:>4} ms", *(["tunnel"] if tunnelled else []), said]
+        self.say("  ".join(parts).rstrip())
+
+
+def _route(app: ASGIApp, scope: Scope) -> str:
+    """The route a request matched, as the pattern this code wrote. `-` when none did."""
+    route = scope.get("route")
+    if route is None:  # a mount leaves the app it holds in the scope, not itself
+        held, routes = scope.get("endpoint"), getattr(app, "routes", ())
+        route = next((r for r in routes if isinstance(r, Mount) and r.app is held), None)
+    path = getattr(route, "path", None)
+    return path if isinstance(path, str) and path else "-"
 
 
 def static_version() -> str:
@@ -117,7 +180,7 @@ def static_version() -> str:
 def _kept(scope: Scope, message: Message) -> bool:
     """Whether the browser may keep this answer: a static file, asked for by its version."""
     found = message["status"] in (200, 304)
-    return found and scope["path"].startswith("/static/") and scope["query_string"][:2] == b"v="
+    return found and scope["path"].startswith(f"{STATIC}/") and scope["query_string"][:2] == b"v="
 
 
 def tunnel_host(home: Path) -> str | None:
@@ -158,7 +221,7 @@ def _same_site(headers: dict[str, str], ours: str) -> bool:
     return site == "same-origin" or origin == ours
 
 
-def create_app(home: Path) -> Boundary:
+def create_app(home: Path, say: Callable[[str], None] | None = None) -> Boundary:
     app = FastAPI(
         title="mono",
         docs_url=None,  # the stock docs pages load scripts from a CDN
@@ -169,7 +232,7 @@ def create_app(home: Path) -> Boundary:
     folders = [_WEB / "templates", *(_WEB.parent / part / "templates" for part in _PARTS)]
     templates = Jinja2Templates(directory=folders)
     templates.env.globals["static_version"] = static_version
-    app.mount("/static", StaticFiles(directory=_WEB / "static"), name="static")
+    app.mount(STATIC, StaticFiles(directory=_WEB / "static"), name="static")
     # A list is the same few buttons on every row, so a page packs to a twentieth of its
     # size. Through a tunnel that is what leaves this machine, on the slow side of its line.
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
@@ -191,13 +254,22 @@ def create_app(home: Path) -> Boundary:
         return error_page(500, safe.record(home, "web", exc))
 
     app.include_router(routes.router(home, templates))
-    return Boundary(app, home, error_page, tunnel_host(home))
+    return Boundary(app, home, error_page, tunnel_host(home), say)
+
+
+def _print(line: str) -> None:
+    with suppress(OSError):  # a terminal that has gone away must not break the request
+        print(line, flush=True)  # at once, into a log file too
 
 
 def server(home: Path, port: int) -> uvicorn.Server:
-    """A server bound to HOST. No access log: request lines stay out of the terminal."""
+    """A server bound to HOST. No access log: the server's request lines stay out of the terminal.
+
+    A request line as the server would print it can carry data. What the terminal shows
+    for a request is mono's own line, `Boundary.line`, which holds nothing that was asked.
+    """
     config = uvicorn.Config(
-        create_app(home),
+        create_app(home, _print),
         host=HOST,
         port=port,
         access_log=False,
