@@ -483,3 +483,40 @@ src/mono/
   cli.py   the commands
   demo.py  the invented data
 ```
+
+## Commenting on the pages
+
+To work on how mono looks and feels, a comment can be written on any part of
+any page, on invented data. This is a development tool in `tools/feedback`
+and no part of mono: nothing under `src/mono` knows it is there.
+
+```sh
+uv run python -m tools.feedback ~/mono-feedback
+```
+
+The folder is a new or empty one outside every repository. The tool builds
+the invented demo in it, imports its tasks, and serves mono on it at
+`http://127.0.0.1:8322/`, beside a mono of your own on its usual port. It
+only ever serves a demo it made itself: it takes no data home, does not read
+`MONO_HOME`, and refuses any other folder. Given the same folder again, it
+carries on with the demo and the comments as they were left.
+
+Every page is mono's own, with a button in the corner.
+
+- Press `!`, or the button. A box opens to type in.
+- Click anything on the page to say what the comment is about. While the box
+  is open a click points and presses nothing, and no key reaches mono.
+- Enter saves. Shift+Enter starts a new line. Esc closes the box and keeps
+  what was typed.
+
+`/feedback/comments` lists them. Remove the ones not wanted, and "Copy all"
+puts the rest on the clipboard, to paste to the model that works on the
+code. They are also in `feedback/comments.jsonl` in that folder.
+
+A comment holds the words typed into it and where it was made: the page, the
+element's tags, ids and classes, the id of the task in that row, the window's
+size, and the keys pressed before it outside any text box. It never holds
+what the page said.
+
+Its tests are `tests/test_feedback.py`, and `tests/test_feedback_browser.py`
+for the box itself, which is opt-in like the other browser check.
