@@ -17,7 +17,7 @@
   // empty the page is drawn again from what the app then says.
   const line = []; // writes not yet answered: {url, body, id}
   const gone = new Set(); // tasks whose rows are hidden until the app has answered for them
-  const late = []; // keys that wait for the page to be as the app has it
+  const late = []; // keys that leave this page, waiting until it is as the app has it
   let working = false; // the line is being sent
   let stale = false; // the app has had a write since the page was drawn
   const PATIENCE = 20000; // milliseconds to wait for an answer before saying there was none
@@ -26,6 +26,15 @@
   const typing = (el) => el instanceof Element && el.matches("input, select, textarea");
   const here = () => location.pathname + location.search;
   const asking = () => Boolean(document.querySelector(".htmx-request")); // htmx awaits a page
+
+  // Whether something is being filled in: the focus is in a box, or on the button of a
+  // form that has one. A page drawn again at that moment would take away what was typed.
+  function filling() {
+    const at = document.activeElement;
+    const form = at && at.closest("form");
+    const boxes = "input:not([type=hidden]), select, textarea";
+    return typing(at) || Boolean(form && form.querySelector(boxes));
+  }
 
   // Mark the focused row. After an action the row is gone, so the same index
   // is now the next row: the focus moves on by itself.
@@ -143,6 +152,7 @@
     try {
       while ((line.length || stale) && !asking()) {
         if (!line.length) {
+          if (filling()) break; // the page is drawn when that is over
           stale = false;
           const asked = here();
           const answer = await fetch(asked, { signal: AbortSignal.timeout(PATIENCE) });
@@ -177,15 +187,27 @@
     working = false;
     paint();
     // The page is as the app has it. The keys that waited for that go now, until one
-    // of them asks for a page.
-    while (late.length && !line.length && !asking()) press(late.shift());
+    // of them asks for a page. Once a box is open, the rest were meant as text for it.
+    while (late.length && !line.length && !asking()) {
+      if (typing(document.activeElement)) late.length = 0;
+      else act(late.shift());
+    }
   }
 
   // Put a page the app sent in place of this one, if this is still the page it is.
   // When the page was turned meanwhile, it is the new one that has to be asked for.
+  // And a box is never taken away from under what is being typed in it: the page
+  // waits until that is over.
   function draw(page, address) {
-    if (address === here()) htmx.swap(document.body, page, { swapStyle: "innerHTML" });
-    else stale = true;
+    if (address !== here() || filling()) {
+      stale = true;
+      return;
+    }
+    // htmx would first visit every element of the old page to undo what it had set up
+    // there. Nothing it sets up here outlives its element, and on a list of hundreds
+    // of rows the visit takes longer than drawing the new page. So the old page goes first.
+    document.body.replaceChildren();
+    htmx.swap(document.body, page, { swapStyle: "innerHTML" });
   }
 
   // The app answered, but not that the write was done. Show what it said, as htmx
@@ -215,6 +237,11 @@
   document.addEventListener("htmx:beforeRequest", () => {
     if (working) stale = true;
   });
+  // When the filling in is over, the page that waited for it is drawn. By the time this
+  // runs the focus has settled, so going from one box to the next keeps it waiting.
+  document.addEventListener("focusout", () => {
+    if (stale) setTimeout(work);
+  });
   // When htmx has its answer, or has given up asking, the line goes on.
   document.addEventListener("htmx:afterOnLoad", work);
   document.addEventListener("htmx:sendAbort", work);
@@ -227,10 +254,8 @@
 
   // --- the keys ---------------------------------------------------------------------
 
-  // What a key does. False when it does nothing here. A decision about the focused row
-  // is taken at once. A key that turns the page or opens a box to type in needs the
-  // page as the app has it, so while anything is on its way it waits its turn.
-  function press(key) {
+  // What a key does, done now. False when it does nothing here.
+  function act(key) {
     const row = rows()[index];
     const control = row && row.querySelector(`[data-key="${CSS.escape(key)}"]`);
     if (key === "j") index += 1;
@@ -240,18 +265,40 @@
     else if (key === "C") click("#stop");
     else if (key === "a") nextArea();
     else if (key === "?") click("#help summary");
-    else if (control && control.type === "submit") control.click();
-    else if (!["h", "l", "n"].includes(key) && !control) return false;
-    else if (working || line.length || asking()) late.push(key);
     else if (key === "h") turn(-1);
     else if (key === "l") turn(1);
     else if (key === "n") {
       wantsAddBox = !focusAddBox();
       if (wantsAddBox) click('nav.pages a[href="/today"]');
-    } else if (control.hasAttribute("data-pick")) pickDay(row);
+    } else if (!control) return false;
+    else if (control.hasAttribute("data-pick")) pickDay(row);
     else control.click();
     paint();
     return true;
+  }
+
+  // Whether a key leaves this page: for another list, for the add box when that is on
+  // another page, or by a link in the focused row, such as the one to its edit form.
+  function leaves(key) {
+    if (key === "n") return !document.getElementById("add");
+    const row = rows()[index];
+    const control = row && row.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    return key === "h" || key === "l" || Boolean(control && control.matches("a"));
+  }
+
+  // A key that was pressed. A decision about the focused row is taken at once, and a
+  // box on this page opens at once: what is typed next is then text, whatever is still
+  // on its way. A key that leaves the page needs the page as the app has it first, so
+  // while anything is on its way it waits its turn. From then until the page has turned,
+  // only more keys of that kind are taken, to follow it in order. Any other key would be
+  // about a page that is going, or about one nobody has seen yet.
+  function press(key) {
+    if (leaves(key)) {
+      if (!working && !line.length && !asking()) return act(key);
+      late.push(key);
+      return true;
+    }
+    return !late.length && !asking() && act(key);
   }
 
   document.addEventListener("keydown", (event) => {
