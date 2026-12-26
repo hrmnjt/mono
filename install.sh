@@ -148,6 +148,39 @@ if [ "${1-}" = update ]; then
     exec sh "$dir/install.sh" "$@"
 fi
 
+# Whether a folder is a checkout of mono: its project is mono, and the code is
+# beside it.
+is_checkout() {
+    [ -d "$1/src/mono" ] && [ -f "$1/pyproject.toml" ] &&
+        sed -n '/^\[project\]/,/^\[/p' "$1/pyproject.toml" |
+        grep -Eq '^name[[:space:]]*=[[:space:]]*"mono"'
+}
+
+# "mono dev", typed inside a checkout of mono, is that checkout's: the code that
+# is checked out, on invented data, with the comment button when it has one. It
+# is the only thing of a checkout that this command runs, and it never opens a
+# data home. Anywhere else "dev" is the app's, as the rest is.
+if [ "${1-}" = dev ]; then
+    folder=$(pwd)
+    while [ -n "$folder" ]; do
+        if is_checkout "$folder"; then
+            command -v uv >/dev/null 2>&1 || {
+                echo 'mono: a checkout is run with uv, and uv was not found' >&2
+                exit 1
+            }
+            shift
+            cd "$folder" || exit 1
+            if [ -f tools/feedback/__main__.py ]; then
+                exec uv run python -m tools.feedback "$@"
+            fi
+            exec uv run mono dev "$@"
+        fi
+        [ "$folder" != / ] || break
+        folder=${folder%/*}
+        folder=${folder:-/}
+    done
+fi
+
 exec "$dir/app/bin/mono" "$@"
 EOF
 }

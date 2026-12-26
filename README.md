@@ -74,14 +74,19 @@ start `mono serve` again.
 
 The `mono` command it writes is a small launcher. `mono update` is the
 installer's: it fetches `main` and installs it again, when you type it.
-Everything else goes to the app, which makes no request, checks for nothing,
-and does not know how to update.
+`mono dev`, typed inside a checkout of mono, runs that checkout: the branch
+that is checked out there, served on invented data, with the comment button
+when the checkout has it (see "Commenting on the pages"). Everything else
+goes to the app, which makes no request, checks for nothing, and does not
+know how to update.
 
 Keep the two apart, and open your data home with the installed `mono` only.
 A checkout may be on a branch that changes the store in a way `main` does not
 know yet, and a store written by a newer mono is refused by an older one. So
 from here on `uv run mono …` is this folder, on invented data, and a bare
-`mono …` is the installed one, on yours.
+`mono …` is the installed one, on yours. `mono dev` inside a checkout is the
+one thing of a checkout that the installed command runs, and it never opens a
+data home.
 
 ## Try it on invented data
 

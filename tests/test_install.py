@@ -258,6 +258,66 @@ def test_the_installer_stops_before_it_changes_anything(tmp_path):
     assert not share.exists()
 
 
+def test_mono_dev_typed_in_a_checkout_is_that_checkout_and_anywhere_else_the_app(tmp_path):
+    remote = a_remote(tmp_path)
+    env = places(tmp_path, remote)
+    launcher = Path(env["MONO_INSTALL_BIN"]) / "mono"
+    done = run(SH, remote / "install.sh", **env)
+    assert done.returncode == 0, done.stderr
+
+    # Folders that are, and are not, a checkout of mono. None of them holds any code.
+    mono = '[project]\nname = "mono"\n'
+    other = '[project]\nname = "other"\n\n[tool.x]\nname = "mono"\n'
+    commented, plain = tmp_path / "commented", tmp_path / "plain"
+    unlike, bare = tmp_path / "unlike", tmp_path / "bare"
+    for folder, project in ((commented, mono), (plain, mono), (unlike, other), (bare, mono)):
+        (folder / "docs" / "deep").mkdir(parents=True)
+        (folder / "pyproject.toml").write_text(project)
+        if folder != bare:  # a project of that name with no code beside it is not a checkout
+            (folder / "src" / "mono").mkdir(parents=True)
+    (commented / "tools" / "feedback").mkdir(parents=True)
+    (commented / "tools" / "feedback" / "__main__.py").write_text("")
+
+    # A uv that only notes where it was run and what it was asked: nothing is served here.
+    aside, noted = a_tool_that_only_notes(tmp_path / "aside", "uv", code=0), tmp_path / "noted"
+    path = f"{aside}{os.pathsep}{os.environ['PATH']}"
+
+    def typed(where: Path, *words: str) -> tuple[subprocess.CompletedProcess, list[str] | None]:
+        """What came of `mono WORDS` typed in a folder, and what uv was asked, if it was."""
+        noted.unlink(missing_ok=True)
+        done = run(launcher, *words, cwd=where, PATH=path, NOTED=str(noted))
+        return done, noted.read_text().splitlines() if noted.exists() else None
+
+    # In a checkout, from any folder of it: that checkout, with its comments when it has them.
+    for where in (commented, commented / "docs" / "deep", commented / "src" / "mono"):
+        done, asked = typed(where, "dev", "--reset", "--port", "9")
+        assert done.returncode == 0, done.stderr
+        assert Path(asked[0]).resolve() == commented.resolve()  # run in the checkout's own folder
+        assert asked[1:] == ["run", "python", "-m", "tools.feedback", "--reset", "--port", "9"]
+    done, asked = typed(plain / "docs" / "deep", "dev", "--reset")
+    assert Path(asked[0]).resolve() == plain.resolve()
+    assert asked[1:] == ["run", "mono", "dev", "--reset"]
+
+    # Anywhere else `dev` is the installed app's own, and no checkout is run.
+    for where in (unlike, unlike / "docs" / "deep", bare, tmp_path):
+        done, asked = typed(where, "dev", "--help")
+        assert asked is None
+        assert done.returncode == 0 and "usage: mono dev" in done.stdout
+
+    # `dev` is the only word that reaches a checkout. Every other one is the installed app.
+    for words in ("--help", "serve --help", "tasks --help", "--debug dev --help"):
+        done, asked = typed(commented, *words.split())
+        assert asked is None
+        assert done.returncode == 0 and "usage: mono" in done.stdout
+
+    # With no uv to run a checkout with, it says so and starts nothing.
+    (tmp_path / "few").mkdir()
+    for tool in ("sed", "grep"):  # what the launcher itself uses, and nothing else
+        (tmp_path / "few" / tool).symlink_to(shutil.which(tool))
+    done = run(launcher, "dev", cwd=commented, PATH=str(tmp_path / "few"))
+    assert done.returncode == 1 and "uv was not found" in done.stderr
+
+
 def test_the_repository_is_named_once_in_the_installer_and_in_the_readme_s_install_line():
     _, owner, name = named().removeprefix("https://").split("/")
     script, readme = (REPO / "install.sh").read_text(), (REPO / "README.md").read_text()

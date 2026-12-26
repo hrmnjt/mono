@@ -131,11 +131,12 @@ Conventions that follow from the rules:
 - **The installer is not the app, and `mono update` is the installer's.**
   `install.sh` lives outside `src/mono`. It runs `git` and `uv`, and fetches
   from the network when the owner runs it. It also owns the `mono` command on
-  `PATH`: a launcher that hands `mono update` to the installer and everything
-  else to the app. Nothing under `src/mono` fetches, runs `git` or `uv` or any
-  other program, or knows how to update. Rule 4's "no update checks" stands as
-  written: nothing checks by itself, and an update happens only when the owner
-  types it, by code outside the app.
+  `PATH`: a launcher that hands `mono update` to the installer, `mono dev`
+  typed inside a checkout to that checkout, on invented data only, and
+  everything else to the app. Nothing under `src/mono` fetches, runs `git` or
+  `uv` or any other program, or knows how to update. Rule 4's "no update
+  checks" stands as written: nothing checks by itself, and an update happens
+  only when the owner types it, by code outside the app.
 - **What is installed is `main`, never a checkout.** The owner's data home
   is opened by that copy, and your own checks use `mono dev`. Where `main` is
   fetched from is the one constant in `install.sh` that rule 2 allows.
