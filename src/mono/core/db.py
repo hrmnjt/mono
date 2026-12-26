@@ -101,6 +101,9 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "CREATE INDEX spans_by_start ON spans (start)",
         "CREATE UNIQUE INDEX one_clock_runs ON spans ((stop IS NULL)) WHERE stop IS NULL",
     ),
+    (  # 4: every page asks what has been undone, and the log it asks only ever grows
+        "CREATE INDEX changes_by_undoes ON changes (undoes) WHERE undoes IS NOT NULL",
+    ),
 )
 
 

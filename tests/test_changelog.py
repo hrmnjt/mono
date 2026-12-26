@@ -215,6 +215,59 @@ def test_any_run_of_decisions_undos_and_redos_walks_one_line_of_states(conn, see
     assert redos > 0  # the walk did reach redo
 
 
+# --- the log only grows, and every page asks it what has been undone -----------------------
+
+
+def work(conn, ask) -> int:
+    """How much SQLite did to answer, counted in steps of its own machine."""
+    done = 0
+
+    def step() -> int:
+        nonlocal done
+        done += 1
+        return 0
+
+    conn.set_progress_handler(step, 20)
+    try:
+        ask()
+    finally:
+        conn.set_progress_handler(None, 0)
+    return done
+
+
+@pytest.mark.parametrize("ask", ["a page", "undo"])
+def test_what_is_asked_of_the_log_takes_no_longer_as_the_log_grows(tmp_path, run, ask):
+    took = {}
+    for past in (30, 900):  # decisions made long ago, on another task, some of them undone
+        home = tmp_path / f"after-{past}"
+        assert run("init", home=home).code == 0
+        with db.session(home) as conn:
+            other = make(conn, "Decided over and over")
+            for n in range(past):
+                store.act(conn, other, ("tomorrow", "week", "park")[n % 3], CLI)
+                if n % 4 == 0:
+                    store.undo(conn, CLI)
+                if n % 8 == 0:
+                    store.redo(conn, CLI)
+            # Then the same last few things in both: four tasks, three moved, one move undone.
+            shown = [make(conn, f"Shown {n}", do_on=TODAY) for n in range(4)]
+            for task in shown[:3]:
+                store.act(conn, task, "tomorrow", CLI)
+            store.undo(conn, CLI)
+            tasks = [store.get(conn, task) for task in shown]
+            assert [row.moved for row in store.rows(conn, tasks, TODAY)] == [1, 1, 0, 0]
+            assert store.redoable(conn) is not None
+            if ask == "a page":  # each row's moves, and whether there is a redo to offer
+                asked = lambda conn=conn, tasks=tasks: (  # noqa: E731
+                    store.rows(conn, tasks, TODAY),
+                    store.redoable(conn),
+                )
+            else:  # which decision is the latest that still stands, and then undoing it
+                asked = lambda conn=conn: store.undo(conn, CLI)  # noqa: E731
+            took[past] = work(conn, asked)
+    assert took[30] > 0 and took[900] <= took[30] * 2, took
+
+
 def test_a_task_whose_creation_is_undone_is_void_and_gone_from_view(conn):
     task_id = store.add(conn, "A slip of the keys", "work", CLI)
     store.undo(conn, CLI)

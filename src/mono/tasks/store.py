@@ -21,9 +21,14 @@ FIELDS = (
     "series", "tags", "source", "source_key", "closed_on",
 )  # fmt: skip
 # A group is undone while an undo of it stands. A redo is logged as the undo of that
-# undo, and from then on the undo no longer stands.
-_UNDOES = "SELECT undoes FROM changes WHERE undoes IS NOT NULL"
-_NOT_UNDONE = f"grp NOT IN ({_UNDOES} AND grp NOT IN ({_UNDOES}))"
+# undo, and from then on the undo no longer stands. Both conditions are about one row of
+# `changes` and look up what undoes its group by the log's index on `undoes`, so they
+# cost the same however long the log has grown.
+_TAKEN_BACK = "EXISTS (SELECT 1 FROM changes AS later WHERE later.undoes = {of}.grp)"
+_UNDONE = (
+    "EXISTS (SELECT 1 FROM changes AS undo WHERE undo.undoes = changes.grp "
+    f"AND NOT {_TAKEN_BACK.format(of='undo')})"
+)
 
 
 class NoSuchTask(SafeError):
@@ -169,7 +174,7 @@ def undo(conn, source: str) -> Undone | None:
     Returns the decision that was undone, or None when there is nothing left.
     """
     latest = conn.execute(
-        f"SELECT grp FROM changes WHERE undoes IS NULL AND {_NOT_UNDONE} ORDER BY seq DESC LIMIT 1"
+        f"SELECT grp FROM changes WHERE undoes IS NULL AND NOT {_UNDONE} ORDER BY seq DESC LIMIT 1"
     ).fetchone()
     if latest is None:
         return None
@@ -183,16 +188,20 @@ def redoable(conn) -> str | None:
     It is the latest undo that still stands, and only while no decision has been
     made after it: a new decision is the end of what can be put back.
     """
-    latest = conn.execute(
-        "SELECT grp, MAX(seq) AS last FROM changes "
-        "WHERE undoes IN (SELECT grp FROM changes WHERE undoes IS NULL) "  # it undid a decision
-        f"AND grp NOT IN ({_UNDOES}) "  # and has not been taken back itself
-        "GROUP BY grp ORDER BY last DESC LIMIT 1"
+    # So it can only be among what was logged after the latest decision. Every page asks
+    # this, and that end of the log is short however long the log is.
+    decided = conn.execute(
+        "SELECT seq FROM changes WHERE undoes IS NULL ORDER BY seq DESC LIMIT 1"
     ).fetchone()
-    if latest is None:
-        return None
-    since = "SELECT 1 FROM changes WHERE undoes IS NULL AND seq > ? LIMIT 1"
-    return None if conn.execute(since, (latest["last"],)).fetchone() else latest["grp"]
+    latest = conn.execute(
+        "SELECT grp FROM changes WHERE seq > ? "
+        # It undid a decision, and has not been taken back itself.
+        "AND EXISTS (SELECT 1 FROM changes AS was WHERE was.grp = changes.undoes "
+        f"AND was.undoes IS NULL) AND NOT {_TAKEN_BACK.format(of='changes')} "
+        "ORDER BY seq DESC LIMIT 1",
+        (decided["seq"] if decided else 0,),
+    ).fetchone()
+    return latest["grp"] if latest else None
 
 
 def redo(conn, source: str) -> Undone | None:
@@ -427,10 +436,13 @@ def deadline_in(task: Task, today: date) -> int | None:
 
 def rows(conn, tasks: list[Task], today: date) -> list[Row]:
     """Tasks with what a row shows beside the text."""
+    # Only these tasks' own changes are read, by the log's index on the task.
     moved = dict(
         conn.execute(
             "SELECT task_id, COUNT(*) FROM changes "
-            f"WHERE kind IN ('move', 'park') AND {_NOT_UNDONE} GROUP BY task_id"
+            "WHERE task_id IN (SELECT value FROM json_each(?)) "
+            f"AND kind IN ('move', 'park') AND NOT {_UNDONE} GROUP BY task_id",
+            (json.dumps([task.id for task in tasks]),),
         ).fetchall()
     )
     return [
