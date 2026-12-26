@@ -223,19 +223,27 @@ def session(home: Path) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+def copy(home: Path, target: Path) -> None:
+    """A consistent copy of the store in a file, through SQLite's backup API.
+
+    It is whole even while a server is writing to the store.
+    """
+    target.touch(mode=0o600)  # for the owner alone, whatever the process allows by default
+    source = _connect(home / DB_FILE)
+    made = sqlite3.connect(target)
+    try:
+        source.backup(made)
+    finally:
+        made.close()
+        source.close()
+
+
 def backup(home: Path, label: str = "mono") -> Path:
     """A consistent copy in backups/, through SQLite's backup API. Keeps the last 30."""
     folder = home / BACKUP_DIR
     folder.mkdir(mode=0o700, exist_ok=True)
     target = folder / f"{label}-{clock.now().strftime(_STAMP)}.db"
-    target.touch(mode=0o600)  # for the owner alone, whatever the process allows by default
-    source = _connect(home / DB_FILE)
-    copy = sqlite3.connect(target)
-    try:
-        source.backup(copy)
-    finally:
-        copy.close()
-        source.close()
+    copy(home, target)
     if label == "mono":
         for old in sorted(folder.glob("mono-*.db"))[:-KEEP_BACKUPS]:
             old.unlink()
