@@ -1,12 +1,18 @@
 """The demo generator: seeded, complete, and shaped like the real notes are said to be."""
 
 import hashlib
+import os
 import re
+import tempfile
 from pathlib import Path
+
+import pytest
 
 from mono import demo as generator
 from mono.core import db
+from mono.core.home import in_git_work_tree
 from mono.tasks import importer, store
+from mono.web import app as web
 from tests.conftest import TODAY
 
 
@@ -111,3 +117,126 @@ def test_every_page_has_something_on_it_after_the_import(demo, run):
         ]
         assert len(soon) == 2
     assert run("doctor", home=home).code == 0
+
+
+# --- `mono dev`: the same invented data, in a temp folder of its own, imported and served ---
+
+
+@pytest.fixture
+def dev(tmp_path, monkeypatch):
+    """Where `mono dev` keeps its data, moved into this test's folder; nothing really serves."""
+    folder, served = tmp_path / "scratch", []
+
+    class Server:
+        def __init__(self, home: Path, port: int) -> None:
+            served.append((home, port))
+
+        def run(self) -> None:
+            pass
+
+    monkeypatch.setattr(generator, "scratch", lambda: folder)
+    monkeypatch.setattr(web, "server", Server)
+    return folder, served
+
+
+def open_tasks(home: Path) -> int:
+    with db.session(home) as conn:
+        return sum(len(found) for found in store.lists(conn, TODAY).values())
+
+
+def test_dev_builds_imports_and_serves_in_one_step(dev, run):
+    folder, served = dev
+    result = run("dev")
+    assert result.code == 0
+    assert served == [(folder / "home", web.DEV_PORT)]
+    assert web.DEV_PORT != web.DEFAULT_PORT  # it never meets a mono that serves a real data home
+    assert f"export MONO_HOME={folder / 'home'}" in result.out
+    assert f"http://127.0.0.1:{web.DEV_PORT}/" in result.out
+    with db.session(folder / "home") as conn:  # the notes are in: every list has a row
+        assert all(store.lists(conn, TODAY).values())
+        assert conn.execute("SELECT count(*) FROM changes WHERE source = 'import'").fetchone()[0]
+    assert run("doctor", home=folder / "home").code == 0
+    assert run("dev", "--port", "8400").code == 0
+    assert served[-1] == (folder / "home", 8400)
+
+
+def test_dev_keeps_what_was_changed_until_it_is_asked_for_fresh_data(dev, run):
+    folder, _ = dev
+    assert run("dev").code == 0
+    before = open_tasks(folder / "home")
+    assert (
+        run("tasks", "add", "Sharpen the pencils", "--area", "work", home=folder / "home").code == 0
+    )
+    assert run("dev").code == 0
+    assert open_tasks(folder / "home") == before + 1
+    assert run("dev", "--fresh").code == 0
+    assert open_tasks(folder / "home") == before
+
+
+def test_dev_never_reads_or_touches_a_real_data_home(dev, home, run, monkeypatch):
+    folder, served = dev
+    kept = {path.name: path.read_bytes() for path in home.iterdir() if path.is_file()}
+    monkeypatch.setenv("MONO_HOME", str(home))
+    assert run("dev").code == 0
+    assert served == [(folder / "home", web.DEV_PORT)]
+    refused = run("dev", home=home)  # named outright, it is refused, not ignored
+    assert refused.code == 2 and "--home" in refused.err
+    assert len(served) == 1
+    assert kept == {path.name: path.read_bytes() for path in home.iterdir() if path.is_file()}
+
+
+def test_dev_leaves_alone_a_folder_that_is_not_its_owners(dev, tmp_path, run, monkeypatch):
+    folder, served = dev
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "kept").write_text("x")
+    folder.symlink_to(elsewhere, target_is_directory=True)  # a link someone put in its place
+    for argv in (("dev",), ("dev", "--fresh")):
+        refused = run(*argv)
+        assert refused.code == 2 and "not a folder of yours" in refused.err
+    assert folder.is_symlink() and [path.name for path in elsewhere.iterdir()] == ["kept"]
+    folder.unlink()
+
+    assert run("dev").code == 0  # a real folder, and then it is someone else's
+    me = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: me + 1)
+    for argv in (("dev",), ("dev", "--fresh")):
+        refused = run(*argv)
+        assert refused.code == 2 and "not a folder of yours" in refused.err
+    assert (folder / "home" / "config.toml").is_file()
+    assert len(served) == 1
+
+
+def test_a_dev_build_that_stops_part_way_leaves_nothing_behind(dev, run, monkeypatch):
+    folder, served = dev
+
+    def stop(conn, planned):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(importer, "apply", stop)
+    assert run("dev").code == 130
+    assert not folder.exists() and not served
+
+
+def test_dev_data_from_a_newer_mono_is_not_opened_and_fresh_replaces_it(dev, run):
+    folder, served = dev
+    assert run("dev").code == 0
+    with db.session(folder / "home") as conn:
+        conn.execute("PRAGMA user_version = 999")
+    refused = run("dev")
+    assert refused.code == 2 and "mono dev --fresh" in refused.err
+    assert len(served) == 1
+    assert run("dev", "--fresh").code == 0
+    assert len(served) == 2
+
+    (folder / "home" / "config.toml").unlink()  # a folder that is there and is no data home
+    refused = run("dev")
+    assert refused.code == 2 and "mono dev --fresh" in refused.err
+
+
+def test_the_dev_folder_is_a_temp_folder_that_belongs_to_this_copy_of_the_code():
+    folder = generator.scratch()
+    assert folder.parent == Path(tempfile.gettempdir())
+    assert folder.name.startswith(f"mono-dev-{os.getuid()}-")
+    assert folder == generator.scratch()
+    assert not in_git_work_tree(folder)

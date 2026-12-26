@@ -24,6 +24,7 @@ from mono.tasks import routes
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8321
+DEV_PORT = 8322  # `mono dev`, so it never meets a mono that serves a real data home
 HOSTNAMES = frozenset({"127.0.0.1", "localhost"})
 # The header Cloudflare Access adds to every request it lets through to a tunnel.
 ACCESS_TOKEN = "cf-access-jwt-assertion"
