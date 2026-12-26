@@ -12,6 +12,7 @@ To use a browser that is already on the machine, put its path in MONO_TEST_BROWS
 Without Playwright or without a browser, every test here is skipped and says why.
 """
 
+import asyncio
 import os
 import re
 import threading
@@ -64,6 +65,18 @@ def browser():
     started.stop()
 
 
+class Late:
+    """The app, answering late: what a tunnel, or a phone far from home, makes of it."""
+
+    def __init__(self, app) -> None:
+        self.app, self.seconds = app, 0.0
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http":
+            await asyncio.sleep(self.seconds)
+        await self.app(scope, receive, send)
+
+
 @pytest.fixture
 def site(demo):
     """The real server, on a free loopback port, with the demo's tasks imported."""
@@ -71,6 +84,7 @@ def site(demo):
     with db.session(home) as conn:
         importer.apply(conn, importer.plan(conn, importer.settings(home)))
     server = web.server(home, port=0)
+    late = server.config.app = Late(server.config.app)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     patience = time.monotonic() + 10
@@ -83,7 +97,10 @@ def site(demo):
         server.should_exit = True
         thread.join(timeout=10)
 
-    yield SimpleNamespace(url=f"http://{web.HOST}:{port}", stop=stop)
+    def answer_after(seconds: float) -> None:
+        late.seconds = seconds
+
+    yield SimpleNamespace(url=f"http://{web.HOST}:{port}", stop=stop, answer_after=answer_after)
     stop()
 
 
@@ -147,6 +164,16 @@ def tab_count(page, name: str) -> int:
     return int(page.locator(f'nav.pages a[href="/{name}"] .count').inner_text())
 
 
+def expect_tab(page, name: str, count: int) -> None:
+    """The count beside a list's name. It is the app's own, so it waits for the app's answer."""
+    expect(page.locator(f'nav.pages a[href="/{name}"] .count')).to_have_text(str(count))
+
+
+def caught_up(page) -> None:
+    """Wait until everything the keys decided has reached the app and the page shows it."""
+    expect(page.locator("html.sending")).to_have_count(0)
+
+
 def flash(page):
     return page.locator(".flash[role=status]")
 
@@ -200,9 +227,10 @@ def test_one_key_decides_the_focused_row_and_the_focus_moves_on(page):
         page.keyboard.press(key)
         expect_left(page, start - gone)
         expect(page).to_have_url("/comb")
-    assert tab_count(page, "today") == before["today"] + 1  # t
-    assert tab_count(page, "later") == before["later"] + 2  # w and m
-    assert tab_count(page, "someday") == before["someday"] + 1  # s
+    expect_tab(page, "today", before["today"] + 1)  # t
+    expect_tab(page, "later", before["later"] + 2)  # w and m
+    expect_tab(page, "someday", before["someday"] + 1)  # s
+    caught_up(page)
     page.goto("/closed")
     closed = page.locator(".row")
     expect(closed.filter(has_text=texts[4]).locator(".when").first).to_contain_text("done")
@@ -234,12 +262,99 @@ def test_a_held_key_acts_once(page):
 
 
 def test_two_keys_with_no_pause_never_act_on_the_same_row_twice(page):
+    start, later = left(page), tab_count(page, "later")
+    page.keyboard.press("w")
+    page.keyboard.press("w")
+    expect_left(page, start - 2)  # the first row went with its key, so the second has the next
+    caught_up(page)
+    expect_tab(page, "comb", start - 2)
+    expect_tab(page, "later", later + 2)
+    expect(flash(page)).to_have_count(0)  # nothing was sent for a row that had gone
+
+
+def test_a_decision_shows_at_once_however_late_the_app_answers(page, site):
     start = left(page)
-    page.keyboard.press("w")
-    page.keyboard.press("w")
-    page.wait_for_timeout(400)
-    assert left(page) in (start - 1, start - 2)  # the second may come while the page waits
-    expect(flash(page)).to_have_count(0)  # and is then dropped, not sent for a row that is gone
+    texts = page.locator(".row .text").all_inner_texts()
+    site.answer_after(1.5)
+    page.keyboard.press("d")
+    # Long before the app has answered: the row is gone, the next has the focus, and the
+    # count of what is left has moved.
+    expect(page.locator(".row.focus .text")).to_have_text(texts[1], timeout=300)
+    expect(page.locator("#left")).to_have_text(str(start - 1), timeout=300)
+    expect(page.locator(".row:visible .text").first).to_have_text(texts[1], timeout=300)
+    assert tab_count(page, "comb") == start  # the app's own count has not come yet
+    expect(page.locator("#sending")).to_have_css("opacity", "1")  # and after a while it says so
+    expect_tab(page, "comb", start - 1)
+    caught_up(page)
+    expect(page.locator(".row .text").first).to_have_text(texts[1])  # the page as the app has it
+    expect(page.locator("#sending")).to_have_css("opacity", "0")
+
+
+def test_keys_pressed_before_the_app_answers_all_land_in_the_order_they_were_pressed(page, site):
+    start = left(page)
+    later, someday = tab_count(page, "later"), tab_count(page, "someday")
+    texts = page.locator(".row .text").all_inner_texts()
+    site.answer_after(0.25)
+    for key in "dwsu":  # done, in a week, someday, and then: undo that last one
+        page.keyboard.press(key)
+    expect_left(page, start - 3)  # three rows went, each with its own key
+    caught_up(page)
+    expect(flash(page)).to_have_text(f"Undid park: “{texts[2]}”.")  # the undo came last
+    expect_left(page, start - 2)
+    expect(page.locator(".row .text").first).to_have_text(texts[2])  # and that row is back
+    expect_tab(page, "later", later + 1)
+    expect_tab(page, "someday", someday)
+    site.answer_after(0)
+    page.goto("/closed")
+    done = page.locator(".row").filter(has_text=texts[0])
+    expect(done.locator(".when").first).to_contain_text("done")
+
+
+def test_a_key_that_turns_the_page_waits_for_what_is_on_its_way(page, site):
+    start = left(page)
+    site.answer_after(0.25)
+    page.keyboard.press("d")
+    page.keyboard.press("l")  # pressed while the decision is still on its way
+    page.keyboard.press("n")  # and so is this one, which opens a box to type in
+    expect(page).to_have_url("/today")
+    expect_tab(page, "comb", start - 1)  # the decision reached the app before the page turned
+    expect(page.locator("#add")).to_be_focused()
+    caught_up(page)
+
+
+def test_a_double_click_decides_one_row(page):
+    start = left(page)
+    page.locator(".row.focus button[value=done]").dblclick()
+    expect_left(page, start - 1)
+    caught_up(page)
+    expect_tab(page, "comb", start - 1)  # the second click did not reach the row that moved up
+
+
+def test_a_row_the_app_keeps_in_the_list_comes_back(page):
+    page.goto("/later")
+    expect(page.locator(".row.focus")).to_have_count(1)
+    rows, first = page.locator(".row").count(), page.locator(".row.focus .text").inner_text()
+    assert rows > 2
+    page.keyboard.press("m")  # in a month: still later, so still in this list
+    caught_up(page)
+    expect(page.locator(".row:visible")).to_have_count(rows)
+    expect(page.locator(".row .text").filter(has_text=first).first).to_be_visible()
+    expect(page.locator(".row.focus")).to_have_count(1)
+    expect(flash(page)).to_have_count(0)
+
+
+def test_an_answer_that_is_not_done_is_shown_as_the_page_it_is(page, demo, errors):
+    with db.session(demo[0]) as conn:
+        conn.execute("ALTER TABLE tasks RENAME COLUMN text TO body")  # every write now fails
+    page.keyboard.press("d")
+    page.keyboard.press("d")
+    expect(page.locator("main.error")).to_contain_text("unexpected")
+    expect(page.locator("main.error")).to_contain_text("mono report")
+    caught_up(page)
+    with db.session(demo[0]) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM tasks WHERE status = 'done'").fetchone()[0] == 1
+    assert errors and all(error.startswith(ITS_OWN_NOTE) for error in errors)  # the 500
+    errors.clear()
 
 
 def test_tab_reaches_a_row_and_then_its_buttons(page):
@@ -258,6 +373,7 @@ def test_u_reaches_undo_from_any_list_and_r_reopens(page):
     start = left(page)
     page.keyboard.press("d")
     expect_left(page, start - 1)
+    caught_up(page)
     page.goto("/closed")
     expect(page.locator(".row.focus")).to_have_count(1)
     closed = page.locator(".row").count()
@@ -606,12 +722,29 @@ def test_when_the_app_has_stopped_the_page_says_so(page, site, errors):
     note = page.locator("#unanswered")
     expect(note).to_be_hidden()
     site.stop()
-    page.keyboard.press("d")
+    page.keyboard.press("l")  # a page is asked for through htmx
     expect(note).to_be_visible()
     # Reloading comes first: away from the machine it is all there is to try, and
     # through a tunnel it is what brings the sign-in back when that has run out.
     expect(note).to_contain_text("Reload the page.")
+    expect(page).to_have_url("/comb")
     # The browser and htmx both report the request that went nowhere. That is this test.
     assert errors and all(error.startswith(("htmx:", ITS_OWN_NOTE)) for error in errors)
     assert any(error.startswith("htmx:sendError") for error in errors)
+    errors.clear()
+
+
+def test_a_decision_the_app_never_got_puts_its_row_back(page, site, errors):
+    start, first = left(page), page.locator(".row.focus .text").inner_text()
+    site.stop()
+    page.keyboard.press("d")
+    page.keyboard.press("x")  # the row after it, which is never sent
+    expect(page.locator("#unanswered")).to_be_visible()
+    # Both rows went with their keys. Neither reached the app, so both are back.
+    expect_left(page, start)
+    expect(page.locator(".row.focus .text")).to_have_text(first)
+    expect(page.locator(".row[hidden]")).to_have_count(0)
+    caught_up(page)
+    # The script sent this one, so only the browser reports the request that went nowhere.
+    assert errors and all(error.startswith(ITS_OWN_NOTE) for error in errors)
     errors.clear()

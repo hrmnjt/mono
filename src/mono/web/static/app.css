@@ -81,6 +81,9 @@ header {
 .areas button:first-of-type { border-radius: 0.4rem 0 0 0.4rem; margin-left: 0; }
 .areas button:last-of-type { border-radius: 0 0.4rem 0.4rem 0; }
 .areas button[aria-pressed="true"] { background: var(--tint); font-weight: 600; }
+/* Shown only when what was decided has waited a while to reach the app: a slow line. */
+#sending { position: absolute; right: 0; top: 100%; padding: 0.1rem 0.4rem; background: var(--bg); color: var(--quiet); font-size: 0.8rem; opacity: 0; pointer-events: none; }
+.sending #sending { opacity: 1; transition: opacity 0.2s 0.6s; }
 .clock { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; margin: 0.75rem 0 0; padding: 0.4rem 0.7rem; border: 1px solid var(--line); border-radius: 0.4rem; }
 .clock button { font-size: 0.85rem; }
 .flash { margin: 0.75rem 0 0; padding: 0.4rem 0.7rem; background: var(--tint); border-left: 3px solid var(--accent); }
