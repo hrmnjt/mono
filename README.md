@@ -491,15 +491,21 @@ any page, on invented data. This is a development tool in `tools/feedback`
 and no part of mono: nothing under `src/mono` knows it is there.
 
 ```sh
-uv run python -m tools.feedback ~/mono-feedback
+uv run python -m tools.feedback                    # a new folder under /tmp each time
+uv run python -m tools.feedback ~/mono-feedback    # a folder you name, to carry on in
 ```
 
-The folder is a new or empty one outside every repository. The tool builds
-the invented demo in it, imports its tasks, and serves mono on it at
-`http://127.0.0.1:8322/`, beside a mono of your own on its usual port. It
-only ever serves a demo it made itself: it takes no data home, does not read
-`MONO_HOME`, and refuses any other folder. Given the same folder again, it
-carries on with the demo and the comments as they were left.
+The tool builds the invented demo in a folder, imports its tasks, and serves
+mono on it at `http://127.0.0.1:8322/`, beside a mono of your own on its
+usual port. It only ever serves a demo it made itself: it takes no data home,
+does not read `MONO_HOME`, and refuses any other folder.
+
+With no folder named, it makes a new one under `/tmp` every time it starts
+and says which, so each start is a fresh demo with no comments. That suits
+one sitting: comment, copy the comments, stop. The machine clears `/tmp` in
+time, and when it restarts. To gather comments over several sittings, name a
+folder: a new or empty one outside every repository, or one the tool made
+before, which it carries on with as it was left.
 
 Every page is mono's own, with a button in the corner.
 

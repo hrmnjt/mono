@@ -2,13 +2,15 @@
 
 A development tool, and no part of mono: nothing under `src/mono` knows it is here.
 
-    uv run python -m tools.feedback DIR
+    uv run python -m tools.feedback [DIR]
 
-DIR is a new or empty folder outside every repository. The tool builds mono's invented
-demo there, imports its tasks, and serves mono on it with one thing added to every page:
+DIR is a new or empty folder outside every repository. Without it the tool makes a new
+folder under /tmp each time it starts, and says which. It builds mono's invented demo
+there, imports its tasks, and serves mono on it with one thing added to every page:
 press `!`, or the button in the corner, click what the comment is about, and type.
 Comments are kept in DIR/feedback/comments.jsonl. The page at /feedback/comments is
-where to read them over, remove some, and copy the rest.
+where to read them over, remove some, and copy the rest. Name the same DIR again to
+carry on with a demo and its comments.
 
 What keeps this inside mono's rules (see AGENTS.md):
 
@@ -25,6 +27,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 import uvicorn
@@ -42,6 +45,8 @@ from mono.tasks import importer
 from mono.web import app as web
 
 PORT = 8322  # beside mono's own 8321, so both can run at once
+TEMP = Path("/tmp")  # where a demo goes when no folder is named: the machine clears it in time
+PREFIX = "mono-feedback-"  # what such a folder's name starts with; the rest is random
 FOLDER = "feedback"  # in the demo's folder: the comments, and the sign that this tool made it
 ABOUT = "about.txt"
 ABOUT_TEXT = (
@@ -225,23 +230,32 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "dir",
         metavar="DIR",
-        help="a new or empty folder outside any repository, or one this tool made before",
+        nargs="?",
+        help="a new or empty folder outside any repository, or one this tool made before; "
+        "without it, a new folder under /tmp",
     )
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--seed", type=int, default=1, help="for a new demo: which invented data")
     args = parser.parse_args(argv)
     home = None
     try:
-        home, kept, new = prepare(Path(args.dir), args.seed)
+        # With no folder named, a new one each time, under a name no other has.
+        named = Path(args.dir) if args.dir else Path(tempfile.mkdtemp(prefix=PREFIX, dir=TEMP))
+        home, kept, new = prepare(named, args.seed)
         with db.session(home):  # brought up to date now: a failure shows here
             pass
         site = f"http://{web.HOST}:{args.port}"
-        print("Made an invented demo to comment on." if new else "Took up the demo made before.")
+        folder = kept.parent
+        print(f"Made an invented demo to comment on, in {folder}" if new else "Took up the demo.")
         print(f"mono, with comments switched on, is at {site}/ (Ctrl+C stops it)")
         print("On any page press ! or the button in the corner, click what the comment is about,")
         print("and type. Enter saves it.")
         print(f"Read them over at {site}/feedback/comments")
-        print(f"They are kept in {kept / FILE}", flush=True)
+        print(f"They are kept in {kept / FILE}")
+        if not args.dir:
+            print("To carry on with this demo and its comments after it is stopped:")
+            print(f"  uv run python -m tools.feedback {folder}")
+        sys.stdout.flush()
         try:
             server(home, kept, args.port).run()
         except SystemExit as exc:
