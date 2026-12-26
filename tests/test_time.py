@@ -370,7 +370,11 @@ def clock_key(client, task_id, page="today", action="start"):
 
 def test_c_starts_the_clock_from_a_row_and_c_again_stops_it(client, conn, task, at):
     page = client.get("/today").text
-    assert '<button name="action" value="start" data-key="c"><kbd>c</kbd> start the clock' in page
+    # The row stays where it is when its clock starts or stops, and the script is told so.
+    assert (
+        '<button name="action" value="start" data-key="c" data-stays><kbd>c</kbd> start the clock'
+        in page
+    )
     assert 'class="clock"' not in page and 'class="timed"' not in page
 
     at("09:00")
@@ -380,7 +384,10 @@ def test_c_starts_the_clock_from_a_row_and_c_again_stops_it(client, conn, task, 
     since = 'On the clock since 09:00, <span id="elapsed" data-seconds="2520">42m</span>'
     assert since in page and '<button id="stop">' in page
     assert '<span class="running">on the clock</span>' in page
-    assert '<button name="action" value="stop" data-key="c"><kbd>c</kbd> stop the clock' in page
+    assert (
+        '<button name="action" value="stop" data-key="c" data-stays><kbd>c</kbd> stop the clock'
+        in page
+    )
     assert '<input type="hidden" name="action" value="stop">' in page  # and so does the bar
     assert '<span class="timed">42m</span>' in page
     assert 'role="status"' not in page  # starting needs no message

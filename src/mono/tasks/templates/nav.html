@@ -20,6 +20,7 @@
     <button id="redo"><kbd>U</kbd> redo</button>
   </form>
   {% endif %}
+  <span id="sending" aria-hidden="true">sending…</span>
 </header>
 {% if clock %}
 <form class="clock" method="post" action="/tasks/{{ clock.task.id }}/act" aria-label="The clock">

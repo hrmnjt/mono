@@ -1,4 +1,11 @@
-"""The pages. Every write is a form post that answers with a redirect to a page."""
+"""The pages. Every write is a form post, and its answer is the page that follows it.
+
+A plain form is answered with a redirect to that page. The script in the pages and
+htmx can take the page in the answer itself, which saves them a second request. The
+script also sends a decision without waiting for the one before it to be answered, so
+that the next key never waits: while it has more to send, it asks only to hear that
+each one is done.
+"""
 
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -111,9 +118,29 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         waiting.clear()
         return fresh
 
-    def back(form) -> Response:
-        page = form.get("next") if form.get("next") in PAGES else "comb"
-        return RedirectResponse(f"/{page}", 303)
+    def draw(request: Request, page: str, steps: int = 0) -> Response:
+        """One of the pages, as the store has it now."""
+        template = "time.html" if page == "time" else "tasks.html"
+        with db.session(home) as conn:
+            return templates.TemplateResponse(request, template, context(conn, page, steps))
+
+    def then(request: Request, page: str, steps: int = 0) -> Response:
+        """The answer to a write: the page that follows it, in the way that was asked for."""
+        prefer = request.headers.get("prefer", "")
+        url = f"/{page}?back={steps}" if steps else f"/{page}"
+        if "return=minimal" in prefer:  # the script has more to send
+            return Response(status_code=204)  # what was said waits for the page it asks for next
+        if "return=representation" in prefer or "hx-request" in request.headers:
+            response = draw(request, page, steps)
+            # Which page this is: the first tells the script, the second tells htmx,
+            # which puts it in the address bar.
+            response.headers["content-location"] = response.headers["hx-push-url"] = url
+            return response
+        return RedirectResponse(url, 303)
+
+    def back(request: Request, form) -> Response:
+        """The answer to a write that returns to the page its form was on."""
+        return then(request, form.get("next") if form.get("next") in PAGES else "comb")
 
     def keep_a_copy(conn) -> None:
         """The daily backup, made as a page is shown. A failure is said and stops nothing."""
@@ -186,10 +213,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
     async def show(request: Request, page: str) -> Response:
         if page not in PAGES:
             raise HTTPException(status_code=404)
-        template = "time.html" if page == "time" else "tasks.html"
-        back = _back(request.query_params.get("back")) if page == "time" else 0
-        with db.session(home) as conn:
-            return templates.TemplateResponse(request, template, context(conn, page, back))
+        return draw(request, page, _back(request.query_params.get("back")) if page == "time" else 0)
 
     @routes.post("/tasks")
     async def add(request: Request) -> Response:
@@ -209,7 +233,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                     say(f"It is a {area} task, and the area switch is hiding those.")
         except SafeError as exc:
             say(exc.safe())
-        return RedirectResponse("/today", 303)
+        return then(request, "today")
 
     @routes.post("/tasks/{task_id}/act")
     async def act(request: Request, task_id: str) -> Response:
@@ -238,14 +262,14 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                     say(repeats, alone, spans.after(home, conn))
         except SafeError as exc:
             say(exc.safe())
-        return back(form)
+        return back(request, form)
 
     @routes.post("/undo")
     async def undo(request: Request) -> Response:
         with db.session(home) as conn:
             undone = store.told(conn, "undo", store.undo(conn, WEB), by_text=True)
             say(undone, spans.after(home, conn))
-        return back(await request.form())
+        return back(request, await request.form())
 
     @routes.post("/redo")
     async def redo(request: Request) -> Response:
@@ -253,7 +277,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         with db.session(home) as conn:
             redone = store.told(conn, "redo", store.redo(conn, WEB), by_text=True)
             say(redone, spans.after(home, conn))
-        return back(await request.form())
+        return back(request, await request.form())
 
     @routes.post("/time")
     async def add_time(request: Request) -> Response:
@@ -267,7 +291,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 say(f"Added {spans.words(minutes)} on {weekday(day)}.")
         except SafeError as exc:
             say(exc.safe())
-        return RedirectResponse("/time", 303)
+        return then(request, "time")
 
     @routes.post("/time/{span_id}")
     async def span(request: Request, span_id: str) -> Response:
@@ -284,15 +308,14 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                     spans.change(conn, int(span_id), start, stop, _day(form.get("day")))
         except SafeError as exc:
             say(exc.safe())
-        back = _back(form.get("back"))
-        return RedirectResponse(f"/time?back={back}" if back else "/time", 303)
+        return then(request, "time", _back(form.get("back")))
 
     @routes.post("/area")
     async def switch(request: Request) -> Response:
         form = await request.form()
         with db.session(home) as conn:
             store.set_area_switch(conn, str(form.get("area", "")))
-        return back(form)
+        return back(request, form)
 
     def edit_page(request, conn, task_id: str, form, error: str | None = None) -> Response:
         task = store.get(conn, task_id)
@@ -327,6 +350,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 raise
             except SafeError as exc:  # show the form again, with what was typed
                 return edit_page(request, conn, task_id, form, exc.safe())
-        return back(form)
+        return back(request, form)
 
     return routes

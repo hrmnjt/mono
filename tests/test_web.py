@@ -47,7 +47,10 @@ def said(client, page: str = "/comb") -> list[str]:
 def test_each_row_carries_one_control_per_key(client, task):
     page = client.get("/comb").text
     for key, action in KEYS.items():
-        assert f'<button name="action" value="{action}" data-key="{key}">' in page
+        # A decision takes its row off the page at once. The clock leaves the row there.
+        stays = " data-stays" if key == "c" else ""
+        assert f'<button name="action" value="{action}" data-key="{key}"{stays}>' in page
+    assert page.count("data-stays") == 1
     assert f'<a href="/tasks/{task}/edit?next=comb" data-key="e">' in page
     assert 'data-key="p" data-pick' in page and 'name="action" value="pick"' in page
     assert '<button id="undo">' in page
@@ -259,6 +262,77 @@ def test_an_edit_that_cannot_be_saved_shows_the_form_again(client, conn, task):
     assert store.get(conn, task).text == "Renew the car registration"
     assert client.get("/tasks/0000/edit").status == 404
     assert client.post("/tasks/0000/edit", {"text": "x", "area": "work"}).status == 404
+
+
+# --- the answer to a write: a redirect, the page itself, or only that it is done ----------
+
+
+def test_a_write_from_the_script_with_more_to_send_is_only_told_it_is_done(client, conn, task):
+    more = {"prefer": "return=minimal"}
+    done = client.post(f"/tasks/{task}/act", {"action": "done", "next": "comb"}, headers=more)
+    assert (done.status, done.text) == (204, "") and "location" not in done.headers
+    assert done.headers["cache-control"] == "no-store"
+    assert store.get(conn, task).status == "done"
+    assert client.post("/undo", {"next": "comb"}, headers=more).status == 204
+    refused = client.post(f"/tasks/{task}/act", {"action": "fly", "next": "comb"}, headers=more)
+    assert refused.status == 204  # what went wrong is said on the page, as it always is
+    assert client.post("/area", {"area": "work", "next": "comb"}, headers=more).status == 204
+    # Everything that was said has waited, in order, for the page that is asked for next.
+    assert said(client) == [
+        "Undid done: “Renew the car registration”.",
+        "that is not an action mono knows",
+    ]
+    assert store.get(conn, task).status == "open" and store.area_switch(conn) == "work"
+
+
+def test_the_last_write_from_the_script_is_answered_with_the_page(client, conn, task):
+    other = make(conn, "Another overdue", do_on=TODAY - timedelta(days=2))
+    page = {"prefer": "return=representation"}
+    act(client, other, "fly")  # something said before, that no page has shown yet
+    done = client.post(f"/tasks/{task}/act", {"action": "done", "next": "comb"}, headers=page)
+    assert done.status == 200 and "location" not in done.headers
+    assert done.headers["content-location"] == "/comb"  # which page it is
+    assert done.headers["cache-control"] == "no-store"
+    assert texts(done.text) == ["Another overdue"] and "<title>Comb · mono</title>" in done.text
+    assert "that is not an action mono knows" in done.text
+    assert said(client) == []  # and it was said once
+    undone = client.post("/undo", {"next": "closed"}, headers=page)
+    assert undone.headers["content-location"] == "/closed" and texts(undone.text) == []
+    assert "Undid done: “Renew the car registration”." in undone.text
+    elsewhere = client.post("/undo", {"next": "https://example.com/"}, headers=page)
+    assert elsewhere.headers["content-location"] == "/comb"  # never a page of another site
+
+
+def test_a_form_sent_by_htmx_is_answered_with_the_page_and_its_address(client, conn, task):
+    """htmx would follow a redirect with a second request. It is given the page at once."""
+    htmx = {"hx-request": "true"}
+    added = client.post("/tasks", {"text": "From the add box", "area": "work"}, headers=htmx)
+    assert added.status == 200 and "location" not in added.headers
+    assert added.headers["hx-push-url"] == "/today"  # what htmx puts in the address bar
+    assert texts(added.text) == ["From the add box"]
+    refused = client.post("/tasks", {"text": " ", "area": "work"}, headers=htmx)
+    assert refused.headers["hx-push-url"] == "/today" and "a task needs some text" in refused.text
+    edited = client.post(
+        f"/tasks/{task}/edit",
+        {"text": "Renew it", "area": "personal", "next": "comb"},
+        headers=htmx,
+    )
+    assert edited.headers["hx-push-url"] == "/comb" and texts(edited.text) == ["Renew it"]
+    unsaved = client.post(f"/tasks/{task}/edit", {"text": "", "area": "work"}, headers=htmx)
+    assert unsaved.status == 400 and "hx-push-url" not in unsaved.headers  # the form again
+    span = client.post("/time/1", {"start": "09:00", "stop": "10:00", "back": "2"}, headers=htmx)
+    assert span.headers["hx-push-url"] == "/time?back=2"
+    assert "there is no such span of time" in span.text
+
+
+def test_a_plain_form_is_still_answered_with_a_redirect(client, task):
+    assert act(client, task, "week").status == 303
+    assert client.post("/tasks", {"text": "Typed", "area": "work"}).headers["location"] == "/today"
+    span = client.post("/time/1", {"start": "09:00", "stop": "10:00", "back": "2"})
+    assert (span.status, span.headers["location"]) == (303, "/time?back=2")
+    # Nothing but the two words the script uses changes that.
+    odd = client.post("/undo", {"next": "comb"}, headers={"prefer": "respond-async"})
+    assert (odd.status, odd.headers["location"]) == (303, "/comb")
 
 
 def test_every_change_from_the_pages_is_logged_as_user_web(client, conn, task):
