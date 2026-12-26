@@ -37,7 +37,8 @@ The rules are in `AGENTS.md`, each with a test behind it. In short:
   makes no outbound request of any kind, and no page loads anything from
   another host. htmx is a file in this repository. It never fetches a
   calendar: it reads files that are already on this machine.
-- Errors, logs, `mono doctor` and `mono report` never contain task text, tags,
+- Errors, logs, the line `mono serve` prints for each request, `mono doctor`
+  and `mono report` never contain task text, tags,
   what a calendar event says, file names from the notes or the calendar, or
   settings. They are safe to paste to a hosted model. The screens,
   `mono tasks list`, `mono time list`, `mono calendar` and the import report
@@ -387,6 +388,11 @@ When it stops working:
 | "mono refuses a tunnel with no sign-in before it" | A request reached mono without the sign-in's header. The `access` part is missing from `config.yml`, and the Access application does not cover this host name. Stop the tunnel. |
 | "mono did not answer", on a page that was open | Reload the page. The sign-in may have run out. |
 
+The terminal where `mono serve` runs says what reached mono: one line for each
+request, with the word `tunnel` on those that came by the name, and the reason
+on those it refused. No line at all means that the request never reached mono,
+so look at the tunnel. "When something goes wrong" says what a line holds.
+
 mono still listens on `127.0.0.1` only. With the name set, it answers requests
 addressed to that one name as well, and only when they carry the token header
 Cloudflare Access adds. That catches a tunnel set up with no sign-in at all.
@@ -477,6 +483,29 @@ already.
 An error prints one safe line. `--debug` adds where in the code it happened.
 The full detail goes to `detail.log` in the data home. That file can contain
 your data. It is for you, and `mono report` never reads it.
+
+While it runs, `mono serve` prints one line for each request, and `mono dev`
+does the same:
+
+```
+14:02:11  GET      /{page}                 200     8 ms
+14:02:15  POST     /tasks/{task_id}/act    303    21 ms  tunnel
+14:02:20  GET      -                       421     0 ms  refused: wrong host
+14:02:31  GET      /{page}                 500     4 ms  unexpected KeyError at mono/tasks/routes.py:214 in show
+```
+
+A line holds the time, the method, the route, the status, how long the answer
+took, and the word `tunnel` when the request came by the tunnel's host name.
+The route is the pattern the code names it by, such as `/tasks/{task_id}/act`,
+and never the address that was asked for, so no task id is in it. `-` means
+that no route was matched. A request that mono refused has the reason after
+it: `wrong host`, `no sign-in token`, `another site` or `method`. One that
+failed has the same safe line the error page shows. A static file that was
+served gets no line.
+
+Nothing in a line is taken from the request: not the address, a query, a
+header, the host name, or anything that was typed. So these lines are safe to
+paste too.
 
 The tasks do not wait on the parts built around them. If the calendar cannot
 be read, the Today page says so where the calendar would be. If time tracking

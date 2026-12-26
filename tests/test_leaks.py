@@ -5,12 +5,15 @@ for the marker in everything the terminal, the error page, `mono report` and
 `mono doctor` produce. The detail file is the one place it may turn up.
 """
 
+import re
 import sqlite3
 
 import pytest
 
 from mono.core import db, safe
 from mono.core.safe import SafeError, mask
+from mono.tasks import store
+from mono.web import app as web
 from mono.web.app import create_app
 from tests.conftest import Client
 
@@ -193,6 +196,238 @@ def test_unknown_addresses_and_safe_errors_get_a_plain_page(home):
     refused = client.get("/refuse/now")
     assert refused.status == 400
     assert "task text is empty (line 3)" in refused.text
+
+
+# --- the request line in the terminal ------------------------------------------------
+
+TUNNEL = "mono.example.com"
+SIGNED_IN = {web.ACCESS_TOKEN: f"a-token-{MARK}"}
+REASONS = ("wrong host", "no sign-in token", "another site", "method")
+# Everything a line can be: the time, a method from the fixed few, a route, the status, the
+# milliseconds, the word for the tunnel, and a reason or a summary written in the code.
+LINE = re.compile(
+    r"\d\d:\d\d:\d\d  (?P<method>[A-Z]+) +(?P<route>\S+) +(?P<status>\d{3}|-) +\d+ ms"
+    r"(?P<tunnel>  tunnel)?"
+    r"(  (?P<said>refused: [a-z -]+|unexpected \w+( at [\w/.-]+:\d+ in [\w<>]+)?))?"
+)
+
+
+def served(home, tunnel: bool = False) -> tuple[web.Boundary, list[str]]:
+    """The app as `mono serve` runs it, and the lines it would print in the terminal."""
+    if tunnel:
+        config = home / "config.toml"
+        config.write_text(config.read_text().replace('host = ""', f'host = "{TUNNEL}"'))
+    lines: list[str] = []
+    boundary = create_app(home, lines.append)
+    assert boundary.tunnel == (TUNNEL if tunnel else None)
+    return boundary, lines
+
+
+def patterns(boundary: web.Boundary) -> set[str]:
+    """Every route as the code wrote it, and the folder of static files."""
+    return set(boundary.app.openapi()["paths"]) | {web.STATIC}
+
+
+def parts(boundary: web.Boundary, line: str) -> dict:
+    """A request line taken apart, after checking that it is nothing but what it may be."""
+    found = LINE.fullmatch(line)
+    assert found, "a request line is not in the one shape it may have"
+    assert found["method"] in web.METHODS | {"OTHER"}
+    assert found["route"] in patterns(boundary) | {"-"}
+    said = found["said"]
+    assert said is None or said.startswith("unexpected ") or said[len("refused: ") :] in REASONS
+    status = None if found["status"] == "-" else int(found["status"])
+    return {
+        "method": found["method"],
+        "route": found["route"],
+        "status": status,
+        "tunnel": found["tunnel"] is not None,
+        "said": said,
+    }
+
+
+def test_a_request_line_holds_nothing_that_was_asked(home):
+    boundary, lines = served(home, tunnel=True)
+    with db.session(home) as conn:
+        task = store.add(conn, f"Call {MARK}", "work", "user:web")
+
+    @boundary.app.get("/boom/{what}")
+    async def boom(what: str):
+        raise RuntimeError(f"could not store {what}")
+
+    @boundary.app.get("/refuse/{task_id}")
+    async def refuse(task_id: str):
+        raise SafeError("that task is not open", task=task_id, line=41)
+
+    carried = {"cookie": f"session={MARK}", "referer": f"http://{MARK}/", f"x-{MARK}": MARK}
+    carried |= {"user-agent": MARK, "x-forwarded-for": MARK, "hx-current-url": f"/{MARK}"}
+    form = {"text": f"Write to {MARK}", "action": MARK, "on": MARK, MARK: MARK, "area": MARK}
+    for client, sign_in in ((Client(boundary), {}), (Client(boundary, host=TUNNEL), SIGNED_IN)):
+        get = carried | sign_in
+        post = get | ({"origin": f"https://{TUNNEL}"} if sign_in else {})
+        client.get(f"/today?back={MARK}&{MARK}={MARK}", headers=get)
+        client.get(f"/{MARK}?{MARK}", headers=get)
+        client.get(f"/{MARK}/{MARK}/?{MARK}={MARK}", headers=get)
+        client.get(f"/tasks/{MARK}/edit?{MARK}", headers=get)
+        client.get(f"/tasks/{task}/edit?task={task}", headers=get)
+        client.get(f"/static/{MARK}.js?v={MARK}", headers=get)
+        client.get(f"/boom/{MARK}?{MARK}", headers=get)
+        client.get(f"/refuse/{task}?{MARK}", headers=get)
+        client.post(f"/tasks?{MARK}", form, headers=post)
+        client.post(f"/tasks/{MARK}/act?{MARK}", form, headers=post)
+        client.post(f"/tasks/{task}/act?{MARK}", form | {"action": "done"}, headers=post)
+        client.post(f"/tasks/{task}/edit?{MARK}", form, headers=post)
+        client.post(f"/time/{MARK}?{MARK}", form, headers=post)
+        # The refusals: from another site, by a method nobody has heard of, with no sign-in.
+        client.post(f"/{MARK}/{task}?{MARK}", form, headers=get | {"origin": f"http://{MARK}"})
+        client.request(MARK.upper(), f"/{MARK}?{MARK}", headers=get)
+        client.get(f"/tasks/{task}/edit?{MARK}", headers=carried)
+    Client(boundary, host=f"{MARK}.example.com").post(
+        f"/{MARK}/{task}?{MARK}", form, headers=carried
+    )
+    Client(boundary, host=f"{TUNNEL}:{MARK}").get(f"/{MARK}?{MARK}", headers=carried)
+
+    assert len(lines) == 34  # one for every request above
+    seen = [parts(boundary, line) for line in lines]
+    assert {found["route"] for found in seen} == {
+        "-", "/{page}", "/tasks", "/tasks/{task_id}/edit", "/tasks/{task_id}/act",
+        "/time/{span_id}", "/static", "/boom/{what}", "/refuse/{task_id}",
+    }  # fmt: skip
+    assert {found["said"] for found in seen if found["status"] != 500} == {
+        None, "refused: wrong host", "refused: no sign-in token", "refused: another site",
+        "refused: method",
+    }  # fmt: skip
+    assert {found["method"] for found in seen} == {"GET", "POST", "OTHER"}
+    assert_clean("\n".join(lines).lower(), MARK, task, TUNNEL, "example", "session", "write to")
+    assert MARK in (home / "detail.log").read_text()  # the one place the values went
+
+
+def test_a_page_prints_its_route_its_status_and_how_long_it_took(home, at):
+    at("09:30")
+    boundary, lines = served(home, tunnel=True)
+    local, tunnel = Client(boundary), Client(boundary, host=TUNNEL)
+
+    assert local.get("/today").status == 200
+    assert re.fullmatch(r"09:30:00  GET      /\{page\} +200 +\d+ ms", lines[0])
+    assert local.get("/").status == 303
+    assert local.post("/tasks", {"text": "Water the fig"}).status == 303
+    assert local.get("/nothing/here").status == 404
+    assert tunnel.get("/today", headers=SIGNED_IN).status == 200
+    assert lines[-1].endswith(" ms  tunnel")
+    seen = [parts(boundary, line) for line in lines]
+    assert [(one["method"], one["route"], one["status"], one["tunnel"]) for one in seen] == [
+        ("GET", "/{page}", 200, False),
+        ("GET", "/", 303, False),
+        ("POST", "/tasks", 303, False),
+        ("GET", "-", 404, False),
+        ("GET", "/{page}", 200, True),
+    ]  # fmt: skip
+    assert all(found["said"] is None for found in seen)
+
+    # The routes fit their column, so the lines can be read down as well as across.
+    assert len(patterns(boundary)) > 10
+    assert max(len(pattern) for pattern in patterns(boundary)) <= web.ROUTE_WIDTH
+    assert len({line.index(" ms") for line in lines}) == 1
+
+
+def test_a_static_file_gets_a_line_only_when_it_was_not_served(home):
+    boundary, lines = served(home)
+    client = Client(boundary)
+    for name in ("app.js", "app.css", "htmx.min.js"):
+        assert client.get(f"/static/{name}?v={web.static_version()}").status == 200
+    assert client.request("HEAD", "/static/app.js").status == 200
+    assert lines == []
+    assert client.get("/static/nothing.js").status == 404
+    assert client.post("/static/app.js").status == 405
+    seen = [parts(boundary, line) for line in lines]
+    assert [(found["route"], found["status"]) for found in seen] == [
+        ("/static", 404),
+        ("/static", 405),
+    ]
+
+
+def test_each_refusal_says_why_in_its_line(home):
+    boundary, lines = served(home, tunnel=True)
+    local, tunnel = Client(boundary), Client(boundary, host=TUNNEL)
+    elsewhere, ported = (
+        Client(boundary, host="other.example.com"),
+        Client(boundary, f"{TUNNEL}:443"),
+    )
+    signed, here, there = SIGNED_IN, f"http://{local.host}", "http://elsewhere.example"
+    secure = {"origin": f"https://{TUNNEL}"}  # what a page reached through the tunnel sends
+    asked = [
+        (elsewhere.get("/today"), 421, False, "wrong host"),
+        (elsewhere.get("/today", headers=signed), 421, False, "wrong host"),
+        (ported.get("/today", headers=signed), 421, False, "wrong host"),
+        (tunnel.get("/today"), 403, True, "no sign-in token"),
+        (tunnel.post("/undo", headers=secure), 403, True, "no sign-in token"),
+        (local.post("/undo", headers={"origin": there}), 403, False, "another site"),
+        (local.post("/undo", headers={"origin": None}), 403, False, "another site"),
+        (tunnel.post("/undo", headers=signed | {"origin": here}), 403, True, "another site"),
+        (local.request("DELETE", "/tasks/1"), 405, False, "method"),
+        (local.request("OPTIONS", "/today"), 405, False, "method"),
+        (tunnel.request("PUT", "/today", headers=signed), 405, True, "method"),
+        (local.request("BREW", "/today"), 405, False, "method"),
+    ]  # fmt: skip
+    assert len(lines) == len(asked)
+    for line, (response, status, tunnelled, why) in zip(lines, asked, strict=True):
+        found = parts(boundary, line)
+        assert response.status == status == found["status"]
+        assert (found["tunnel"], found["said"]) == (tunnelled, f"refused: {why}")
+        assert found["route"] == "-"  # refused before any route was looked for
+    methods = [parts(boundary, line)["method"] for line in lines]
+    assert methods[-4:] == ["DELETE", "OPTIONS", "PUT", "OTHER"]
+    assert_clean("\n".join(lines), TUNNEL, "example", SIGNED_IN[web.ACCESS_TOKEN])
+
+
+def test_a_request_that_failed_shows_the_summary_that_was_kept(home):
+    boundary, lines = served(home)
+    client = Client(boundary)
+
+    @boundary.app.get("/boom/now")
+    async def boom():
+        raise RuntimeError(f"could not store {MARK}")
+
+    response = client.get("/boom/now")
+    kept = safe.journal(home)[-1]["error"]
+    assert response.status == 500 and kept in response.text
+    assert kept.startswith("unexpected RuntimeError at tests/test_leaks.py:")
+    found = parts(boundary, lines.pop())
+    assert (found["route"], found["status"], found["said"]) == ("/boom/now", 500, kept)
+
+    async def broken(scope, receive, send):  # outside the routes: nothing has answered yet
+        raise RuntimeError(MARK)
+
+    boundary.app = broken
+    assert client.get("/today").status == 500
+    kept = safe.journal(home)[-1]["error"]
+    assert kept.startswith("unexpected RuntimeError at tests/test_leaks.py:")
+    assert re.fullmatch(rf"\S+  GET      - +500 +\d+ ms  {re.escape(kept)}", lines.pop())
+
+    task = "0b0c7f5e-7a54-4c3c-9d57-3a5c0f2b9a11"
+
+    async def refusing(scope, receive, send):  # a safe error that names a task by its id
+        raise SafeError("that task is not open", task=task, line=41)
+
+    boundary.app = refusing
+    assert task in client.get(f"/tasks/{task}/edit").text  # the page may name it
+    assert lines.pop().endswith(" ms  that task is not open")  # the line does not
+    assert lines == []
+
+
+def test_the_server_prints_mono_s_own_line_and_never_the_request_line(home, capsys):
+    assert create_app(home).say is None  # nothing is printed unless mono is being served
+    config = web.server(home, web.DEFAULT_PORT).config
+    assert config.access_log is False and config.log_level == "critical"
+    capsys.readouterr()
+    assert Client(config.app).get(f"/today?back={MARK}", headers={"cookie": MARK}).status == 200
+    assert Client(config.app, host=f"{MARK}.example.com").get(f"/{MARK}").status == 421
+    printed = capsys.readouterr()
+    page, refused = printed.out.splitlines()
+    assert parts(config.app, page)["route"] == "/{page}"
+    assert parts(config.app, refused)["said"] == "refused: wrong host"
+    assert printed.err == ""
+    assert_clean(printed.out)
 
 
 # --- with the demo data: markers where real data would be -----------------------------
