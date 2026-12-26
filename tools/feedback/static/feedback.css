@@ -1,0 +1,118 @@
+/* The feedback tool's own look. Every name here starts with fb-, so nothing meets mono's
+   styles. Its colours are not mono's, on purpose: it should look like a tool laid over
+   the page, in light and in dark alike. */
+.fb, .fb-review {
+  --fb-bg: #23211d;
+  --fb-fg: #f6f3ec;
+  --fb-quiet: #bdb7aa;
+  --fb-line: #57524a;
+  --fb-mark: #f08a24;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.fb *, .fb-review * { box-sizing: border-box; }
+.fb [hidden] { display: none; }
+
+/* on mono's pages: what the pointer is over, and what the comment is about */
+.fb-hover { outline: 2px dashed #f08a24 !important; outline-offset: 2px !important; }
+.fb-about { outline: 3px solid #f08a24 !important; outline-offset: 2px !important; }
+.fb-commenting body, .fb-commenting body * { cursor: crosshair !important; }
+
+.fb-bar {
+  position: fixed;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.35rem 0.3rem 0.8rem;
+  border-radius: 2rem;
+  background: var(--fb-bg);
+  color: var(--fb-fg);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.3);
+}
+.fb-said:empty { display: none; }
+.fb-count { color: var(--fb-quiet); }
+.fb-button {
+  border: 1px solid var(--fb-line);
+  border-radius: 2rem;
+  background: var(--fb-bg);
+  color: var(--fb-fg);
+  padding: 0.25rem 0.75rem;
+  font: inherit;
+  cursor: pointer;
+}
+.fb-button:hover { background: #38342e; }
+.fb-start, .fb-save { border-color: var(--fb-mark); }
+.fb-key {
+  font: 0.85em ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color: var(--fb-mark);
+  border: 1px solid var(--fb-line);
+  border-bottom-width: 2px;
+  border-radius: 0.25rem;
+  padding: 0 0.35rem;
+}
+
+.fb-box {
+  position: fixed;
+  right: 0.75rem;
+  bottom: 3.75rem;
+  z-index: 1000;
+  width: min(26rem, calc(100vw - 1.5rem));
+  padding: 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--fb-mark);
+  background: var(--fb-bg);
+  color: var(--fb-fg);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+}
+.fb-where { margin: 0 0 0.5rem; }
+.fb-code {
+  font: 0.9em ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color: var(--fb-mark);
+  overflow-wrap: anywhere;
+}
+.fb-words {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--fb-line);
+  border-radius: 0.4rem;
+  background: #14130f;
+  color: var(--fb-fg);
+  padding: 0.4rem 0.5rem;
+  font: inherit;
+  resize: vertical;
+}
+.fb-words:focus-visible, .fb-button:focus-visible { outline: 2px solid var(--fb-mark); outline-offset: 1px; }
+.fb-how { margin: 0.4rem 0 0.6rem; font-size: 0.85em; color: var(--fb-quiet); }
+.fb-box .fb-button { margin-right: 0.3rem; }
+
+/* the page that lists the comments */
+body.fb-review {
+  margin: 0 auto;
+  max-width: 56rem;
+  padding: 1rem 1rem 4rem;
+  background: var(--fb-bg);
+  color: var(--fb-fg);
+  font-size: 15px;
+}
+.fb-review a { color: var(--fb-mark); }
+.fb-review h1 { font-size: 1.3rem; margin: 0; }
+.fb-review h2 { font-size: 1rem; margin: 2rem 0 0.25rem; }
+.fb-top { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--fb-line); }
+.fb-quiet { color: var(--fb-quiet); font-weight: 400; }
+.fb-comment { padding: 0.9rem 0; border-bottom: 1px solid var(--fb-line); }
+.fb-comment p { margin: 0 0 0.4rem; }
+.fb-number { font-weight: 600; margin-right: 0.4rem; }
+.fb-text { font-size: 1.1em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-detail { font-size: 0.85em; }
+.fb-all {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--fb-line);
+  border-radius: 0.4rem;
+  background: #14130f;
+  color: var(--fb-quiet);
+  padding: 0.5rem;
+  font: 0.8em/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
