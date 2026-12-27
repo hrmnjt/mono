@@ -16,6 +16,7 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from starlette.exceptions import HTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import HTMLResponse, PlainTextResponse, Response
@@ -223,7 +224,8 @@ def _same_site(headers: dict[str, str], ours: str) -> bool:
     return site == "same-origin" or origin == ours
 
 
-def create_app(home: Path, say: Callable[[str], None] | None = None) -> Boundary:
+def create_app(home: Path, say: Callable[[str], None] | None = None, head: str = "") -> Boundary:
+    """The app. `head` is HTML for the head of every page: `mono dev` adds its strip with it."""
     app = FastAPI(
         title="mono",
         docs_url=None,  # the stock docs pages load scripts from a CDN
@@ -234,6 +236,7 @@ def create_app(home: Path, say: Callable[[str], None] | None = None) -> Boundary
     folders = [_WEB / "templates", _WEB.parent / "tasks" / "templates"]
     templates = Jinja2Templates(directory=folders)
     templates.env.globals["static_version"] = static_version
+    templates.env.globals["head"] = Markup(head)
     app.mount(STATIC, StaticFiles(directory=_WEB / "static"), name="static")
     # A list is the same few buttons on every row, so a page packs to a twentieth of its
     # size. Through a tunnel that is what leaves this machine, on the slow side of its line.
