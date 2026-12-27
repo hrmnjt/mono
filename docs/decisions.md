@@ -1,24 +1,22 @@
 # Decisions
 
 What mono is, and what has been decided about it so far, each with its
-reason. This page took the place of the starting spec.
+reason.
 
 It is not a set of rules. The one rule is in `AGENTS.md`. When the owner asks
 for something that changes a decision here, build it and change the page in
 place, so that it always says what is true now. Git keeps what it said before.
 
-Two parts have a page of their own: `tasks-design.md` and
-`calendar-and-time.md`. What was noticed and not decided is in `open.md`.
-How to run mono is in `running.md`, and how to work on it in `development.md`.
+What was noticed and not decided is in `open.md`. How to run mono is in
+`running.md`, and how to work on it in `development.md`.
 
 ## What mono is
 
 - **One person's software for what they want in one private place.** Tasks
-  first, then the calendar and time tracking. Finances and notes may follow.
+  first. A calendar, time tracking, finances and notes may follow.
 - **A plain app that its owner operates.** No model is called.
 - **Built for one person, not adopted.** It learns from Taskwarrior and
-  Obsidian Tasks, depends on neither, and exports what Taskwarrior reads, so
-  that leaving stays possible.
+  Obsidian Tasks and depends on neither.
 - **The problem it started from:** a task list that grows, gets old and stops
   meaning "today". The comb gets through a long overdue list in minutes, by
   keyboard, one decision for each task: today, a later day, done or dropped.
@@ -47,9 +45,7 @@ keep private information away from models and out of version control.
   wrote its pattern, the status and the time taken. uvicorn's access log is
   off, because a raw request line can carry task text.
 - **The app sends nothing anywhere.** It has no telemetry and no update
-  check, and no page loads anything from another host. FastAPI comes with
-  telemetry hooks that do nothing without an exporter. None is installed, and
-  `create_app` switches them off.
+  check, and no page loads anything from another host.
 - **The tests plant marker strings in the invented data** and check that none
   shows in an error, a log, `mono doctor` or `mono report`.
 
@@ -64,33 +60,64 @@ keep private information away from models and out of version control.
 - **Every open task is in exactly one list:** the comb (its day has passed, or
   it never had one), Today, Later, or Someday (parked). A task left undone
   falls back into the comb the next morning.
-- **Nothing is deleted.** Dropping is the delete.
+- **Nothing is deleted.** Dropping is the delete. A task whose creation is
+  undone stays in the table as `void`, and is in no list.
 - **Every change is logged and can be undone.** Tasks change through
   `mono.tasks.store.write`, which applies the change and appends to the log in
-  one transaction. Undo and redo add to the log and never rewrite it, and the
-  state of any task at any past moment can be rebuilt from it. The Audit log
-  page shows it.
-- **Repeating tasks never pile up.** Closing one creates the next, missed
-  occurrences are skipped, and a series has one open task at a time. The date
-  arithmetic is mono's own and is checked against `dateutil` in the tests.
-- **Tasks come in from Markdown notes once.** The importer reads the Obsidian
-  Tasks emoji format and never writes to the notes. `mono tasks import` is a
-  dry run and `--apply` creates what the dry run showed. Running it twice
-  changes nothing. `📅` becomes `do_on`, never `deadline`.
-- **The export holds everything:** every task, the whole log and the tracked
-  time, and it restores into an empty data home.
+  one transaction. Undo and redo add to the log and never rewrite it, so the
+  state of any task at any past moment can be rebuilt. The Audit log page
+  shows it.
+- **Undo says what it undid,** because it reaches whatever was decided last,
+  from any page or the command line. Redo takes the latest undo back, until a
+  new decision is made.
+- **The export holds everything:** every task and the whole log, in one JSON
+  file. `mono tasks restore` reads it into an empty data home, replays the
+  log, and keeps nothing unless the result equals the restored tasks.
 
-The reasons behind each of these, and what was taken from the two earlier
-tools, are in `tasks-design.md`.
+## Repeating tasks
 
-## The calendar and time tracking
+- **They never pile up.** Closing one creates the next, and a series has one
+  open task at a time. The next day is the first one that matches the rule
+  after both today and the day of the one that was closed, so missed
+  occurrences are skipped.
+- **Closing writes two changes in one group:** the close, and the next task.
+  One undo takes both back. The next task copies the text, area, tags and
+  rule, and not the deadline, which belonged to that one occurrence.
+- **A rule is a phrase that starts with `every`,** in a few fixed shapes. The edit
+  form shows it with its day written out, so what is shown reads back as the
+  same rule. "On the 31st" means the last day of a shorter month.
+- **Reopening an occurrence whose series has moved on** takes it out of the
+  series and removes its rule. Undo straight afterwards reverses the close
+  exactly.
+- **The date arithmetic is mono's own,** and is checked against `dateutil` in
+  the tests.
 
-- **The calendar is read-only,** a strip on the Today page, read from `.ics`
-  files in a folder. mono fetches no calendar.
-- **There is one clock,** started and stopped from a task. Tracked time is not
-  in the task change log, and undo does not reach it.
+## Bringing tasks in from notes
 
-Both are in `calendar-and-time.md`.
+- **The importer reads the Obsidian Tasks emoji format** and never writes to
+  the notes. Like that plugin, it peels fields, tags and block links off the
+  end of a line.
+- **`mono tasks import` is a dry run,** and `--apply` creates what the dry run
+  showed. Running it twice changes nothing.
+- **`📅` becomes `do_on`, never `deadline`.** In these notes it only ever
+  meant "show me this that day".
+- **`[ ]` is imported and `[x]` is skipped.** Any other mark, a date that
+  does not exist, and a field followed by more text are listed as unread, by
+  file and line number. Priorities and the other dates are dropped and
+  counted.
+- **A line is recognised by its file and its content,** not by its line
+  number or its checkbox, so moving or ticking it does not change what it is.
+- **After import, mono is where a task changes.** A later import never
+  updates an imported task. It lists lines that were ticked, edited or
+  removed in the notes, and does nothing about them. A line whose text was
+  edited in place is matched when more than half its words are the same.
+  That errs towards importing: a rewritten line may come in as a second task,
+  which shows and can be dropped.
+- **A repeat phrase mono does not know does not block the import.** The task
+  comes in without a rule, the phrase is kept beside it, and the report lists
+  the line.
+- **A daily folder that is not there stops the import.** Reading nothing would
+  look as if every imported line had been deleted.
 
 ## The pages
 
@@ -120,17 +147,17 @@ Both are in `calendar-and-time.md`.
 - **A tunnel publishes it under one more name,** `tunnel.host` in the data
   home's settings, and only for requests that carry the sign-in's token
   header. The tunnel checks the sign-in. The header is the one Cloudflare
-  Access adds, so today only a Cloudflare tunnel passes. The owner wants any
-  tunnel to work, and that is not built yet. `running.md` has the steps.
+  Access adds, so today only a Cloudflare tunnel passes: see `open.md`.
 - **`mono server` keeps mono, its tunnel and its preview running** under
   launchd on macOS. Their logs are in `~/.local/state/mono/`.
 - **`install.sh` installs `main`** and writes the `mono` launcher. The
   launcher answers `mono update`, `mono update preview`, and `mono dev` typed
   in a checkout, and hands everything else to the app.
-- **`mono dev` is a development tool in `tools/dev`,** not part of the app. It
-  serves a checkout on invented data, starts again when the code changes, and
-  adds a strip with a reset button and comments. The comments go to
-  `scratch/` in the checkout, which git ignores.
+- **`mono dev` is a development tool in `tools/dev`.** It serves a checkout
+  on invented data with uvicorn, which starts it again when the code changes.
+  It adds a strip with a reset button and comments to every page, through the
+  `head` that `web.create_app` takes. The comments go to `scratch/` in the
+  checkout, which git ignores.
 
 ## The code
 
@@ -144,10 +171,21 @@ Both are in `calendar-and-time.md`.
 - **htmx is a file in the repository,** and a test pins its SHA-256. To
   update it, take the release from the npm registry, check the registry's
   hash, and replace the file and the pinned hash together.
-- **Every pull request runs the lint and all the tests** on GitHub, with
-  Taskwarrior and a browser installed there. Its logs are public.
-- **`main` takes pull requests only, merged by rebase.** The rule is a GitHub
-  ruleset, and `.github/rulesets/main.json` is a copy of it for the record.
+- **Every pull request runs the lint and all the tests** on GitHub, with a
+  browser installed there. Its logs are public.
+- **`main` takes pull requests only, merged by rebase.** The rule is a
+  ruleset in the repository's settings on GitHub.
+
+## Built and removed
+
+- **Time tracking and the calendar,** on 2026-12-27. The owner does not want
+  them built the way they were: one clock started from a task, and a
+  read-only strip of `.ics` events on Today. Both went whole, to be built
+  again from nothing when the owner says how. A store that held tracked time
+  keeps it in the backup made before that update.
+- **The Taskwarrior export,** the same day. It kept a door open that nothing
+  went through. mono's own export is the way out.
+- **`mono dev real`,** which served a copy of real data from a checkout.
 
 ## Left out so far
 
