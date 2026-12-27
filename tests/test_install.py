@@ -22,7 +22,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.conftest import a_launchd
+from tests.conftest import asked_of
 
 REPO = Path(__file__).resolve().parents[1]
 SH = "/bin/sh"
@@ -150,7 +150,7 @@ def a_tool_that_only_notes(folder: Path, name: str, code: int) -> Path:
     return folder
 
 
-def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path):
+def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path, launchd):
     remote, checkout = a_remote(tmp_path), tmp_path / "checkout"
     env, source = places(tmp_path, remote), remote / "src" / "mono"
     share, launcher = Path(env["MONO_INSTALL_DIR"]), Path(env["MONO_INSTALL_BIN"]) / "mono"
@@ -222,7 +222,9 @@ def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path):
     assert updated.returncode == 0, updated.stderr
     assert files(installed) == files(source) and not (tmp_path / "no").exists()
     assert (app / "mono-revision").read_text().strip() == git(remote, "rev-parse", "main")[:7]
-    assert "restart" in updated.stdout and "mono init" not in updated.stdout
+    # No service was running, so none was started and none was set up: it says to restart.
+    assert "restart it now" in updated.stdout and "mono init" not in updated.stdout
+    assert asked_of(launchd) == [] and not (Path(os.environ["HOME"]) / "Library").exists()
 
     # Where `main` came from is not remembered. With nothing said, an update asks for the
     # repository the installer names: a git that only notes what it was asked shows that.
@@ -241,12 +243,18 @@ def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path):
         assert files(installed) == before
 
     # Main's installer has changed as well: the copy kept for `mono update` is main's own,
-    # and the launcher still works.
+    # and the launcher still works. By now launchd keeps this mono running, so the update
+    # starts it again on the new code, and says that it did.
+    assert run(launcher, "server", "restart").returncode == 0
+    asked_of(launchd)
     with open(remote / "install.sh", "a", encoding="utf-8") as handle:
         handle.write("# a later installer\n")
     git(remote, "commit", "--quiet", "--all", "--message", "main moves once more")
     again = run(SH, checkout / "install.sh", **env)
     assert again.returncode == 0, again.stderr
+    assert "mono     started again: running" in again.stdout
+    assert "restart it now" not in again.stdout
+    assert asked_of(launchd) == [f"kickstart -k gui/{os.getuid()}/com.hrmnjt.mono"]
     assert files(installed) == files(source)
     assert (share / "install.sh").read_bytes() == (remote / "install.sh").read_bytes()
     assert run(launcher, "--help").returncode == 0
@@ -284,6 +292,8 @@ def test_the_installer_stops_before_it_changes_anything(tmp_path):
 
     for said, argv, extra in (
         ("it takes no arguments", ["somewhere"], {}),  # what to install is not asked
+        ("it takes no arguments", ["preview", "somewhere"], {}),
+        ("mono is not installed", ["preview"], {}),  # the preview goes beside an install
         ("`git` was not found", [], {"PATH": str(tmp_path / "empty")}),
         ("`uv` was not found", [], {"PATH": str(tmp_path / "git-only")}),
         ("`git` could not fetch main", [], {}),
@@ -337,15 +347,15 @@ def installed(tmp_path_factory) -> SimpleNamespace:
     env = places(base, remote)
     done = run(SH, remote / "install.sh", **env, HOME=str(base / "user"))
     assert done.returncode == 0, done.stderr
-    return SimpleNamespace(remote=remote, launcher=Path(env["MONO_INSTALL_BIN"]) / "mono")
+    return SimpleNamespace(
+        remote=remote,
+        launcher=Path(env["MONO_INSTALL_BIN"]) / "mono",
+        share=Path(env["MONO_INSTALL_DIR"]),
+    )
 
 
 class Typed:
-    """`mono WORDS` typed in a folder, with an installed mono and a uv that only notes.
-
-    The launchctl on its PATH is a stand-in too, so that nothing typed here reaches the
-    launchd of a machine that has one.
-    """
+    """`mono WORDS` typed in a folder, with an installed mono and a uv that only notes."""
 
     def __init__(self, tmp_path: Path, launcher: Path) -> None:
         self.launcher = launcher
@@ -353,9 +363,8 @@ class Typed:
         (tmp_path / "aside").mkdir()
         (tmp_path / "aside" / "uv").write_text(A_UV_THAT_ONLY_NOTES)
         (tmp_path / "aside" / "uv").chmod(0o755)
-        launchctl, self.launchd = a_launchd(tmp_path / "launchd")
         self.noted = tmp_path / "noted"
-        self.path = os.pathsep.join([str(tmp_path / "aside"), str(launchctl), os.environ["PATH"]])
+        self.path = f"{tmp_path / 'aside'}{os.pathsep}{os.environ['PATH']}"
         self.copy = tmp_path / "tmp" / f"mono-dev-real-{os.getuid()}"  # under TMPDIR
 
     def __call__(self, where: Path, *words: str, **env: str | None):
@@ -363,7 +372,6 @@ class Typed:
         for left in self.noted.parent.glob("noted*"):
             left.unlink()
         around = {"PATH": self.path, "NOTED": str(self.noted), "TMPDIR": str(self.copy.parent)}
-        around["LAUNCHD"] = str(self.launchd)
         done = run(self.launcher, *words, cwd=where, **(around | env))
         return done, self.noted.read_text().splitlines() if self.noted.exists() else None
 
@@ -495,6 +503,94 @@ def test_a_copy_that_was_left_behind_is_removed_and_one_in_use_is_not(tmp_path, 
     done, asked = typed(checkout, "dev", "real", MONO_HOME=str(home))
     assert asked is None and done.returncode == 1 and "running already" in done.stderr
     assert (typed.copy / "mono.db").read_text() == "left behind"  # and the one in use stands
+
+
+def test_mono_update_preview_makes_a_clone_of_main_and_follows_main_when_it_is_typed(
+    tmp_path, installed, launchd
+):
+    typed = Typed(tmp_path, installed.launcher)
+    (tmp_path / "main").mkdir()
+    remote, clone = a_remote(tmp_path / "main"), installed.share / "preview"
+    mark, preview = clone / ".git" / "made-by-mono-update-preview", "com.hrmnjt.mono-preview"
+    said = {"MONO_INSTALL_FROM": str(remote)}
+    assert not clone.exists()
+    try:
+        # The first time: a clone of main, marked as this command's own, and an environment
+        # for it made by uv in the clone. Nothing is started, and it says what comes next.
+        done, asked = typed(tmp_path, "update", "preview", **said)
+        assert done.returncode == 0, done.stderr
+        assert git(clone, "rev-parse", "HEAD") == git(remote, "rev-parse", "main")
+        assert mark.is_file() and git(clone, "status", "--porcelain") == ""
+        assert Path(asked[0]).resolve() == clone.resolve() and asked[2:] == ["sync", "--locked"]
+        assert f"The preview is main at {git(remote, 'rev-parse', 'main')[:7]}" in done.stdout
+        for next_step in ("mono server restart", "127.0.0.1:8322", "preview under [tunnel]"):
+            assert next_step in done.stdout
+        assert asked_of(launchd) == [] and not (Path(os.environ["HOME"]) / "Library").exists()
+        assert sorted(kept.name for kept in installed.share.iterdir()) == [
+            "app",
+            "install.sh",
+            "preview",
+        ]
+
+        # Main moves on. The clone follows when this is typed again: what was changed in it
+        # goes, and what git ignores there stays, as the comments made on its pages do.
+        (remote / "src" / "mono" / "arrived.py").write_text("WHEN = 'after the clone'\n")
+        git(remote, "add", "--all")
+        git(remote, "commit", "--quiet", "--message", "main moves on")
+        (clone / "README.md").write_text("changed in the clone\n")
+        (clone / "scratch").mkdir()
+        (clone / "scratch" / "comments.jsonl").write_text("kept\n")
+        assert git(clone, "rev-parse", "HEAD") != git(remote, "rev-parse", "main")
+        done, asked = typed(tmp_path, "update", "preview", **said)
+        assert done.returncode == 0, done.stderr
+        assert git(clone, "rev-parse", "HEAD") == git(remote, "rev-parse", "main")
+        assert (clone / "src" / "mono" / "arrived.py").is_file()
+        assert (clone / "README.md").read_bytes() == (remote / "README.md").read_bytes()
+        assert (clone / "scratch" / "comments.jsonl").read_text() == "kept\n"
+        assert asked[2:] == ["sync", "--locked"]
+        assert "It is not running." in done.stdout and "preview under [tunnel]" not in done.stdout
+        assert asked_of(launchd) == []
+
+        # Once `mono server` keeps it running, an update of it starts it again.
+        done, _ = typed(tmp_path, "server", "restart")
+        assert done.returncode == 0 and "preview  started: running" in done.stdout, done.stderr
+        asked_of(launchd)
+        done, _ = typed(tmp_path, "update", "preview", **said)
+        assert done.returncode == 0 and "preview  started again: running" in done.stdout
+        assert asked_of(launchd) == [f"kickstart -k gui/{os.getuid()}/{preview}"]
+
+        # When uv fails it says so, and the clone is main's all the same.
+        done, _ = typed(tmp_path, "update", "preview", UV_LEAVES_WITH="7", **said)
+        assert done.returncode == 1 and "`uv` failed" in done.stderr
+        assert asked_of(launchd) == []
+
+        # Only the clone this made, of that repository, is ever thrown away for main.
+        (clone / "README.md").write_text("changed in the clone\n")
+        head = git(clone, "rev-parse", "HEAD")
+        for spoil, mend, env in (
+            (mark.unlink, lambda: mark.write_text(""), said),  # not marked as its own
+            (lambda: None, lambda: None, {"MONO_INSTALL_FROM": str(tmp_path)}),  # another's
+        ):
+            spoil()
+            done, asked = typed(tmp_path, "update", "preview", **env)
+            assert done.returncode == 1 and "is not the preview that this made" in done.stderr
+            assert asked is None and git(clone, "rev-parse", "HEAD") == head
+            assert (clone / "README.md").read_text() == "changed in the clone\n"
+            mend()
+        shutil.rmtree(clone)
+        for stands_there in (lambda: clone.mkdir(), lambda: clone.symlink_to(tmp_path / "main")):
+            stands_there()  # a folder of someone's own, and a link to somewhere else
+            done, asked = typed(tmp_path, "update", "preview", **said)
+            assert done.returncode == 1 and "is not the preview that this made" in done.stderr
+            assert asked is None and (remote / "README.md").is_file()
+            clone.unlink() if clone.is_symlink() else clone.rmdir()
+
+        done, _ = typed(tmp_path, "update", "something", **said)
+        assert done.returncode == 1 and "or the one word preview" in done.stderr
+    finally:
+        if clone.is_symlink():
+            clone.unlink()
+        shutil.rmtree(clone, ignore_errors=True)  # the install is shared by these tests
 
 
 def ask(port: int, path: str) -> tuple[int, str]:

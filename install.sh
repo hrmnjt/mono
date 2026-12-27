@@ -11,18 +11,23 @@
 # exactly the dependencies in uv.lock and nothing for development, goes into an
 # environment of its own. A launcher becomes the `mono` command.
 #
-# This is not part of the app. It fetches from the network, when you run it. The
-# app it installs makes no request of any kind, checks for nothing by itself,
-# and does not know how to update. This script never touches a data home: that
-# is `mono init`, afterwards.
+# This fetches from the network, when you run it and at no other time. The app
+# it installs checks for nothing by itself. This script never touches a data
+# home: that is `mono init`, afterwards.
 #
 # The launcher it writes hands on what is typed: `mono update` to this script,
 # `mono dev` to the development tool of the checkout it is typed in, and
 # everything else to the app. See launcher_body at the end.
 #
+# `mono update preview` is this script too, with the one word `preview`. It
+# makes or updates a second copy of main, a clone with its own environment, to
+# look at main on invented data before it is installed: see preview below.
+# After either, a service that `mono server` keeps running is started again.
+#
 # What it keeps, in ~/.local/share/mono (or in mono/ under XDG_DATA_HOME):
 #   app/          the environment; app/mono-revision names the commit in it
 #   install.sh    a copy of this file, which `mono update` runs
+#   preview/      the clone of main that `mono update preview` makes
 # The launcher is ~/.local/bin/mono. MONO_INSTALL_DIR and MONO_INSTALL_BIN name
 # another folder for each of the two.
 #
@@ -36,6 +41,7 @@
 
 REPOSITORY=https://github.com/hrmnjt/mono
 MARK='# The mono launcher, written by install.sh.'
+PREVIEW_MARK=made-by-mono-update-preview # a file in the preview clone's .git
 
 die() {
     printf 'install: %s\n' "$*" >&2
@@ -68,7 +74,12 @@ main() {
         install_this_tree "$2"
         return 0
     fi
-    [ "$#" -eq 0 ] || die "it takes no arguments: it installs main, and nothing else"
+    if [ "$#" -eq 1 ] && [ "$1" = preview ]; then
+        preview
+        return 0
+    fi
+    [ "$#" -eq 0 ] ||
+        die "it takes no arguments, or the one word preview: it installs main, and nothing else"
     for tool in git uv; do
         command -v "$tool" >/dev/null 2>&1 ||
             die "\`$tool\` was not found, so nothing was installed"
@@ -118,6 +129,13 @@ install_this_tree() {
     fi
     mv -f "$launcher.new" "$launcher"
 
+    # A mono that launchd keeps running is started again, on the code that is installed
+    # now. Nothing is set up by this: a mono that is not such a service is left alone.
+    restarted=
+    if [ "$first" = no ]; then
+        restarted=$("$dir/app/bin/mono" server restart mono --if-running) || restarted=
+    fi
+
     printf 'Installed mono at %s, from main, in %s.\n' "$revision" "$dir/app"
     printf 'The mono command is %s. To update: mono update\n' "$launcher"
     case ":$PATH:" in
@@ -131,10 +149,73 @@ install_this_tree() {
     fi
     if [ "$first" = yes ]; then
         printf '%s\n' 'Next, make its data home: mono init' \
-            'That is ~/.local/share/mono-data, unless MONO_HOME names another folder.'
+            'That is ~/.local/share/mono-data, unless MONO_HOME names another folder.' \
+            'Then "mono serve" starts it. On macOS, "mono server restart" does both, and' \
+            'keeps it running from when you log in.'
+    elif [ -n "$restarted" ]; then
+        printf '%s\n' "$restarted"
     else
         printf '%s\n' 'If "mono serve" is running, restart it now: it still runs the code' \
             'from before.'
+    fi
+}
+
+# `mono update preview`: a clone of main beside the installed mono, with an environment
+# of its own. `mono server` runs the development tool in it, so it serves main on
+# invented data. It follows main only when this is typed.
+preview() {
+    for tool in git uv; do
+        command -v "$tool" >/dev/null 2>&1 ||
+            die "\`$tool\` was not found, so the preview was left as it is"
+    done
+    [ -f "$dir/app/mono-revision" ] ||
+        die "mono is not installed in $dir yet, and the preview goes beside it"
+    from=${MONO_INSTALL_FROM:-$REPOSITORY}
+    clone=$dir/preview
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
+    if [ -e "$clone" ] || [ -L "$clone" ]; then
+        # What is in the clone is thrown away for main. So it has to be the clone this
+        # made, of that same repository, and nothing else that happens to be there.
+        if [ -L "$clone" ] || [ ! -f "$clone/.git/$PREVIEW_MARK" ] ||
+            [ "$(git -C "$clone" remote get-url origin 2>/dev/null)" != "$from" ]; then
+            die "$clone is not the preview that this made from $from; it was left as it is." \
+                "To start over, remove that folder and run this again"
+        fi
+        git -C "$clone" fetch --quiet --depth 1 origin main </dev/null ||
+            die "\`git\` could not fetch main, and said why above"
+        git -C "$clone" reset --quiet --hard FETCH_HEAD
+        first=no
+    else
+        rm -rf "$clone.new"
+        git clone --quiet --depth 1 --no-local --branch main -- "$from" "$clone.new" </dev/null ||
+            die "\`git\` could not fetch main, and said why above"
+        : >"$clone.new/.git/$PREVIEW_MARK"
+        mv "$clone.new" "$clone"
+        first=yes
+    fi
+    (
+        # The environment is the clone's own .venv, which is what launchd's uv will use:
+        # a service is not told what this shell is.
+        unset VIRTUAL_ENV UV_PROJECT_ENVIRONMENT
+        cd "$clone" && uv sync --locked
+    ) || die "\`uv\` failed, and said why above. The preview has main's code, and its" \
+        "environment is not complete: run this again once that is put right"
+    revision=$(git -C "$clone" rev-parse --short=7 HEAD)
+    printf 'The preview is main at %s, in %s.\n' "$revision" "$clone"
+
+    restarted=$("$dir/app/bin/mono" server restart preview --if-running) || restarted=
+    if [ -n "$restarted" ]; then
+        printf '%s\n' "$restarted"
+    elif [ "$first" = yes ]; then
+        printf '%s\n' 'Next: "mono server restart" starts it, at http://127.0.0.1:8322/ on this' \
+            'machine, and keeps it running from when you log in.' \
+            'To publish it as well, behind your sign-in: in config.toml in the data home, set' \
+            'preview under [tunnel] to its host name. In the config of cloudflared, add a rule' \
+            'for that name that goes to http://127.0.0.1:8322, with an access block of its own.' \
+            'Then: mono server restart'
+    else
+        printf '%s\n' 'It is not running. "mono server restart" starts it.'
     fi
 }
 
@@ -142,8 +223,8 @@ install_this_tree() {
 launcher_body() {
     cat <<'EOF'
 
-# "mono update" is the installer's. The app fetches nothing and does not know
-# how to update.
+# "mono update" and "mono update preview" are the installer's: it fetches main,
+# when one of them is typed.
 if [ "${1-}" = update ]; then
     shift
     MONO_INSTALL_DIR=$dir
