@@ -42,7 +42,7 @@ PATIENCE = 10  # seconds a service is given to start, or to stop
 PAUSE = 0.2  # seconds between two looks at it
 WHERE_PROGRAMS_ARE = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin", "~/.cargo/bin")
 SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
-LOGS = "~/Library/Logs/mono/"  # as it is printed: the folder, and never a path of this machine
+LOGS = "~/.local/state/mono/"  # as it is printed: the folder, and never a path of this machine
 REVISION = re.compile(r"[0-9a-f]{7,40}")
 
 
@@ -75,7 +75,9 @@ def agents() -> Path:
 
 
 def logs() -> Path:
-    return Path.home() / "Library" / "Logs" / "mono"
+    """Beside the rest of mono, under ~/.local. A fixed place, as the default data home
+    is, and not read from XDG_STATE_HOME: a terminal and a service name the same folder."""
+    return Path.home() / ".local" / "state" / "mono"
 
 
 def installed_at() -> Path:
