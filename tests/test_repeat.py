@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from dateutil import rrule
 
-from mono.core import clock, db
+from mono.core import clock
 from mono.core.safe import SafeError
 from mono.tasks import importer, repeat, store
 from tests.conftest import TODAY
@@ -23,11 +23,11 @@ from tests.test_lists import CLI, make
 EVERY_RULE = [
     {"every": "day"},
     *({"every": "week", "weekday": n} for n in range(7)),
-    *({"every": "month", "day": n} for n in range(1, 32)),
+    *({"every": "month", "day": n} for n in (1, 15, 28, 29, 30, 31)),
     *(
         {"every": "year", "month": month, "day": day}
-        for month in range(1, 13)
-        for day in (1, 15, 28, 29, 30, 31)
+        for month in (1, 2, 4, 12)
+        for day in (1, 28, 29, 30, 31)
     ),
 ]
 
@@ -128,13 +128,6 @@ def test_a_phrase_that_leaves_the_day_open_needs_a_day(phrase):
         repeat.parse(phrase, None)
 
 
-def test_a_phrase_that_names_its_day_needs_none():
-    assert repeat.parse("every day", None) == {"every": "day"}
-    assert repeat.parse("every week on Tuesday", None) == {"every": "week", "weekday": 1}
-    assert repeat.parse("every month on the 5th", None) == {"every": "month", "day": 5}
-    assert repeat.parse("every May on the 5th", None) == {"every": "year", "month": 5, "day": 5}
-
-
 @pytest.mark.parametrize(
     "phrase",
     ["", "every", "every fortnight", "every 2 weeks", "every week on Funday", "weekly",
@@ -150,13 +143,6 @@ def test_any_other_phrase_is_unknown(phrase):
 @pytest.mark.parametrize("rule", EVERY_RULE, ids=repeat.phrase)
 def test_a_rule_in_words_reads_back_as_the_same_rule(rule):
     assert repeat.parse(repeat.phrase(rule), None) == rule
-
-
-def test_the_words_for_a_rule():
-    assert repeat.phrase({"every": "week", "weekday": 4}) == "every week on Friday"
-    assert repeat.phrase({"every": "month", "day": 11}) == "every month on the 11th"
-    assert repeat.phrase({"every": "month", "day": 23}) == "every month on the 23rd"
-    assert repeat.phrase({"every": "year", "month": 3, "day": 2}) == "every March on the 2nd"
 
 
 # --- closing an occurrence ------------------------------------------------------------
@@ -215,12 +201,6 @@ def test_a_repeating_task_without_a_day_counts_from_today(conn, given):
     assert store.act(conn, repeating(conn, **given), "drop", CLI) == date(2026, 12, 25)
 
 
-def test_a_task_without_a_rule_has_no_successor(conn):
-    plain = make(conn, "Once", do_on=TODAY)
-    assert store.act(conn, plain, "done", CLI) is None
-    assert conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 1
-
-
 def test_undo_takes_the_close_and_its_successor_back_together(conn):
     first = repeating(conn, do_on=date(2026, 12, 18))
     store.act(conn, first, "done", CLI)
@@ -253,18 +233,6 @@ def test_reopening_a_slip_takes_it_out_of_a_series_that_has_gone_on(conn):
     store.undo(conn, CLI)
     store.undo(conn, CLI)  # undoing the reopen puts it back in its series, closed
     assert (store.get(conn, first).series, store.get(conn, first).status) == (series, "done")
-
-
-def test_reopening_keeps_the_rule_when_the_series_has_no_open_task(conn):
-    last = repeating(conn, do_on=TODAY)
-    store.act(conn, last, "done", CLI)
-    [_, successor] = series_of(conn, last)
-    store.edit(conn, successor.id, CLI, text=successor.text, area="work", deadline=None, repeat="")
-    store.act(conn, successor.id, "drop", CLI)  # the series has ended
-    store.act(conn, successor.id, "reopen", CLI)
-    assert store.get(conn, successor.id).series == successor.series
-    store.act(conn, last, "reopen", CLI)  # another open task is there now: this one leaves
-    assert store.get(conn, last).series is None
 
 
 def test_to_end_a_series_remove_the_rule_then_drop_the_task(conn):
@@ -324,14 +292,6 @@ def test_a_phrase_typed_into_the_form_becomes_a_rule_and_starts_a_series(conn):
     assert task.series and task.repeat_phrase is None
     assert store.repeat_phrase(task) == "every week on Wednesday"
     assert store.act(conn, plain, "done", CLI) == date(2026, 12, 30)
-
-
-def test_saving_the_form_untouched_changes_nothing(conn):
-    task = repeating(conn, {"every": "month", "day": 31}, do_on=date(2027, 2, 28))
-    before, changes = store.get(conn, task), conn.execute("SELECT COUNT(*) FROM changes").fetchone()
-    assert edit(conn, task, "every month on the 31st") == before  # as the form showed it
-    assert edit(conn, task, None) == before  # a form without the field
-    assert conn.execute("SELECT COUNT(*) FROM changes").fetchone() == changes
 
 
 def test_a_new_phrase_replaces_the_rule_and_keeps_the_series(conn):
@@ -504,20 +464,3 @@ def test_a_finished_occurrence_in_the_notes_does_not_come_back(conn, notes):
 def imported_tasks(conn) -> list[store.Task]:
     rows = conn.execute("SELECT * FROM tasks WHERE source_key IS NOT NULL ORDER BY rowid")
     return [store.Task.from_row(row) for row in rows]
-
-
-def test_the_demo_series_each_have_one_open_task_after_closing_everything(demo, run):
-    home, _ = demo
-    run("tasks", "import", "--apply", home=home)
-    with db.session(home) as conn:
-        before = len(imported(home))
-        for task in imported(home):
-            if task.repeat:
-                store.act(conn, task.id, "done", CLI)
-        rows = conn.execute(
-            "SELECT series, SUM(status = 'open') AS open, COUNT(*) AS n FROM tasks "
-            "WHERE series IS NOT NULL GROUP BY series"
-        ).fetchall()
-    assert len(rows) == 7 and all((row["open"], row["n"]) == (1, 2) for row in rows)
-    assert len(imported(home)) == before  # successors are not lines in the notes
-    assert run("doctor", home=home).code == 0

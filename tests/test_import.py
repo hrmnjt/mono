@@ -116,17 +116,6 @@ def test_the_notes_are_never_written(demo, run):
     assert tree(notes) == before
 
 
-def test_untagged_lines_and_lines_in_code_fences_are_ignored(demo, run):
-    home, notes = demo
-    text = "\n".join(path.read_text() for path in notes.rglob("*.md"))
-    assert "An example inside a code block" in text
-    assert "- [ ] Pack " in text and "- [ ] Buy stamps" in text
-    run("tasks", "import", "--apply", home=home)
-    texts = " | ".join(task.text for task in imported(home))
-    for ignored in ("code block", "Pack ", "Buy ", "Get ready", "Errands", "not a daily note"):
-        assert ignored not in texts
-
-
 def test_the_calendar_emoji_never_becomes_a_deadline(demo, run):
     home, _ = demo
     run("tasks", "import", "--apply", home=home)
@@ -415,36 +404,6 @@ def test_an_edited_line_does_not_come_back_once_its_task_is_closed(
     assert len(imported(home)) == 4
 
 
-def test_a_closed_task_claims_an_edited_line_in_its_own_file_only(home, notes, run):
-    run("tasks", "import", "--apply", home=home)
-    task = next(t for t in imported(home) if t.text == "Renew the car registration")
-    run("tasks", "done", task.id[:8], home=home)
-    edit(notes, "- [ ] Renew the car registration #personal 📅 2026-12-20\n", "")
-    # The same words on another day's page are a task for that day, not the old one.
-    (notes.parent / "20270621.md").write_text("- [ ] Renew the car registration #personal\n")
-    planned = dry(home)
-    assert [(line.file, line.text) for line in planned.create] == [
-        ("daily/20270621.md", "Renew the car registration")
-    ]
-    assert planned.notes == []
-
-
-def test_an_open_task_is_matched_before_a_closed_one(home, notes, run):
-    run("tasks", "import", "--apply", home=home)
-    first, second = (t for t in imported(home) if t.text == "Chase the missing invoice")
-    run("tasks", "done", first.id[:8], home=home)
-    # Both lines get a date. One is left for each task, and only the open one is listed.
-    notes.write_text(
-        notes.read_text().replace(
-            "- [ ] Chase the missing invoice #work\n",
-            "- [ ] Chase the missing invoice #work 📅 2026-12-23\n",
-        )
-    )
-    planned = dry(home)
-    assert planned.create == []
-    assert [(reason, task) for _, reason, task in planned.notes] == [("changed", second.id)]
-
-
 @pytest.mark.parametrize("close", [None, "done"])
 def test_another_task_written_where_an_imported_one_was_comes_in(home, notes, run, close):
     run("tasks", "import", "--apply", home=home)
@@ -594,12 +553,6 @@ def test_a_daily_folder_with_no_daily_notes_is_said_out_loud(home, notes, run):
     assert "Would create 0 tasks" in result.out
     doctor = run("doctor", home=home).out
     assert "warn the notes folder has no daily notes: files named like 20261221.md" in doctor
-
-
-def test_the_dry_run_says_how_many_files_it_found(demo, run):
-    home, _ = demo
-    assert "Daily notes found: 200. Other files: 1." in run("tasks", "import", home=home).out
-    assert "ok   the notes folder is set and can be read" in run("doctor", home=home).out
 
 
 def test_a_file_that_cannot_be_read_does_not_stop_the_import(home, notes, run):

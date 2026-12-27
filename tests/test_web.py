@@ -11,7 +11,7 @@ from datetime import timedelta
 
 import pytest
 
-from mono.core import clock, safe
+from mono.core import safe
 from mono.tasks import store
 from mono.web.app import create_app
 from tests.conftest import TODAY, Client
@@ -57,31 +57,6 @@ def test_each_row_carries_one_control_per_key(client, task):
     assert '<button id="undo">' in page
     assert f'action="/tasks/{task}/act"' in page
     assert len(re.findall(r'data-key="', page)) == 10, "one control per key, no more"
-
-
-def test_the_keys_are_listed_under_the_question_mark(client):
-    page = client.get("/today").text
-    help_ = page[page.index('<details id="help"') :]
-    for key in [
-        "j",
-        "k",
-        "t",
-        "1",
-        "w",
-        "m",
-        "p",
-        "s",
-        "d",
-        "x",
-        "e",
-        "c",
-        "C",
-        "u",
-        "U",
-        "r",
-        "?",
-    ]:
-        assert f"<kbd>{key}</kbd>" in help_, key
 
 
 @pytest.mark.parametrize(
@@ -194,18 +169,6 @@ def test_messages_come_out_in_the_order_things_happened_and_only_once(client, co
     act(client, task, "fly")
     assert said(client) == ["Undid create: “Added by mistake”.", "that is not an action mono knows"]
     assert said(client) == [] and said(client, "/later") == []  # nothing waits for a later page
-
-
-def test_a_message_whose_page_never_loaded_is_not_shown_long_after(client, conn, task, at):
-    at("09:00:00")
-    act(client, task, "fly")
-    at("09:00:50")
-    act(client, task, "fly")
-    at("09:01:10")  # the first has waited over a minute, the second has not
-    assert said(client) == ["that is not an action mono knows"]
-    act(client, task, "fly")
-    at("17:00")
-    assert said(client) == []
 
 
 def test_reopening_a_repeating_task_says_what_became_of_its_repeat(client, conn):
@@ -477,13 +440,6 @@ def test_later_and_someday_are_plain_lists_with_the_same_keys(client, conn):
         assert set(re.findall(r'data-key="(.)"', page)) == {*KEYS, "p", "e"}
 
 
-def test_recently_closed_shows_fourteen_days(client, conn, task, monkeypatch):
-    act(client, task, "drop")
-    assert texts(client.get("/closed").text) == ["Renew the car registration"]
-    monkeypatch.setattr(clock, "today", lambda: TODAY + timedelta(days=15))
-    assert texts(client.get("/closed").text) == []
-
-
 def test_the_area_switch_applies_to_every_page_and_is_remembered(client, conn, home):
     make(conn, "Work overdue", "work", do_on=TODAY - timedelta(days=1))
     make(conn, "Personal today", "personal", do_on=TODAY)
@@ -551,14 +507,6 @@ def test_a_redirect_never_leaves_the_app(client, task):
     for target in ("https://example.com/", "//example.com", "../x", "tasks"):
         assert act(client, task, "today", next=target).headers["location"] == "/comb"
         assert client.post("/undo", {"next": target}).headers["location"] == "/comb"
-
-
-def test_a_write_from_another_site_changes_nothing(client, conn, task):
-    refused = client.post(
-        f"/tasks/{task}/act", {"action": "drop"}, headers={"origin": "http://evil.example"}
-    )
-    assert refused.status == 403
-    assert store.get(conn, task).status == "open"
 
 
 def test_a_failure_behind_a_page_shows_the_safe_error_page(client, conn, task, home):

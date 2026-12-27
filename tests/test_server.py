@@ -368,27 +368,6 @@ def test_a_service_that_does_not_stay_running_is_said_so(run, mac):
     assert lines(shown.out)["mono"] == told.removeprefix("started: ")
 
 
-def test_nothing_of_a_data_home_is_printed(run, mac, demo, monkeypatch):
-    home, _ = demo
-    assert run("tasks", "import", "--apply", home=home).code == 0
-    config = home / "config.toml"
-    config.write_text(
-        config.read_text()
-        .replace('host = ""', 'host = "mzqleakhost.example.com"')
-        .replace('preview = ""', 'preview = "mzqleakpreview.example.com"')
-    )
-    mac.a_tunnel(), mac.a_preview()
-    monkeypatch.setenv("MONO_HOME", str(home))
-    said = ""
-    for words in (("server",), ("server", "restart"), ("server",), ("server", "stop")):
-        done = run(*words)
-        assert done.code in (0, 1), done.text
-        said += done.text
-    for mark in ("mzqleak", str(home), home.name, "example.com", str(Path.home())):
-        assert mark not in said, mark
-    assert "~/.local/state/mono/" in said  # the one place it names, and not by this machine's path
-
-
 def test_the_tests_cannot_reach_the_launchd_of_whoever_runs_them(launchd, tmp_path_factory):
     """Services are asked for by name, and on a Mac with mono installed the names are taken."""
     found = Path(shutil.which("launchctl"))

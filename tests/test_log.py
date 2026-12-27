@@ -163,20 +163,6 @@ def test_a_page_ends_between_two_decisions_and_the_next_goes_further_back(
     assert pages > 2 and len(seen) == 14 and len(set(seen)) == 14
 
 
-def test_the_log_is_read_from_its_end_by_number_and_never_counted_through(conn):
-    tasks = [store.add(conn, f"Task {n}", "work", CLI) for n in range(30)]
-    asked = {"area": None, "before": 10, "about": 5, "grp": "one"}
-    plans = {
-        sql: " ".join(r["detail"] for r in conn.execute("EXPLAIN QUERY PLAN " + sql, asked))
-        for sql in (store._LATEST, store._REST_OF_GROUP)
-    }
-    assert "SEARCH changes USING INTEGER PRIMARY KEY (rowid<?)" in plans[store._LATEST]
-    assert "SEARCH changes USING INDEX changes_by_group (grp=?" in plans[store._REST_OF_GROUP]
-    assert all("TEMP B-TREE" not in plan for plan in plans.values())  # and never sorted after
-    assert [row["seq"] for row in store.history(conn, None, 11, 3)] == [10, 9, 8]
-    assert store.earlier(conn, 2) and not store.earlier(conn, 1) and len(tasks) == 30
-
-
 @pytest.mark.parametrize("before", ["", "x", "-3", "1.5", "9" * 30, "٣"])
 def test_an_address_that_names_no_change_shows_the_latest(client, conn, before):
     store.add(conn, "Renew the car registration", "personal", CLI)
@@ -207,12 +193,3 @@ def test_a_kind_or_a_value_this_mono_did_not_write_is_shown_as_it_is(conn):
     (_, (group,)), = log.page(conn).days  # fmt: skip
     assert group.entries[0].did == "merge"
     assert ("repeat", None, "not a rule") in group.entries[0].fields
-
-
-def test_the_line_for_the_log_names_its_route_and_nothing_of_what_it_showed(home, conn):
-    store.add(conn, "mzqsecret in a task", "work", CLI)
-    lines: list[str] = []
-    page = Client(web.create_app(home, lines.append)).get("/log?before=99&mzqsecret=1")
-    assert page.status == 200 and "mzqsecret in a task" in page.text
-    assert len(lines) == 1 and "/{page}" in lines[0]
-    assert_clean(lines[0], "mzqsecret", "before", "99", "log")

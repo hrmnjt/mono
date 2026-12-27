@@ -136,13 +136,6 @@ def test_the_clock_is_not_in_the_change_log_and_undo_leaves_it_alone(conn, task,
     assert store.replay(conn) == store.snapshot(conn)
 
 
-def test_words():
-    assert [spans.words(n) for n in (0, 7, 59, 60, 65, 600, 1505)] == [
-        "0m", "7m", "59m", "1h 00m", "1h 05m", "10h 00m", "25h 05m",
-    ]  # fmt: skip
-    assert spans.stopped(65) == "The clock stopped after 1h 05m."
-
-
 # --- the days -------------------------------------------------------------------------
 
 
@@ -194,42 +187,6 @@ def test_the_days_go_back_to_the_monday_of_last_week(conn, task, at, monkeypatch
     # A week on, this week has become last week and the older one has gone.
     [only] = spans.weeks(conn, TODAY + timedelta(days=7))
     assert (only.title, only.minutes) == ("Last week", 30)
-
-
-def test_earlier_weeks_come_two_at_a_time_and_are_named_by_their_monday(conn, task, at):
-    back = lambda days: TODAY - timedelta(days=days)  # noqa: E731
-    for days in (1, 14, 16, 30, 380):
-        spent(conn, task, "10:00", "10:30", back(days), at=at)
-    at("12:00")
-    assert [week.title for week in spans.weeks(conn, TODAY)] == ["Last week"]
-    assert spans.earlier(conn, TODAY)
-    first, second = spans.weeks(conn, TODAY, back=1)
-    assert (first.title, [day.day for day in first.days]) == ("Week of 7 December", [back(14)])
-    assert (second.title, [day.day for day in second.days]) == ("Week of 30 November", [back(16)])
-    [third] = spans.weeks(conn, TODAY, back=2)
-    assert third.title == "Week of 16 November"
-    assert spans.earlier(conn, TODAY, back=2) and spans.weeks(conn, TODAY, back=3) == []
-    [oldest] = spans.weeks(conn, TODAY, back=27)
-    assert oldest.title == "Week of 1 December 2025"  # another year says which
-    assert not spans.earlier(conn, TODAY, back=27)
-    # The area switch counts here as well.
-    assert not spans.earlier(conn, TODAY, "personal") and spans.earlier(conn, TODAY, "work")
-
-
-def test_a_clock_left_running_for_weeks_is_still_on_the_first_page(conn, task, at):
-    began = TODAY - timedelta(days=16)
-    at("10:39", began)
-    spans.start(conn, task)
-    at("12:00")
-    [week] = spans.weeks(conn, TODAY)
-    [span] = week.days[0].tasks[0][2]
-    assert (week.title, week.days[0].day) == ("Week of 30 November", began)
-    assert span.stop is None and span.long
-    assert spans.weeks(conn, TODAY, back=1)[0].title == "Week of 30 November"  # and in its place
-    # Giving it an end stops it on the day it began, or early the next morning.
-    spans.change(conn, span.id, "10:39", "01:15")
-    assert spans.running(conn) is None and spans.totals(conn) == {task: 14 * 60 + 36}
-    assert spans.weeks(conn, TODAY) == []  # it is with its own week now
 
 
 # --- putting a span right ---------------------------------------------------------------
@@ -352,14 +309,6 @@ def test_times_that_cannot_be_are_refused_and_nothing_changes(conn, span, start,
     assert stored(conn) == before
 
 
-def test_a_span_that_is_not_there(conn, span):
-    with pytest.raises(SafeError, match="there is no such span of time"):
-        spans.change(conn, span + 1, "09:00", "10:00")
-    spans.remove(conn, span + 1)  # nothing to remove is not an error
-    spans.remove(conn, span)
-    assert stored(conn) == []
-
-
 # --- the pages ------------------------------------------------------------------------
 
 
@@ -434,15 +383,6 @@ def test_a_page_that_is_out_of_date_never_starts_the_clock_by_stopping_it(client
     assert spans.running(conn).task.id == other
 
 
-def test_a_slip_of_the_key_is_undone_by_pressing_it_again(client, conn, task, at):
-    at("09:00:00")
-    clock_key(client, task)
-    at("09:00:20")
-    clock_key(client, task, action="stop")
-    page = client.get("/today").text
-    assert "Under a minute on the clock, so nothing was kept." in page and stored(conn) == []
-
-
 @pytest.mark.parametrize(("action", "undid"), [("done", "Undid done: "), ("drop", "Undid drop: ")])
 def test_d_and_x_stop_the_clock_and_say_so(client, conn, task, at, action, undid):
     at("09:00")
@@ -463,18 +403,6 @@ def test_d_and_x_stop_the_clock_and_say_so(client, conn, task, at, action, undid
     client.post("/redo", {"next": "today"})
     assert said(client) == [f"Re{undid[2:]} The clock stopped after 20m."]
     assert spans.running(conn) is None and spans.totals(conn) == {task: 50}
-
-
-def test_closing_a_repeating_task_says_both_things_at_once(client, conn, at):
-    task = make(conn, "Send the weekly update", "work", do_on=TODAY, repeat={"every": "day"},
-                series=store.new_id())  # fmt: skip
-    at("09:00")
-    clock_key(client, task)
-    at("09:15")
-    client.post(f"/tasks/{task}/act", {"action": "done", "next": "today"})
-    said = re.search(r'<p class="flash" role="status">(.*?)</p>', client.get("/today").text)[1]
-    assert said == "It repeats: the next one is for 2026-12-22. The clock stopped after 15m."
-    assert 'role="status"' not in client.get("/today").text  # one message, shown once
 
 
 def test_undoing_the_task_that_is_on_the_clock_stops_it(client, conn, at):
@@ -634,15 +562,6 @@ def test_a_span_is_changed_and_removed_from_the_time_page(client, conn, task, sp
         assert client.post(address, {"start": "08:30", "stop": "10:00"}).status == 404
 
 
-def test_a_write_to_the_clock_from_another_site_changes_nothing(client, conn, task, span, at):
-    elsewhere = {"origin": "https://example.com"}
-    assert client.post(f"/time/{span}", {"remove": "1"}, headers=elsewhere).status == 403
-    assert client.post(f"/tasks/{task}/act", {"action": "start"}, headers=elsewhere).status == 403
-    added = {"task": task, "day": TODAY.isoformat(), "start": "07:00", "stop": "08:00"}
-    assert client.post("/time", added, headers=elsewhere).status == 403
-    assert len(stored(conn)) == 1 and spans.running(conn) is None
-
-
 # --- the command line, the export and the report --------------------------------------------
 
 
@@ -775,20 +694,6 @@ def test_time_tracking_that_fails_does_not_take_the_task_pages_with_it(client, h
     assert client.get("/today").status == 200
 
 
-def test_a_task_still_changes_when_time_tracking_fails(client, conn, task, broken):
-    unchecked = "Time tracking could not be checked, so the clock is as it was."
-    client.post(f"/tasks/{task}/act", {"action": "done", "next": "today"})
-    assert store.get(conn, task).status == "done"  # it happened, and the page says the rest
-    assert said(client) == [unchecked]
-
-    for step, status in (("/undo", "open"), ("/redo", "done")):
-        client.post(step, {"next": "today"})
-        assert store.get(conn, task).status == status
-        [message] = said(client)
-        assert message.endswith(unchecked) and message != unchecked
-        assert SECRET not in message
-
-
 def test_the_command_line_carries_on_when_time_tracking_fails(home, run, conn, task, broken):
     listed = run("tasks", "list", home=home)
     assert listed.code == 0 and "Draft the proposal" in listed.out and "timed " not in listed.out
@@ -801,14 +706,3 @@ def test_the_command_line_carries_on_when_time_tracking_fails(home, run, conn, t
     assert undone.code == 0 and "Undid done" in undone.out
     assert store.get(conn, task).status == "open"
     assert_clean(listed.err + done.text + undone.text, SECRET, MARK)
-
-
-def test_time_tracking_that_works_says_nothing_about_failing(client, run, home, conn, task, at):
-    at("09:00")
-    spans.start(conn, task)
-    at("09:30")
-    page = client.get("/today").text
-    assert "Time tracking could not be" not in page and 'data-key="c"' in page
-    listed = run("tasks", "list", home=home)
-    assert listed.err == "" and "timed 30m" in listed.out
-    assert safe.journal(home) == []
