@@ -14,17 +14,15 @@ import pytest
 
 from mono import server
 from mono.core import home as homes
-from tests.conftest import a_launchd
+from tests.conftest import asked_of
 
 MONO, TUNNEL, PREVIEW = (server.LABELS[name] for name in server.ORDER)
 
 
 @pytest.fixture
-def mac(tmp_path, monkeypatch, nobody_s_home) -> SimpleNamespace:
+def mac(tmp_path, monkeypatch, nobody_s_home, launchd) -> SimpleNamespace:
     """A machine with launchd and an installed mono, as far as mono can tell."""
-    aside, kept = a_launchd(tmp_path / "launchd")
-    monkeypatch.setenv("LAUNCHD", str(kept))
-    monkeypatch.setenv("PATH", f"{aside}{os.pathsep}{os.environ['PATH']}")
+    kept = launchd
     app = tmp_path / "share" / "mono" / "app"
     (app / "bin").mkdir(parents=True)
     (app / "bin" / "mono").write_text("never run here\n")
@@ -36,14 +34,8 @@ def mac(tmp_path, monkeypatch, nobody_s_home) -> SimpleNamespace:
     monkeypatch.setattr(homes, "installed", lambda: True)
     monkeypatch.setattr(server, "PATIENCE", 0)  # the stand-in answers at once
 
-    def asked(*, looks: bool = False) -> list[str]:
-        """What launchctl was asked since this was last read. Its looks are left out."""
-        try:
-            lines = (kept / "asked").read_text().splitlines()
-        except FileNotFoundError:
-            return []
-        (kept / "asked").unlink()
-        return [line for line in lines if looks or not line.startswith("print ")]
+    def asked() -> list[str]:
+        return asked_of(kept)
 
     def file(label: str) -> dict:
         with open(nobody_s_home / "Library" / "LaunchAgents" / f"{label}.plist", "rb") as handle:

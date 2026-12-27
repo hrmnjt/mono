@@ -166,14 +166,33 @@ esac
 """
 
 
-def a_launchd(folder: Path) -> tuple[Path, Path]:
-    """A stand-in launchctl: the folder to put on PATH, and the folder for LAUNCHD."""
-    (folder / "bin").mkdir(parents=True)
+@pytest.fixture(autouse=True)
+def launchd(monkeypatch, tmp_path_factory) -> Path:
+    """launchctl is a stand-in for the length of a test. This is the folder it keeps.
+
+    `mono server` and `mono update` ask launchctl about services by name, and on a Mac
+    where mono is installed those names are taken. No test, and no program a test starts,
+    can then stop, start or replace the services of whoever runs the tests.
+    """
+    folder = tmp_path_factory.mktemp("launchd")
+    (folder / "bin").mkdir()
     (folder / "state" / "loaded").mkdir(parents=True)
     tool = folder / "bin" / "launchctl"
     tool.write_text(A_LAUNCHCTL)
     tool.chmod(0o755)
-    return folder / "bin", folder / "state"
+    monkeypatch.setenv("LAUNCHD", str(folder / "state"))
+    monkeypatch.setenv("PATH", f"{folder / 'bin'}{os.pathsep}{os.environ['PATH']}")
+    return folder / "state"
+
+
+def asked_of(launchd: Path, looks: bool = False) -> list[str]:
+    """What launchctl was asked since this was last read. Its looks are left out."""
+    try:
+        lines = (launchd / "asked").read_text().splitlines()
+    except FileNotFoundError:
+        return []
+    (launchd / "asked").unlink()
+    return [line for line in lines if looks or not line.startswith("print ")]
 
 
 @dataclass
