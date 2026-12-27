@@ -379,7 +379,7 @@ There are up to three services:
 | `tunnel` | `cloudflared tunnel run` | When `cloudflared` is installed and `~/.cloudflared/config.yml` is there: see "Reaching mono from another device". |
 | `preview` | `main` on invented data, on port 8322 | Once `mono update preview` has made it: see "The preview". |
 
-Each has a log in `~/Library/Logs/mono/`. `mono.log` holds the line for each
+Each has a log in `~/.local/state/mono/`. `mono.log` holds the line for each
 request and is safe to paste. `tunnel.log` is what `cloudflared` prints, your
 host names included. `preview.log` holds invented data only. Nothing trims
 these files.
@@ -524,12 +524,12 @@ When it stops working:
 
 | What you see | What it means |
 | --- | --- |
-| Cloudflare's error 1033 | The tunnel is not running. `mono server` says how it is, and `~/Library/Logs/mono/tunnel.log` says why. |
+| Cloudflare's error 1033 | The tunnel is not running. `mono server` says how it is, and `~/.local/state/mono/tunnel.log` says why. |
 | Cloudflare's 502, "Unable to reach the origin service" | The tunnel is running and mono is not, or it is on another port. |
 | "mono refuses a tunnel with no sign-in before it" | A request reached mono without the sign-in's header. The `access` part is missing from `config.yml`, and the Access application does not cover this host name. Stop the tunnel. |
 | "mono did not answer", on a page that was open | Reload the page. The sign-in may have run out. |
 
-The terminal where `mono serve` runs, or `~/Library/Logs/mono/mono.log` when
+The terminal where `mono serve` runs, or `~/.local/state/mono/mono.log` when
 it is a service, says what reached mono: one line for each request, with the
 word `tunnel` on those that came by the name, and the reason on those it
 refused. No line at all means that the request never reached mono, so look at
@@ -609,7 +609,7 @@ your data. It is for you, and `mono report` never reads it.
 
 While it runs, `mono serve` prints one line for each request, and `mono dev`
 does the same. When mono runs as a service, the lines are in
-`~/Library/Logs/mono/mono.log`, and `mono server` says whether it is running:
+`~/.local/state/mono/mono.log`, and `mono server` says whether it is running:
 
 ```
 14:02:11  GET      /{page}                 200     8 ms

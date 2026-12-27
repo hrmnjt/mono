@@ -99,7 +99,7 @@ def test_server_says_how_each_service_is_and_changes_nothing(run, mac):
         "preview": "not set up: `mono update preview` makes it",
     }
     assert "Installed: main at abc1234" in shown.out
-    assert "Logs: ~/Library/Logs/mono/" in shown.out
+    assert "Logs: ~/.local/state/mono/" in shown.out
     for typed in ("mono server restart", "mono server stop", "mono update", "mono update preview"):
         assert typed in shown.out
     assert mac.asked() == []  # it only looked
@@ -117,7 +117,8 @@ def test_server_says_how_each_service_is_and_changes_nothing(run, mac):
     assert said["preview"] == "not set up: uv was not found"
 
 
-def test_restart_writes_the_file_makes_the_data_home_and_starts_mono(run, mac):
+def test_restart_writes_the_file_makes_the_data_home_and_starts_mono(run, mac, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(Path.home() / "elsewhere"))  # it is not asked
     done = run("server", "restart")
     assert done.code == 0, done.text
     assert "Created the data home." in done.out  # as `mono init` does, when there is none
@@ -135,7 +136,7 @@ def test_restart_writes_the_file_makes_the_data_home_and_starts_mono(run, mac):
     assert job["ThrottleInterval"] == server.THROTTLE
     log = Path(job["StandardOutPath"])
     assert job["StandardErrorPath"] == str(log) and log.name == "mono.log"
-    assert log.parent == Path.home() / "Library" / "Logs" / "mono" and log.parent.is_dir()
+    assert log.parent == Path.home() / ".local" / "state" / "mono" and log.parent.is_dir()
     around = job["EnvironmentVariables"]
     assert around["PYTHONUNBUFFERED"] == "1"
     folders = around["PATH"].split(os.pathsep)
@@ -360,7 +361,7 @@ def test_a_service_that_does_not_stay_running_is_said_so(run, mac):
     (mac.kept / "fails").write_text("")
     done = run("server", "restart")
     assert done.code == 1
-    told = "started: not running, it last left with code 78: see ~/Library/Logs/mono/mono.log"
+    told = "started: not running, it last left with code 78: see ~/.local/state/mono/mono.log"
     assert lines(done.out)["mono"] == told
     shown = run("server")
     assert shown.code == 1
@@ -385,7 +386,7 @@ def test_nothing_of_a_data_home_is_printed(run, mac, demo, monkeypatch):
         said += done.text
     for mark in ("mzqleak", str(home), home.name, "example.com", str(Path.home())):
         assert mark not in said, mark
-    assert "~/Library/Logs/mono/" in said  # the one place it names, and not by this machine's path
+    assert "~/.local/state/mono/" in said  # the one place it names, and not by this machine's path
 
 
 def test_the_tests_cannot_reach_the_launchd_of_whoever_runs_them(launchd, tmp_path_factory):
