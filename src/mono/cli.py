@@ -9,22 +9,15 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from mono import demo, server
-from mono.calendar import events
 from mono.core import clock, db, report, safe
 from mono.core import home as homes
 from mono.core.safe import SafeError
 from mono.tasks import export, importer, store
-from mono.time import spans
 from mono.web import app as web
 
 CLI = "user:cli"  # how the change log names this entry point
-CHECKS = (store.checks, importer.checks, events.checks, web.checks)
-SECTIONS = (
-    ("tasks", store.section),
-    ("notes", importer.section),
-    ("time", spans.section),
-    ("calendar", events.section),
-)
+CHECKS = (store.checks, importer.checks, web.checks)
+SECTIONS = (("tasks", store.section), ("notes", importer.section))
 
 
 class _Parser(argparse.ArgumentParser):
@@ -38,8 +31,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _init(args, home: Path) -> int:
-    settings = importer.SETTINGS.format(folder='""', extra="[]")
-    settings += events.SETTINGS.format(folder='""') + web.SETTINGS.format(host='""')
+    settings = importer.SETTINGS.format(folder='""', extra="[]") + web.SETTINGS.format(host='""')
     created = homes.create(home, settings)
     with db.session(home) as conn:
         version = db.version(conn)
@@ -87,7 +79,7 @@ def _serve(args, home: Path) -> int:
 
 def _demo(args, home: None) -> int:
     made, notes = demo.build(Path(args.dir), args.seed, clock.today())
-    print("An invented data home, notes folder and calendar are ready. To try them:\n")
+    print("An invented data home and notes folder are ready. To try them:\n")
     print(f"  export MONO_HOME={made}")
     print("  mono tasks import            # the dry run: read it first")
     print("  mono tasks import --apply")
@@ -123,24 +115,6 @@ def _server_stop(args, home: None) -> int:
     return 0
 
 
-def _calendar(args, home: Path) -> int:
-    folder = events.settings(homes.require(home))
-    if folder is None:
-        print("No calendar folder is set. Name one under [calendar] in config.toml.")
-        return 0
-    calendar, day = events.read(folder), args.on or clock.today()
-    print(f"{day:%A} {day}")
-    for event in events.on(calendar, day):
-        hours = "all day" if event.all_day else f"{event.start or '…'}–{event.end or '…'}"
-        print(f"  {hours:<11}  {event.text}" + (f"  ({event.where})" if event.where else ""))
-    if calendar.gaps:
-        print(
-            f"{calendar.gaps} files, events or repeat rules could not be read in full, so "
-            "something may be missing. `mono report` says where."
-        )
-    return 0
-
-
 def _tasks_import(args, home: Path) -> int:
     with db.session(homes.require(home)) as conn:
         planned = importer.plan(conn, importer.settings(home))
@@ -159,27 +133,18 @@ def _tasks_add(args, home: Path) -> int:
 
 def _tasks_list(args, home: Path) -> int:
     today, area = clock.today(), None if args.area == "all" else args.area
-    home = homes.require(home)
-    with db.session(home) as conn:
+    with db.session(homes.require(home)) as conn:
         found = store.lists(conn, today, area) | {"closed": store.closed(conn, today, area)}
-        time = spans.glance(home, conn)
         for name in [args.list] if args.list else store.LISTS:
             rows = store.rows(conn, found[name], today)
             print(f"{name} ({len(rows)})")
             for row in rows:
-                print(f"  {_line(row, time.timed.get(row.task.id, 0))}")
-    if time.failed:
-        print(
-            f"Time tracking could not be read, so no times are shown: {time.failed}",
-            file=sys.stderr,
-        )
+                print(f"  {_line(row)}")
     return 0
 
 
-def _line(row: store.Row, minutes: int = 0) -> str:
+def _line(row: store.Row) -> str:
     task, notes = row.task, []
-    if minutes:
-        notes.append(f"timed {spans.words(minutes)}")
     if row.moved:
         notes.append(f"moved {row.moved}x")
     if task.deadline:
@@ -192,17 +157,15 @@ def _line(row: store.Row, minutes: int = 0) -> str:
 
 
 def _tasks_act(args, home: Path) -> int:
-    home = homes.require(home)
-    with db.session(home) as conn:
+    with db.session(homes.require(home)) as conn:
         task = store.find(conn, args.id)
         if args.action == "pick":
             on = args.to or clock.today() + timedelta(days=args.days)
             following = store.act(conn, task.id, "pick", CLI, on)
         else:
             following = store.act(conn, task.id, args.action, CLI)
-        kept = spans.after(home, conn)
     repeats = f"It repeats: the next one is for {following}." if following else ""
-    print(" ".join(filter(None, [f"{task.id[:8]}: {args.where.split()[-1]}.", repeats, kept])))
+    print(" ".join(filter(None, [f"{task.id[:8]}: {args.where.split()[-1]}.", repeats])))
     return 0
 
 
@@ -229,48 +192,9 @@ def _tasks_restore(args, home: Path) -> int:
 
 def _tasks_undo(args, home: Path) -> int:
     """`mono tasks undo` and `mono tasks redo`."""
-    home = homes.require(home)
-    with db.session(home) as conn:
+    with db.session(homes.require(home)) as conn:
         step = store.undo if args.verb == "undo" else store.redo
-        said = store.told(conn, args.verb, step(conn, CLI), by_text=False)
-        kept = spans.after(home, conn)
-    print(" ".join(filter(None, [said, kept])))
-    return 0
-
-
-def _time_start(args, home: Path) -> int:
-    with db.session(homes.require(home)) as conn:
-        task = store.find(conn, args.id)
-        kept = spans.stopped(spans.start(conn, task.id))
-    print(" ".join(filter(None, [kept, f"The clock is on {task.id[:8]}."])))
-    return 0
-
-
-def _time_stop(args, home: Path) -> int:
-    with db.session(homes.require(home)) as conn:
-        kept = spans.stopped(spans.stop(conn))
-    print(kept or "The clock was not running.")
-    return 0
-
-
-def _time_add(args, home: Path) -> int:
-    with db.session(homes.require(home)) as conn:
-        task = store.find(conn, args.id)
-        minutes = spans.add(conn, task.id, args.on or clock.today(), args.start, args.end)
-    print(f"Added {spans.words(minutes)} on {task.id[:8]}.")
-    return 0
-
-
-def _time_list(args, home: Path) -> int:
-    with db.session(homes.require(home)) as conn:
-        for week in spans.weeks(conn, clock.today(), back=max(args.back, 0)):
-            parts = ", ".join(f"{a} {spans.words(m)}" for a, m in week.areas.items() if m)
-            print(f"{week.title}: {spans.words(week.minutes)} ({parts})")
-            for day in week.days:
-                print(f"  {day.day:%a} {day.day}  {spans.words(day.minutes)}")
-                for task, minutes, _ in day.tasks:
-                    timed = f"{spans.words(minutes):>7}"
-                    print(f"    {task.id[:8]}  {task.area:<8}  {timed}  {task.text}")
+        print(store.told(conn, args.verb, step(conn, CLI), by_text=False))
     return 0
 
 
@@ -305,7 +229,7 @@ def _parser() -> _Parser:
         return sub
 
     command(commands, "init", _init, "create the data home, or bring one up to date")
-    made = command(commands, "demo", _demo, "write an invented data home, notes and calendar")
+    made = command(commands, "demo", _demo, "write an invented data home and notes")
     made.add_argument("dir", metavar="DIR", help="a new or empty folder outside any repository")
     made.add_argument("--seed", type=int, default=demo.SEED)
     made.set_defaults(needs_home=False)
@@ -341,8 +265,6 @@ def _parser() -> _Parser:
     command(commands, "backup", _backup, "copy the store into backups/ in the data home")
     command(commands, "doctor", _doctor, "check the data home; safe to paste")
     command(commands, "report", _report, "counts and shapes for debugging; safe to paste")
-    shown = command(commands, "calendar", _calendar, "a day in the calendar; prints your events")
-    shown.add_argument("--on", type=date.fromisoformat, metavar="YYYY-MM-DD", help="default: today")
 
     tasks = commands.add_parser("tasks", help="work with tasks").add_subparsers(
         metavar="ACTION", required=True
@@ -382,21 +304,6 @@ def _parser() -> _Parser:
     back = task("restore", _tasks_restore, "read a mono export into a new, empty data home")
     back.add_argument("file", type=Path, metavar="FILE")
 
-    time = commands.add_parser("time", help="track time on tasks").add_subparsers(
-        metavar="ACTION", required=True
-    )
-    start = command(time, "start", _time_start, "start the clock on a task", "time start")
-    start.add_argument("id", metavar="ID", help="a task id, or any unique start of one")
-    command(time, "stop", _time_stop, "stop the clock", "time stop")
-    add = command(time, "add", _time_add, "add time worked without the clock", "time add")
-    add.add_argument("id", metavar="ID", help="a task id, or any unique start of one")
-    add.add_argument("start", metavar="START", help="a time of day, such as 09:00")
-    add.add_argument("end", metavar="END", help="a time of day; earlier than START is the next day")
-    add.add_argument("--on", type=date.fromisoformat, metavar="YYYY-MM-DD", help="default: today")
-    listed = command(
-        time, "list", _time_list, "this week and last by day; this prints your tasks", "time list"
-    )
-    listed.add_argument("--back", type=int, default=0, metavar="N", help="N pairs of weeks earlier")
     return parser
 
 

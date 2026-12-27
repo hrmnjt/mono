@@ -60,7 +60,6 @@ STATIC = "/static"
 METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 ROUTE_WIDTH = 22  # room for the longest route, so the columns of the request lines line up
 _WEB = Path(__file__).parent
-_PARTS = ("tasks", "time", "calendar")  # each part of mono keeps its own templates
 
 
 class Boundary:
@@ -232,7 +231,7 @@ def create_app(home: Path, say: Callable[[str], None] | None = None) -> Boundary
         openapi_url=None,
         telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
     )
-    folders = [_WEB / "templates", *(_WEB.parent / part / "templates" for part in _PARTS)]
+    folders = [_WEB / "templates", _WEB.parent / "tasks" / "templates"]
     templates = Jinja2Templates(directory=folders)
     templates.env.globals["static_version"] = static_version
     app.mount(STATIC, StaticFiles(directory=_WEB / "static"), name="static")

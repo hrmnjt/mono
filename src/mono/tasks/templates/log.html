@@ -36,7 +36,7 @@
   <p class="quiet">{% if log.before %}Nothing earlier than this.{% else %}Nothing has changed yet.{% endif %}</p>
   {% endfor %}
   <p class="quiet">Every change to a task is kept, and none is ever removed. An undo is a change of its own, and so is
-    the next task that a repeat rule makes. Time on the clock is not in this log yet.</p>
+    the next task that a repeat rule makes.</p>
   <nav class="weeks" aria-label="Other parts of the log">
     {% if log.earlier %}<a href="/log?before={{ log.earlier }}">Earlier changes</a>{% endif %}
     {% if log.before %}<a href="/log">The latest changes</a>{% endif %}

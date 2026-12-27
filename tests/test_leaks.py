@@ -277,7 +277,6 @@ def test_a_request_line_holds_nothing_that_was_asked(home):
         client.post(f"/tasks/{MARK}/act?{MARK}", form, headers=post)
         client.post(f"/tasks/{task}/act?{MARK}", form | {"action": "done"}, headers=post)
         client.post(f"/tasks/{task}/edit?{MARK}", form, headers=post)
-        client.post(f"/time/{MARK}?{MARK}", form, headers=post)
         # The refusals: from another site, by a method nobody has heard of, with no sign-in.
         client.post(f"/{MARK}/{task}?{MARK}", form, headers=get | {"origin": f"http://{MARK}"})
         client.request(MARK.upper(), f"/{MARK}?{MARK}", headers=get)
@@ -287,11 +286,11 @@ def test_a_request_line_holds_nothing_that_was_asked(home):
     )
     Client(boundary, host=f"{TUNNEL}:{MARK}").get(f"/{MARK}?{MARK}", headers=carried)
 
-    assert len(lines) == 34  # one for every request above
+    assert len(lines) == 32  # one for every request above
     seen = [parts(boundary, line) for line in lines]
     assert {found["route"] for found in seen} == {
         "-", "/{page}", "/tasks", "/tasks/{task_id}/edit", "/tasks/{task_id}/act",
-        "/time/{span_id}", "/static", "/boom/{what}", "/refuse/{task_id}",
+        "/static", "/boom/{what}", "/refuse/{task_id}",
     }  # fmt: skip
     assert {found["said"] for found in seen if found["status"] != 500} == {
         None, "refused: wrong host", "refused: no sign-in token", "refused: another site",

@@ -113,7 +113,7 @@
   // --- the line ---------------------------------------------------------------------
 
   // A form that comes back to this same page is a write for the line: every button
-  // of a row, undo and redo, the area switch, the clock. It is taken as the form
+  // of a row, undo and redo, the area switch. It is taken as the form
   // stood when it was sent, so it lands on the task that was shown, whatever the page
   // shows by the time it goes. A row leaves with its decision. If the app keeps the
   // task in this list after all, the row is back when the page is drawn again.
@@ -129,14 +129,13 @@
       const body = new URLSearchParams(new FormData(form));
       if (button && button.name) body.append(button.name, button.value);
       const row = form.closest("[data-row]");
-      const leaves = row && !(button && button.hasAttribute("data-stays"));
-      if (leaves) {
+      if (row) {
         gone.add(row.dataset.id);
         if (row.contains(document.activeElement)) document.activeElement.blur();
       }
       // The address is read from the attribute: a row's buttons are named "action" too.
       const url = form.getAttribute("action");
-      line.push({ url, body, id: leaves ? row.dataset.id : null });
+      line.push({ url, body, id: row ? row.dataset.id : null });
       paint();
       work();
     },
@@ -262,7 +261,6 @@
     else if (key === "k") index -= 1;
     else if (key === "u") click("#undo");
     else if (key === "U") click("#redo");
-    else if (key === "C") click("#stop");
     else if (key === "a") nextArea();
     else if (key === "?") click("#help summary");
     else if (key === "h") turn(-1);
@@ -337,22 +335,7 @@
     else if (event.target.closest("[data-pick]")) pickDay(row);
   });
 
-  // The clock's elapsed time moves on between page loads. It counts on from what the
-  // page was given, so it does not matter what this device's own clock says.
-  function tick() {
-    const shown = document.getElementById("elapsed");
-    if (!shown) return;
-    if (!shown.dataset.seen) shown.dataset.seen = Date.now();
-    const since = (Date.now() - Number(shown.dataset.seen)) / 1000;
-    const minutes = Math.floor((Number(shown.dataset.seconds) + since) / 60);
-    const rest = String(minutes % 60).padStart(2, "0");
-    shown.textContent = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${rest}m` : `${minutes}m`;
-  }
-  setInterval(tick, 10000);
-
   document.addEventListener("DOMContentLoaded", paint);
-  document.addEventListener("DOMContentLoaded", tick);
   document.addEventListener("htmx:afterSettle", paint);
-  document.addEventListener("htmx:afterSettle", tick);
   window.addEventListener("pageshow", paint);
 })();

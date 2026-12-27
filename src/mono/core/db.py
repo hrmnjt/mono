@@ -104,6 +104,9 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     (  # 4: every page asks what has been undone, and the log it asks only ever grows
         "CREATE INDEX changes_by_undoes ON changes (undoes) WHERE undoes IS NOT NULL",
     ),
+    (  # 5: time tracking is gone. What was tracked is in the backup made before this update
+        "DROP TABLE spans",
+    ),
 )
 
 
