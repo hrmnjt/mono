@@ -4,21 +4,17 @@
     uv run python -m tools.dev check          what a pull request is held to
 
 An installed mono's launcher runs these for `mono dev` and `mono dev check`, typed
-anywhere inside a checkout. This is a development tool and no
-part of mono: nothing under `src/mono` imports it.
+anywhere inside a checkout.
 
 Each checkout has its own invented data, in a temp folder (`mono.demo.scratch`), and
 its own port, taken from its path, so two worktrees run side by side and each is at
 the same address every time. When that port is taken, the next free one is used.
-`--port N` fixes it. Neither is ever 8321, where a mono serves real data.
+`--port N` fixes it. Neither is ever 8321, where a mono serves real data. It never
+reads `MONO_HOME`.
 
-The server is started again when Python under `src/mono` or `tools` changes, after a
-moment in which nothing more does: a pull rewrites many files. Templates, styles and
-the script show on the next page without that. Code that cannot start is shown in
-full, and the tool waits for the next change.
-
-The terminal shows mono's own line for each request, and a failure in full, traceback
-and all: the data is invented, so nothing in it is anyone's.
+uvicorn serves it and starts it again when Python under `src/mono` or `tools`
+changes. Templates, styles and the script show on the next page without that. Code
+that cannot start is shown in full, and is tried again at the next change.
 
 When MONO_DEV_HOST is set to a host name, the invented data is also served under that
 name, as mono serves any tunnel: behind a sign-in. That is for a preview of `main`.
@@ -26,34 +22,15 @@ name, as mono serves any tunnel: behind a sign-in. That is for a preview of `mai
 
 import argparse
 import os
-import signal
 import socket
-import subprocess
 import sys
-import time
-from pathlib import Path
+
+import uvicorn
 
 from mono import cli
 from mono.core.safe import SafeError
 from mono.web import app as web
-from tools.dev import check, checkout
-
-LOOK_EVERY = 0.5  # seconds between two looks at the code
-SETTLED_AFTER = 0.7  # seconds with no further change before the server is started again
-PATIENCE = 5  # seconds a server is given to stop before it is stopped the hard way
-
-
-def snapshot(root: Path = checkout.ROOT) -> dict[str, tuple[int, int]]:
-    """Every Python file that is served, with when it was written and how long it is."""
-    found = {}
-    for folder in checkout.WATCHED:
-        for path in (root / folder).rglob("*.py"):
-            try:
-                info = path.stat()
-            except OSError:  # gone between the listing and the look: something is rewriting
-                continue
-            found[str(path)] = (info.st_mtime_ns, info.st_size)
-    return found
+from tools.dev import app, check, checkout
 
 
 def free(port: int) -> bool:
@@ -82,64 +59,8 @@ def choose(asked: int | None, own: int | None = None) -> int:
     raise SafeError("none of the ports this tool uses is free")
 
 
-def start(port: int, again: bool) -> subprocess.Popen:
-    """One run of the server, as a program of its own, so that new code is read from nothing."""
-    asked = [sys.executable, "-m", "tools.dev.serve", "--port", str(port)]
-    asked += ["--keeper", str(os.getpid())]  # it stops by itself if this program is gone
-    asked += ["--again"] if again else []
-    return subprocess.Popen(asked, cwd=checkout.ROOT, stdin=subprocess.DEVNULL)
-
-
-def stop(server: subprocess.Popen | None) -> None:
-    if server is None or server.poll() is not None:
-        return
-    server.terminate()
-    try:
-        server.wait(timeout=PATIENCE)
-    except subprocess.TimeoutExpired:
-        server.kill()
-        server.wait()
-
-
-def serve(port: int, starter=start, look=snapshot, wait=time.sleep) -> int:
-    """Keep a server running on the code as it is now, until Ctrl+C."""
-    seen = look()
-    server = starter(port, False)
-    try:
-        while True:
-            wait(LOOK_EVERY)
-            if server is not None and server.poll() is not None:
-                server = None
-                print(
-                    "The server stopped: see above. It starts again when the code changes.",
-                    flush=True,
-                )
-            now = look()
-            if now == seen:
-                continue
-            while now != seen:  # a burst of changes, as a pull makes: wait until it is over
-                seen = now
-                wait(SETTLED_AFTER)
-                now = look()
-            print("The code changed.", flush=True)
-            stop(server)
-            server = starter(port, True)
-    except KeyboardInterrupt:
-        return 130
-    finally:
-        while True:
-            try:
-                stop(server)
-                break
-            except KeyboardInterrupt:  # asked again while it was being stopped: it is
-                continue
-
-
-def _stopped(number: int, frame) -> None:
-    raise KeyboardInterrupt  # asked to stop by a signal: the server is stopped on the way out
-
-
 def main(argv: list[str] | None = None) -> int:
+    os.umask(0o077)  # whatever this makes is for its owner alone, as with mono
     shared = argparse.ArgumentParser(add_help=False)
     shared.add_argument(
         "--port",
@@ -159,11 +80,27 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.word == "check":
         return check.main()
-    for number in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, _stopped)
     try:
         port = choose(getattr(args, "port", None))
-        return serve(port)
+        home, did, published = app.invented()
     except SafeError as exc:
         print(f"mono dev: {exc.safe()}", file=sys.stderr)
         return 2
+    print(f"{app.BUILT[did]}: {home.parent}")
+    print(f"Comments made on the pages are kept in {checkout.ROOT / checkout.SCRATCH / app.FILE}")
+    if published:
+        print("It also answers to the host name in MONO_DEV_HOST, behind its sign-in.")
+    print(f"This checkout, with Ctrl+C to stop it: http://{web.HOST}:{port}/", flush=True)
+    uvicorn.run(
+        "tools.dev.app:create",
+        factory=True,
+        host=web.HOST,
+        port=port,
+        reload=True,
+        reload_dirs=[str(checkout.ROOT / folder) for folder in checkout.WATCHED],
+        access_log=False,
+        log_level="warning",
+        proxy_headers=False,
+        server_header=False,
+    )
+    return 0
