@@ -122,8 +122,9 @@ Both are in `calendar-and-time.md`.
   name, and writes that come from another site.
 - **A tunnel publishes it under one more name,** `tunnel.host` in the data
   home's settings, and only for requests that carry the sign-in's token
-  header. The tunnel checks the sign-in. Any tunnel will do, and cloudflared
-  is the one `running.md` walks through.
+  header. The tunnel checks the sign-in. The header is the one Cloudflare
+  Access adds, so today only a Cloudflare tunnel passes. The owner wants any
+  tunnel to work, and that is not built yet. `running.md` has the steps.
 - **`mono server` keeps mono, its tunnel and its preview running** under
   launchd on macOS. Their logs are in `~/.local/state/mono/`.
 - **`install.sh` installs `main`** and writes the `mono` launcher. The
