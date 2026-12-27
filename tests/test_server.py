@@ -7,6 +7,7 @@ writes and what it asks for. Nothing here has met a real launchd.
 
 import os
 import plistlib
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,7 +15,7 @@ import pytest
 
 from mono import server
 from mono.core import home as homes
-from tests.conftest import asked_of
+from tests.conftest import A_LAUNCHCTL, asked_of
 
 MONO, TUNNEL, PREVIEW = (server.LABELS[name] for name in server.ORDER)
 
@@ -385,6 +386,14 @@ def test_nothing_of_a_data_home_is_printed(run, mac, demo, monkeypatch):
     for mark in ("mzqleak", str(home), home.name, "example.com", str(Path.home())):
         assert mark not in said, mark
     assert "~/Library/Logs/mono/" in said  # the one place it names, and not by this machine's path
+
+
+def test_the_tests_cannot_reach_the_launchd_of_whoever_runs_them(launchd, tmp_path_factory):
+    """Services are asked for by name, and on a Mac with mono installed the names are taken."""
+    found = Path(shutil.which("launchctl"))
+    assert found.read_text() == A_LAUNCHCTL and found.parent.parent == launchd.parent
+    assert tmp_path_factory.getbasetemp() in found.parents  # a stand-in, in a temp folder
+    assert os.environ["LAUNCHD"] == str(launchd)  # where it keeps what it was asked
 
 
 def test_a_program_is_found_on_the_path_or_where_such_programs_are_installed(
