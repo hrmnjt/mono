@@ -79,7 +79,7 @@ def open_tasks(home: Path) -> int:
 
 def test_every_page_of_mono_carries_the_tools_script(client):
     tags = dev.TAGS.decode()
-    for url in ("/comb", "/today", "/closed", "/time", "/log"):
+    for url in ("/comb", "/today", "/closed", "/log"):
         page = client.get(url)
         assert page.status == 200
         assert page.text.count(tags + "</head>") == 1

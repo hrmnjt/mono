@@ -19,7 +19,7 @@ from tests.test_lists import make
 
 KEYS = {  # key -> the action its control posts
     "t": "today", "1": "tomorrow", "w": "week", "m": "month", "s": "park", "d": "done",
-    "x": "drop", "c": "start",
+    "x": "drop",
 }  # fmt: skip
 
 
@@ -48,15 +48,12 @@ def said(client, page: str = "/comb") -> list[str]:
 def test_each_row_carries_one_control_per_key(client, task):
     page = client.get("/comb").text
     for key, action in KEYS.items():
-        # A decision takes its row off the page at once. The clock leaves the row there.
-        stays = " data-stays" if key == "c" else ""
-        assert f'<button name="action" value="{action}" data-key="{key}"{stays}>' in page
-    assert page.count("data-stays") == 1
+        assert f'<button name="action" value="{action}" data-key="{key}">' in page
     assert f'<a href="/tasks/{task}/edit?next=comb" data-key="e">' in page
     assert 'data-key="p" data-pick' in page and 'name="action" value="pick"' in page
     assert '<button id="undo">' in page
     assert f'action="/tasks/{task}/act"' in page
-    assert len(re.findall(r'data-key="', page)) == 10, "one control per key, no more"
+    assert len(re.findall(r'data-key="', page)) == 9, "one control per key, no more"
 
 
 @pytest.mark.parametrize(
@@ -284,16 +281,11 @@ def test_a_form_sent_by_htmx_is_answered_with_the_page_and_its_address(client, c
     assert edited.headers["hx-push-url"] == "/comb" and texts(edited.text) == ["Renew it"]
     unsaved = client.post(f"/tasks/{task}/edit", {"text": "", "area": "work"}, headers=htmx)
     assert unsaved.status == 400 and "hx-push-url" not in unsaved.headers  # the form again
-    span = client.post("/time/1", {"start": "09:00", "stop": "10:00", "back": "2"}, headers=htmx)
-    assert span.headers["hx-push-url"] == "/time?back=2"
-    assert "there is no such span of time" in span.text
 
 
 def test_a_plain_form_is_still_answered_with_a_redirect(client, task):
     assert act(client, task, "week").status == 303
     assert client.post("/tasks", {"text": "Typed", "area": "work"}).headers["location"] == "/today"
-    span = client.post("/time/1", {"start": "09:00", "stop": "10:00", "back": "2"})
-    assert (span.status, span.headers["location"]) == (303, "/time?back=2")
     # Nothing but the two words the script uses changes that.
     odd = client.post("/undo", {"next": "comb"}, headers={"prefer": "respond-async"})
     assert (odd.status, odd.headers["location"]) == (303, "/comb")
@@ -493,7 +485,7 @@ def test_task_text_is_shown_as_text_never_as_markup(client, conn):
 def test_no_page_loads_or_posts_to_another_host(client, conn, task):
     make(conn, "With a link https://example.com/form", do_on=TODAY)
     act(client, make(conn, "Closed"), "done")
-    pages = ["/comb", "/today", "/later", "/someday", "/closed", "/time", "/log",
+    pages = ["/comb", "/today", "/later", "/someday", "/closed", "/log",
              f"/tasks/{task}/edit", "/nowhere"]  # fmt: skip
     for url in pages:
         html = client.get(url).text

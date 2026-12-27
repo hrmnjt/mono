@@ -17,14 +17,13 @@ import os
 import re
 import threading
 import time
-from datetime import date, timedelta
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 
 from mono.core import db
 from mono.tasks import importer
-from mono.time import spans
 from mono.web import app as web
 from tests.conftest import TODAY
 
@@ -605,11 +604,11 @@ def test_the_question_mark_shows_and_hides_the_keys(page):
 
 
 def test_h_and_l_turn_the_lists(page):
-    names = ("today", "later", "someday", "closed", "time", "log", "log")  # none after the last
+    names = ("today", "later", "someday", "closed", "log", "log")  # none after the last
     for name in names:
         page.keyboard.press("l")
         expect(page).to_have_url(f"/{name}")
-    for name in ("time", "closed", "someday"):
+    for name in ("closed", "someday"):
         page.keyboard.press("h")
         expect(page).to_have_url(f"/{name}")
     expect(page.locator(".row.focus")).to_have_count(1)  # on a new list the focus starts again
@@ -636,119 +635,6 @@ def test_the_audit_log_shows_what_a_key_decided_and_leads_to_the_task(page):
     expect(page.locator("form.edit")).to_be_visible()
     page.locator("form.edit button").first.click()
     expect(page).to_have_url("/log")  # saving returns to where the task was found
-
-
-def test_c_starts_the_clock_on_the_focused_row_and_capital_c_stops_it_from_any_page(page):
-    first, second = page.locator(".row .text").all_inner_texts()[:2]
-    page.keyboard.press("c")
-    expect(page.locator(".clock .text")).to_have_text(first)
-    expect(page.locator("#elapsed")).to_have_text("0m")
-    expect(page.locator(".row.focus .text")).to_have_text(first)  # the row stays where it is
-    expect(page.locator(".row.focus .running")).to_have_text("on the clock")
-    expect(page.locator(".row.focus .actions")).to_contain_text("stop the clock")
-
-    page.keyboard.press("j")
-    page.keyboard.press("c")  # one clock: it moves to this row
-    expect(page.locator(".clock .text")).to_have_text(second)
-    expect(page.locator(".row .running")).to_have_count(1)
-    expect(flash(page)).to_have_text("Under a minute on the clock, so nothing was kept.")
-
-    page.keyboard.press("l")  # the clock shows on every page
-    expect(page).to_have_url("/today")
-    expect(page.locator(".clock .text")).to_have_text(second)
-    page.keyboard.press("C")
-    expect(page.locator(".clock")).to_have_count(0)
-    expect(page).to_have_url("/today")
-    page.keyboard.press("C")  # with no clock running the key does nothing
-    expect(page.locator(".clock")).to_have_count(0)
-
-
-def test_the_time_page_puts_a_forgotten_clock_right(page, demo, at):
-    at("09:00")
-    with db.session(demo[0]) as conn:
-        task = conn.execute("SELECT id, text FROM tasks WHERE status = 'open'").fetchone()
-        spans.start(conn, task["id"])
-    at("17:00")  # the clock was left running all day
-    page.goto("/time")
-    span = page.locator("form.span")
-    expect(span).to_have_count(1)
-    expect(page.locator("main .row .text")).to_have_text(task["text"])
-    expect(span.locator(".timed")).to_have_text("8h 00m, running")
-    span.locator("input[name=stop]").fill("10:30")
-    span.locator("input[name=stop]").press("Enter")  # typing in a box is not a key for a row
-    expect(span.locator(".timed")).to_have_text("1h 30m")
-    expect(page.locator(".clock")).to_have_count(0)
-    expect(page.locator("main h2")).to_contain_text("This week 1h 30m")
-    expect(page.locator("main h3 .count")).to_contain_text("1h 30m")
-
-    span.locator("input[name=stop]").fill("09:00")  # the same as the start: refused, with why
-    span.get_by_role("button", name="Save").click()
-    expect(flash(page)).to_contain_text("the end is the same as the start")
-    expect(span.locator(".timed")).to_have_text("1h 30m")
-
-    span.locator("input[name=start]").fill("")  # Remove works whatever is in the boxes
-    span.get_by_role("button", name="Remove").click()
-    expect(page.locator("form.span")).to_have_count(0)
-    expect(page.locator("main")).to_contain_text("No time on the clock this week or last.")
-
-
-def test_a_stop_key_on_a_page_that_is_out_of_date_never_starts_the_clock(page, demo):
-    page.keyboard.press("c")
-    expect(page.locator(".clock")).to_have_count(1)
-    with db.session(demo[0]) as conn:
-        spans.stop(conn)  # stopped from somewhere else; this page still shows it running
-    late = "The clock was no longer on that task, so nothing was stopped."
-    page.keyboard.press("C")
-    expect(flash(page)).to_have_text(late)
-    expect(page.locator(".clock")).to_have_count(0)
-    with db.session(demo[0]) as conn:
-        assert spans.running(conn) is None
-        spans.start(conn, conn.execute("SELECT id FROM tasks WHERE status = 'open'").fetchone()[0])
-    # Now it runs, on whichever task, and this page does not know. `c` on a row that
-    # says start moves the clock to that row; it does not stop anything by surprise.
-    page.keyboard.press("j")
-    focused = page.locator(".row.focus .text").inner_text()
-    page.keyboard.press("c")
-    expect(page.locator(".clock .text")).to_have_text(focused)
-
-
-def test_time_worked_without_the_clock_is_added_on_the_time_page(page, at):
-    at("17:00")
-    page.goto("/time")
-    form = page.locator("form.add")
-    wanted = form.locator("select[name=task] option").nth(3)
-    text = wanted.inner_text()
-    form.locator("select[name=task]").select_option(wanted.get_attribute("value"))
-    form.locator("input[name=start]").fill("09:00")
-    form.locator("input[name=stop]").fill("10:30")
-    form.get_by_role("button", name="Add time").click()
-    expect(flash(page)).to_contain_text("Added 1h 30m on ")
-    expect(page.locator("main .row .text")).to_have_text(text)
-    span = page.locator("form.span")
-    expect(span.locator(".timed")).to_have_text("1h 30m")
-    expect(page.locator(".clock")).to_have_count(0)  # added time is not a running clock
-    # The same span is moved to the day before from its own row.
-    day = span.locator("input[name=day]")
-    before = date.fromisoformat(day.input_value()) - timedelta(days=1)
-    day.fill(before.isoformat())
-    span.get_by_role("button", name="Save").click()
-    expect(page.locator("form.span input[name=day]")).to_have_value(before.isoformat())
-    expect(page.locator("main h3")).to_contain_text(f"{before:%A} {before.day} {before:%B}")
-
-
-def test_the_calendar_is_on_the_day_page_and_the_keys_pass_it_by(page):
-    page.goto("/today")
-    strip = page.locator("section.calendar")
-    expect(strip.locator("h2")).to_contain_text("Calendar")
-    assert strip.locator(".events li").count() >= 3
-    expect(strip.locator(".hours").first).to_have_text("all day")
-    expect(strip.get_by_text("Team offsite")).to_be_visible()
-    expect(strip.locator("button, input, a, form")).to_have_count(0)  # nothing to press
-    expect(strip).to_contain_text("could not be read in full")  # the demo has some it cannot
-    first = page.locator("[data-row] .text").first.inner_text()
-    expect(page.locator(".row.focus .text")).to_have_text(first)  # the focus is on a task
-    page.keyboard.press("k")
-    expect(page.locator(".row.focus .text")).to_have_text(first)  # and stays among the tasks
 
 
 def test_a_switches_the_area(page):
@@ -821,17 +707,12 @@ def test_without_the_script_every_row_shows_its_buttons_and_they_work(new_page):
     expect(rows).to_have_count(count - 1)
     page.get_by_role("button", name="personal").click()  # the area switch
     expect(page.locator(".row .area.work")).to_have_count(0)
-    rows.first.get_by_role("button", name="start the clock").click()
-    expect(page.locator(".clock .text")).to_have_text(rows.first.locator(".text").inner_text())
-    page.locator("#stop").click()
-    expect(page.locator(".clock")).to_have_count(0)
-    expect(flash(page)).to_contain_text("Under a minute on the clock")
 
 
 def test_every_page_asks_only_the_app_itself(page, site, asked):
     page.keyboard.press("e")
     expect(page.locator("form.edit")).to_be_visible()
-    for address in ("/today", "/later", "/someday", "/closed", "/time", "/log", "/nowhere"):
+    for address in ("/today", "/later", "/someday", "/closed", "/log", "/nowhere"):
         page.goto(address)
     expect(page.locator("main.error")).to_contain_text("there is nothing at this address")
     files = {f"{site.url}/static/{name}" for name in ("app.css", "app.js", "htmx.min.js")}

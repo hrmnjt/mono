@@ -15,11 +15,9 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
 from starlette.responses import RedirectResponse, Response
 
-from mono.calendar import events
 from mono.core import clock, db, safe
 from mono.core.safe import SafeError
 from mono.tasks import log, store
-from mono.time import spans
 
 WEB = "user:web"  # how the change log names this entry point
 SAID_WITHIN = timedelta(minutes=1)  # a message waits this long for the page that follows
@@ -29,10 +27,9 @@ PAGES = {
     "later": "Later",
     "someday": "Someday",
     "closed": "Recently closed",
-    "time": "Time",
     "log": "Audit log",
 }
-TEMPLATES = {"time": "time.html", "log": "log.html"}  # every other page is a list of tasks
+TEMPLATES = {"log": "log.html"}  # every other page is a list of tasks
 
 
 def _days(count: int) -> str:
@@ -76,11 +73,6 @@ def weekday(day: date) -> str:
     return f"{day:%A} {day.day} {day:%B}"
 
 
-def since(moment: datetime, today: date) -> str:
-    """When the clock began: the time of day, with the day when that is not today."""
-    return f"{moment:%H:%M}" if moment.date() == today else f"{weekday(moment)} {moment:%H:%M}"
-
-
 def _day(value) -> date | None:
     if not value:
         return None
@@ -88,12 +80,6 @@ def _day(value) -> date | None:
         return date.fromisoformat(str(value))
     except ValueError as exc:
         raise SafeError("that is not a day mono can read") from exc
-
-
-def _back(value) -> int:
-    """How many steps back the Time page is. Anything that is not a small number is none."""
-    text = str(value or "")
-    return int(text) if text.isdecimal() and len(text) <= 3 else 0
 
 
 def _before(value) -> int | None:
@@ -105,8 +91,8 @@ def _before(value) -> int | None:
 def router(home: Path, templates: Jinja2Templates) -> APIRouter:
     routes = APIRouter()
     templates.env.filters.update(
-        when=when, deadline=deadline, repeats=store.repeat_phrase, duration=spans.words,
-        hhmm=lambda moment: f"{moment:%H:%M}", weekday=weekday, since=since,
+        when=when, deadline=deadline, repeats=store.repeat_phrase,
+        hhmm=lambda moment: f"{moment:%H:%M}", weekday=weekday,
     )  # fmt: skip
     waiting: list[tuple[datetime, str]] = []  # messages for the next page: one user, one process
 
@@ -126,21 +112,21 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         waiting.clear()
         return fresh
 
-    def draw(request: Request, page: str, steps: int = 0, before: int | None = None) -> Response:
+    def draw(request: Request, page: str, before: int | None = None) -> Response:
         """One of the pages, as the store has it now."""
         template = TEMPLATES.get(page, "tasks.html")
         with db.session(home) as conn:
-            shown = context(conn, page, steps, before)
+            shown = context(conn, page, before)
             return templates.TemplateResponse(request, template, shown)
 
-    def then(request: Request, page: str, steps: int = 0) -> Response:
+    def then(request: Request, page: str) -> Response:
         """The answer to a write: the page that follows it, in the way that was asked for."""
         prefer = request.headers.get("prefer", "")
-        url = f"/{page}?back={steps}" if steps else f"/{page}"
+        url = f"/{page}"
         if "return=minimal" in prefer:  # the script has more to send
             return Response(status_code=204)  # what was said waits for the page it asks for next
         if "return=representation" in prefer or "hx-request" in request.headers:
-            response = draw(request, page, steps)
+            response = draw(request, page)
             # Which page this is: the first tells the script, the second tells htmx,
             # which puts it in the address bar.
             response.headers["content-location"] = response.headers["hx-push-url"] = url
@@ -159,11 +145,10 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             safe.record(home, "backup", exc)
             say("mono could not make its daily backup. Run `mono backup` to see why.")
 
-    def context(conn, page: str, back: int = 0, before: int | None = None) -> dict:
+    def context(conn, page: str, before: int | None = None) -> dict:
         keep_a_copy(conn)
         today, area = clock.today(), store.area_switch(conn)
         found = store.lists(conn, today, area)
-        timing, glance = page == "time", spans.glance(home, conn)
         if page == "today":  # the deadline strip, then today's tasks by area
             near = [
                 t
@@ -192,23 +177,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             ],
             "flash": said(),
             "redo": store.redoable(conn) is not None,
-            "clock": glance.clock,
-            "timed": glance.timed,
-            "time_failed": glance.failed,
-            "weeks": spans.weeks(conn, today, area, back) if timing else [],
-            "back": back,
-            "earlier": timing and spans.earlier(conn, today, area, back),
-            # What time can be added to: every open task, and the ones closed lately.
-            "timeable": [
-                ("Today", found["today"]),
-                ("Comb", found["comb"]),
-                ("Later", found["later"]),
-                ("Someday", found["someday"]),
-                ("Recently closed", store.closed(conn, today, area)),
-            ]
-            if timing
-            else [],
-            "calendar": events.strip(home, today) if page == "today" else None,
             "log": log.page(conn, area, before) if page == "log" else None,
             "fold": log.FOLD,
         }
@@ -224,10 +192,9 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
     async def show(request: Request, page: str) -> Response:
         if page not in PAGES:
             raise HTTPException(status_code=404)
-        asked = request.query_params
         if page == "log":
-            return draw(request, page, before=_before(asked.get("before")))
-        return draw(request, page, _back(asked.get("back")) if page == "time" else 0)
+            return draw(request, page, _before(request.query_params.get("before")))
+        return draw(request, page)
 
     @routes.post("/tasks")
     async def add(request: Request) -> Response:
@@ -255,25 +222,16 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         try:
             with db.session(home) as conn:
                 action = str(form.get("action", ""))
-                if action == "start":
-                    say(spans.stopped(spans.start(conn, task_id)))
-                elif action == "stop":
-                    # The button says what it will do. If the clock has moved on since
-                    # the page was drawn, do nothing rather than the opposite.
-                    kept = spans.stop(conn, task_id)
-                    late = "The clock was no longer on that task, so nothing was stopped."
-                    say(late if kept is None else spans.stopped(kept))
-                else:
-                    was = store.get(conn, task_id)
-                    following = store.act(conn, task_id, action, WEB, _day(form.get("on")))
-                    repeats = f"It repeats: the next one is for {following}." if following else ""
-                    alone = ""
-                    if action == "reopen" and was.repeat and not store.get(conn, task_id).repeat:
-                        alone = (
-                            "Reopened without its repeat, because the next one in the series "
-                            "is already open. To put it back as it was, undo this now."
-                        )
-                    say(repeats, alone, spans.after(home, conn))
+                was = store.get(conn, task_id)
+                following = store.act(conn, task_id, action, WEB, _day(form.get("on")))
+                repeats = f"It repeats: the next one is for {following}." if following else ""
+                alone = ""
+                if action == "reopen" and was.repeat and not store.get(conn, task_id).repeat:
+                    alone = (
+                        "Reopened without its repeat, because the next one in the series "
+                        "is already open. To put it back as it was, undo this now."
+                    )
+                say(repeats, alone)
         except SafeError as exc:
             say(exc.safe())
         return back(request, form)
@@ -281,48 +239,15 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
     @routes.post("/undo")
     async def undo(request: Request) -> Response:
         with db.session(home) as conn:
-            undone = store.told(conn, "undo", store.undo(conn, WEB), by_text=True)
-            say(undone, spans.after(home, conn))
+            say(store.told(conn, "undo", store.undo(conn, WEB), by_text=True))
         return back(request, await request.form())
 
     @routes.post("/redo")
     async def redo(request: Request) -> Response:
         """Take back the latest undo."""
         with db.session(home) as conn:
-            redone = store.told(conn, "redo", store.redo(conn, WEB), by_text=True)
-            say(redone, spans.after(home, conn))
+            say(store.told(conn, "redo", store.redo(conn, WEB), by_text=True))
         return back(request, await request.form())
-
-    @routes.post("/time")
-    async def add_time(request: Request) -> Response:
-        """Time worked without the clock."""
-        form = await request.form()
-        try:
-            with db.session(home) as conn:
-                day = _day(form.get("day")) or clock.today()
-                start, stop = str(form.get("start", "")), str(form.get("stop", ""))
-                minutes = spans.add(conn, str(form.get("task", "")), day, start, stop)
-                say(f"Added {spans.words(minutes)} on {weekday(day)}.")
-        except SafeError as exc:
-            say(exc.safe())
-        return then(request, "time")
-
-    @routes.post("/time/{span_id}")
-    async def span(request: Request, span_id: str) -> Response:
-        """Change a span's day and times of day, or remove it."""
-        if not span_id.isdecimal():
-            raise HTTPException(status_code=404)
-        form = await request.form()
-        try:
-            with db.session(home) as conn:
-                if form.get("remove"):
-                    spans.remove(conn, int(span_id))
-                else:
-                    start, stop = str(form.get("start", "")), str(form.get("stop", ""))
-                    spans.change(conn, int(span_id), start, stop, _day(form.get("day")))
-        except SafeError as exc:
-            say(exc.safe())
-        return then(request, "time", _back(form.get("back")))
 
     @routes.post("/area")
     async def switch(request: Request) -> Response:

@@ -10,18 +10,17 @@ from mono.core import clock, db
 from mono.core.home import EXPORT_DIR, in_git_work_tree
 from mono.core.safe import SafeError
 from mono.tasks import store
-from mono.time import spans
 
-FORMAT, VERSION = "mono-tasks", 2  # 2 added "time"; a version 1 file still restores
+FORMAT, VERSION = "mono-tasks", 3  # 2 carried tracked time, which a restore now leaves out
 STATUS = {"open": "pending", "done": "completed", "dropped": "deleted"}  # theirs for ours
 SOMEDAY = "99991230T000000Z"  # what Taskwarrior's own `wait:someday` means
 _CHANGE = ("seq", "at", "task_id", "kind", "before", "after", "source", "grp", "undoes")
 
 
 def full(conn) -> dict:
-    """Every task, the whole change log and every span of time, void tasks included.
+    """Every task and the whole change log, void tasks included.
 
-    The three are read as the store was at one moment. Read one after another while
+    The two are read as the store was at one moment. Read one after another while
     the app is in use, a decision could land between them, and the file would hold
     tasks that disagree with their own log: `restore` would refuse it.
     """
@@ -38,14 +37,12 @@ def full(conn) -> dict:
             change["before"] = json.loads(row["before"]) if row["before"] else None
             change["after"] = json.loads(row["after"])
             changes.append(change)
-        timed = spans.exported(conn)
     return {
         "format": FORMAT,
         "version": VERSION,
         "exported": clock.now().isoformat(),
         "tasks": tasks,
         "changes": changes,
-        "time": timed,
     }
 
 
@@ -59,11 +56,7 @@ def restore(conn, data) -> tuple[int, int]:
     if (
         not isinstance(data, dict)
         or data.get("format") != FORMAT
-        or data.get("version")
-        not in (
-            1,
-            VERSION,
-        )
+        or data.get("version") not in range(1, VERSION + 1)
     ):
         raise SafeError("that file is not a mono tasks export this version can read")
     if conn.execute("SELECT 1 FROM tasks LIMIT 1").fetchone():
@@ -77,7 +70,6 @@ def restore(conn, data) -> tuple[int, int]:
             for change in data["changes"]:
                 row = change | {"before": _text(change["before"]), "after": _text(change["after"])}
                 conn.execute(_insert("changes", _CHANGE), [row[name] for name in _CHANGE])
-            spans.restore(conn, data.get("time", []))
             if store.replay(conn) != store.snapshot(conn):
                 raise SafeError("the export disagrees with its own change log")
     except (KeyError, TypeError, ValueError, AttributeError, sqlite3.Error) as exc:

@@ -84,8 +84,6 @@ header {
 /* Shown only when what was decided has waited a while to reach the app: a slow line. */
 #sending { position: absolute; right: 0; top: 100%; padding: 0.1rem 0.4rem; background: var(--bg); color: var(--quiet); font-size: 0.8rem; opacity: 0; pointer-events: none; }
 .sending #sending { opacity: 1; transition: opacity 0.2s 0.6s; }
-.clock { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; margin: 0.75rem 0 0; padding: 0.4rem 0.7rem; border: 1px solid var(--line); border-radius: 0.4rem; }
-.clock button { font-size: 0.85rem; }
 .flash { margin: 0.75rem 0 0; padding: 0.4rem 0.7rem; background: var(--tint); border-left: 3px solid var(--accent); }
 
 /* lists */
@@ -110,18 +108,11 @@ h3 { margin: 1rem 0 0.25rem; font-size: 0.95rem; font-weight: 600; }
 .row.focus { background: var(--tint); border-left-color: var(--accent); }
 .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; margin: 0; }
 .text { flex: 1 1 20rem; overflow-wrap: anywhere; }
-.area, .when, .repeat, .moved, .deadline, .timed, .running { font-size: 0.82rem; color: var(--quiet); white-space: nowrap; }
-.timed { font-variant-numeric: tabular-nums; }
-.running, .long { color: var(--accent); font-weight: 600; }
-.long { font-size: 0.82rem; }
+.area, .when, .repeat, .moved, .deadline { font-size: 0.82rem; color: var(--quiet); white-space: nowrap; }
 .weeks { display: flex; gap: 1rem; margin: 1rem 0 0; }
 .area.work { color: var(--work); }
 .area.personal { color: var(--personal); }
 .deadline.soon { color: var(--warn); font-weight: 600; }
-.events { list-style: none; margin: 0; padding: 0; }
-.events li { display: flex; gap: 0.75rem; padding: 0.2rem 0.6rem; }
-.hours { flex: 0 0 6.5rem; color: var(--quiet); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
-.calendar p { margin: 0.25rem 0.6rem; font-size: 0.85rem; }
 .actions, .pick { display: none; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.45rem; font-size: 0.85rem; }
 .row.focus .actions, .no-js .actions, .pick:not([hidden]), .no-js .pick { display: flex; }
 
@@ -133,7 +124,6 @@ h3 { margin: 1rem 0 0.25rem; font-size: 0.95rem; font-weight: 600; }
 .edit fieldset { display: flex; gap: 1.25rem; border: 1px solid var(--line); border-radius: 0.4rem; }
 .edit fieldset label { display: inline; }
 .edit p { margin: 0; }
-.span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.5rem; margin-top: 0.4rem; font-size: 0.85rem; }
 
 /* the audit log */
 .groups, .entries { list-style: none; margin: 0; padding: 0; }
