@@ -428,7 +428,11 @@ def _parser() -> _Parser:
 
 def main(argv: list[str] | None = None) -> int:
     os.umask(0o077)  # whatever mono creates is for its owner alone
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    if not (sys.argv[1:] if argv is None else argv):
+        parser.print_help()  # `mono` alone asks what there is to type, and is no mistake
+        return 0
+    args = parser.parse_args(argv)
     home = None
     try:
         if getattr(args, "needs_home", True):

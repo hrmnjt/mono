@@ -485,6 +485,14 @@ def test_nothing_under_src_imports_a_network_client():
     assert "sqlite3" in seen  # the scan really did read the imports
 
 
+def test_mono_alone_shows_the_help_and_is_no_mistake(run):
+    alone, helped = run(), run("--help")
+    assert alone.code == 0 and alone.err == ""
+    assert alone.out == helped.out and "server" in alone.out and "mono update" in alone.out
+    half = run("tasks")  # a command that is cut short is still a mistake
+    assert half.code == 2 and "check the command line" in half.err
+
+
 def test_the_app_has_no_update_command(run):
     """`mono update` is the installer's: its launcher answers it. The app does not know it."""
     refused = run("update")

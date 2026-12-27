@@ -73,7 +73,7 @@ mono update preview    # make the preview of main, or bring it to the latest mai
 mono dev               # in a checkout: that checkout, on invented data
 mono dev check         # in a checkout: what a pull request is held to
 mono dev real          # in a checkout, for an emergency: see "Working on the code"
-mono --help            # the rest: tasks, time, calendar, backup, doctor, report
+mono                   # every command: tasks, time, calendar, backup, doctor, report
 ```
 
 - **The data home** is `~/.local/share/mono-data`, unless `MONO_HOME` or
