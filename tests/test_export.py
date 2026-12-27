@@ -1,4 +1,4 @@
-"""Acceptance test 7: mono's own format round-trips, and a real `task import` takes the other."""
+"""The exports: mono's own format round-trips, and a real `task import` takes the other."""
 
 import json
 import os

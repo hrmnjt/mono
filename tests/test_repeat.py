@@ -1,4 +1,4 @@
-"""Acceptance test 6: repeating tasks.
+"""Repeating tasks.
 
 Next dates match `dateutil.rrule`. Closing an occurrence creates exactly one
 successor. No series ever has two open tasks.

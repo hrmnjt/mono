@@ -52,7 +52,7 @@ def test_the_command_says_what_to_do_next(tmp_path, run):
     assert run("doctor", home=tmp_path / "demo" / "home").code == 0
 
 
-def test_the_notes_have_the_shapes_and_proportions_in_the_spec(demo):
+def test_the_notes_have_the_shapes_and_proportions_of_real_notes(demo):
     home, notes = demo
     daily = sorted((notes / "daily").glob("2*.md"))
     assert len(daily) == 200

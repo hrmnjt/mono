@@ -1,8 +1,8 @@
 # The calendar and time tracking
 
-The spec named both under "Later". The owner asked for them on 2026-12-22, and
-this page records what was built and the decisions taken. It is kept current
-with the code in `src/mono/calendar/` and `src/mono/time/`.
+The owner asked for both on 2026-12-22. This page records what was built and
+the decisions taken, in `src/mono/calendar/` and `src/mono/time/`. Like
+`decisions.md`, it says what is true now and is changed when a decision is.
 
 ## The calendar
 

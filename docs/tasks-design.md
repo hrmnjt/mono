@@ -32,7 +32,7 @@ needs JavaScript). Sources are at the end. mono depends on neither tool.
 | --- | --- | --- | --- |
 | The line format, as the import source | "Tasks reads task lines backwards from the end of the line"; only tags and block links may sit among the fields | The importer peels fields, tags and block links off the end in the same way | The notes are already in this format |
 | Dates are `YYYY-MM-DD` | "The only format recognised" | Same | Nothing to guess |
-| Rules start with `every` | A long list of phrases | Seven shapes (5.4), plus `every <month> on the <N>th`, which is the yearly rule with its day written out | Only the shapes the notes use |
+| Rules start with `every` | A long list of phrases | Seven shapes, plus `every <month> on the <N>th`, which is the yearly rule with its day written out | Only the shapes the notes use |
 | `[ ]` is to do, `[x]` is done | Those two are the core statuses. `[/]`, `[-]` and anything else are custom; `[X]` is not core | `[ ]` is imported, `[x]` is skipped, every other mark is listed as unread | A mark mono does not know is a question for the owner, not a guess |
 
 | Leave | Why |
@@ -63,7 +63,7 @@ needs JavaScript). Sources are at the end. mono depends on neither tool.
 
 ## Decisions
 
-**How an imported line is recognised (spec 6.6).** By its file and its
+**How an imported line is recognised.** By its file and its
 content: everything after the checkbox, with the done and cancelled dates
 removed and spacing normalised, plus a counter when the same content appears
 more than once in that file. Not by line number, and not by the checkbox mark,
@@ -138,7 +138,7 @@ form shows the kept phrase, and a rule typed there replaces it.
 task, the reopened task leaves the series and loses its rule. Undo, used
 straight after the slip, reverses the close exactly.
 
-**mono's own export (spec 5.5).** One JSON file: `format`, `version`, every
+**mono's own export.** One JSON file: `format`, `version`, every
 task, void ones included, and every row of the change log. Version 2 added
 `time`, every span of tracked time; a version 1 file still restores. `mono tasks restore
 FILE` reads it into a new, empty data home. It puts the log back row for row,
@@ -148,7 +148,7 @@ area switch is a setting of the web app, not a task, and is not exported. An
 export is written for its owner alone, by default under `exports/` in the data
 home, never over an existing file and never inside a git work tree.
 
-**Taskwarrior export (spec 5.5).** The mapping below is tested against a real
+**Taskwarrior export.** The mapping below is tested against a real
 `task import`, Taskwarrior 2.6.2, with a throwaway `TASKRC` and `TASKDATA`: it
 takes the demo data without a warning, a second import doubles nothing, and
 `task export` gives every mapped field back. The test is skipped, and says
