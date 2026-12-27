@@ -22,14 +22,14 @@ only, sends nothing anywhere, and loads nothing from another host.
 mono needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/hrmnjt/mono/main/install.sh | sh
+uv tool install git+https://github.com/hrmnjt/mono
 mono init       # once: make the data home
 mono serve      # the web app, at http://127.0.0.1:8321/
 ```
 
-That installs `main` of this repository into an environment of its own under
-`~/.local/share/mono`, and puts the `mono` command in `~/.local/bin`.
-`mono update` fetches `main` and installs it again.
+uv installs `main` of this repository into an environment of its own, and
+puts the `mono` command in `~/.local/bin`. `mono update` installs the latest
+`main`, and starts mono again where it is kept running.
 
 Your data is in `~/.local/share/mono-data`, unless `MONO_HOME` or `--home`
 names another folder. mono refuses a folder inside a git repository.
@@ -96,8 +96,7 @@ mono server stop
 
 To open mono from a phone, a tunnel on this machine publishes it under a host
 name of yours, behind a sign-in. `docs/running.md` has the steps for
-Cloudflare Tunnel. It also describes the preview: `main` on invented data, to
-look at before `mono update`.
+Cloudflare Tunnel.
 
 ## When something goes wrong
 
@@ -118,11 +117,11 @@ mono report
 ```sh
 git clone https://github.com/hrmnjt/mono
 cd mono
-uv run python -m tools.dev          # this checkout, served on invented data
-uv run python -m tools.dev check    # the lint and every test
+uv run mono dev          # this checkout, served on invented data
+uv run mono dev check    # the lint and every test
 ```
 
-With mono installed, those two are `mono dev` and `mono dev check`, typed
+With mono installed, `mono dev` and `mono dev check` do the same, typed
 anywhere in a checkout.
 
 Read `AGENTS.md` first. It holds the one rule: private information stays away
@@ -132,4 +131,4 @@ from models and out of version control. Under `docs/`:
   on the pages.
 - `decisions.md`: what has been decided, and why.
 - `open.md`: what has not been decided yet.
-- `running.md`: services, the tunnel and the preview.
+- `running.md`: the services and the tunnel.

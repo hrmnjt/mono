@@ -7,7 +7,7 @@ from models and out of version control. What has been decided, and why, is in
 ## `mono dev`: a checkout on invented data
 
 ```sh
-mono dev                            # or: uv run python -m tools.dev
+uv run mono dev                     # or, with mono installed: mono dev
 ```
 
 That builds an invented notes folder of 200 daily notes and a data home,
@@ -22,8 +22,8 @@ prints the address to open.
 - **A strip along the bottom of every page** says "invented data", the branch
   and the revision. It has a link to the audit log, a **Reset** button that
   builds the invented data again, and the comment button.
-- **It starts again when Python under `src/mono` or `tools` changes.** That
-  is uvicorn's reload. Templates, styles and the script show on the next page
+- **It starts again when Python under `src/mono` changes.** That is
+  uvicorn's reload. Templates, styles and the script show on the next page
   without it. Code that cannot start shows its traceback, and is tried again
   at the next change.
 - **The terminal shows a line for each request,** as `mono serve` does, and
@@ -45,7 +45,7 @@ uv run mono serve                   # then open http://127.0.0.1:8321/
 ## The checks
 
 ```sh
-mono dev check                      # or: uv run python -m tools.dev check
+uv run mono dev check               # or, with mono installed: mono dev check
 ```
 
 It runs these, says what was skipped and why, and fails when anything failed:
@@ -54,12 +54,9 @@ It runs these, says what was skipped and why, and fails when anything failed:
 uv run ruff check .
 uv run ruff format --check .
 uv run pytest
-sh -n install.sh
-shellcheck --shell=sh install.sh
 ```
 
-The tests use invented data only. Those of `install.sh` run it in throwaway
-repositories, so they need `git` and `uv`.
+The tests use invented data only.
 
 The pages are also tried in a real browser: every key, and every form with
 the script switched off. That is opt-in, because it needs Playwright and a
@@ -100,11 +97,10 @@ src/mono/
   core/    data home, store and migrations, clock, safe errors, doctor and report
   tasks/   store and lists, repeat, importer, export, routes, templates
   web/     the app, its guards, base template, static files
+  dev/     `mono dev`: the strip, the comments, the checks
   cli.py   the commands
   server.py  `mono server`: the services that launchd keeps running
   demo.py  the invented data
-tools/dev/   `mono dev`: the development tool
-install.sh   the installer, and the `mono` launcher it writes
 ```
 
 ## Commenting on the pages

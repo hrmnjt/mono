@@ -1,9 +1,11 @@
 """The data home: the one folder that holds real data, and the guards on it."""
 
+import json
 import os
 import re
 import sys
 import tomllib
+from importlib import metadata
 from pathlib import Path
 
 from mono.core.safe import SafeError
@@ -52,6 +54,19 @@ def installed() -> bool:
     itself, so it is the installed copy alone that has a default data home.
     """
     return not in_git_work_tree(Path(__file__).parent)
+
+
+def source() -> tuple[str, str] | None:
+    """The git repository this mono was installed from, and the commit. None for any other.
+
+    `uv tool install git+URL` records both beside the installed code, as every installer
+    of Python packages does. A checkout has no such record. `mono server` prints the commit.
+    """
+    try:
+        said = json.loads(metadata.distribution("mono").read_text("direct_url.json") or "")
+        return str(said["url"]), str(said["vcs_info"]["commit_id"])
+    except (metadata.PackageNotFoundError, ValueError, KeyError, TypeError):
+        return None
 
 
 def locate(arg: str | None) -> Path:

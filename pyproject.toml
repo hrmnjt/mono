@@ -39,6 +39,3 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
-
-[tool.ruff.lint.isort]
-known-first-party = ["tools"]  # the development tools: this repository's own, like src and tests

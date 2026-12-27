@@ -1,7 +1,7 @@
 """The development tool: this checkout served on invented data, with a strip on every page."""
 
 import json
-import shutil
+import os
 import socket
 import sys
 from collections import Counter
@@ -9,18 +9,19 @@ from pathlib import Path
 
 import pytest
 
+from mono import cli
 from mono import demo as generator
 from mono.core import db
 from mono.core import home as homes
 from mono.core.safe import SafeError
+from mono.dev import app as dev
+from mono.dev import check, checkout
+from mono.dev import run as keeper
 from mono.tasks import routes as task_routes
 from mono.tasks import store
 from mono.web import app as web
 from tests.conftest import TODAY, Client
 from tests.test_lists import make
-from tools.dev import app as dev
-from tools.dev import check, checkout
-from tools.dev import run as keeper
 
 TOOL = Path(dev.__file__).parent
 ABOUT = 'main > section > ol.rows > li.row.focus > form.actions > button[value="done"]'
@@ -42,15 +43,14 @@ TOKEN = {web.ACCESS_TOKEN: "a-token"}
 def scratch(tmp_path, monkeypatch) -> Path:
     """Where the tool keeps its invented data, moved into this test's folder."""
     monkeypatch.setattr(generator, "scratch", lambda: tmp_path / "invented")
-    monkeypatch.delenv(dev.HOST, raising=False)
     return tmp_path / "invented"
 
 
 @pytest.fixture
 def made(scratch, tmp_path) -> tuple[Path, Path]:
     """Invented data as the tool has it ready, and the folder its comments are kept in."""
-    home, did, published = dev.invented()
-    assert (did, published) == ("built", False)
+    home, did = dev.invented()
+    assert did == "built"
     return home, tmp_path / "scratch"
 
 
@@ -233,16 +233,20 @@ def served(monkeypatch) -> list:
     return asked
 
 
-def test_one_run_builds_the_data_says_where_it_is_and_serves_this_checkout(scratch, served, capsys):
-    assert keeper.main(["--port", "8456"]) == 0
-    said = capsys.readouterr().out
+def test_one_run_builds_the_data_says_where_it_is_and_serves_this_checkout(
+    run, scratch, served, capsys
+):
+    done = run("dev", "--port", "8456")
+    assert done.code == 0 and done.err == ""
+    said = done.out
     assert f"Invented data, built now: {scratch}" in said
     assert f"kept in {checkout.ROOT / 'scratch' / 'comments.jsonl'}" in said
     assert "http://127.0.0.1:8456/" in said
     [(app, how)] = served
-    assert app == "tools.dev.app:create" and how["factory"] and how["reload"]
+    assert app == "mono.dev.app:create" and how["factory"] and how["reload"]
     assert (how["host"], how["port"]) == ("127.0.0.1", 8456)
-    assert how["reload_dirs"] == [str(checkout.ROOT / "src/mono"), str(checkout.ROOT / "tools")]
+    assert how["reload_dirs"] == [str(checkout.ROOT / "src/mono")]
+    assert (checkout.ROOT / "src/mono/dev/app.py").is_file()  # the code this test is run from
     with db.session(scratch / "home") as conn:
         assert all(store.lists(conn, TODAY).values())  # the notes are in: every list has a row
         make(conn, "Sharpen the pencils")
@@ -265,40 +269,60 @@ def test_data_this_code_cannot_open_is_built_again_with_a_line_saying_so(made, c
 
 
 def test_it_never_reads_a_data_home_that_is_named_or_the_default_one(
-    scratch, served, home, monkeypatch, nobody_s_home
+    run, scratch, served, home, monkeypatch, nobody_s_home
 ):
     kept = {path.name: path.read_bytes() for path in home.iterdir() if path.is_file()}
     monkeypatch.setenv("MONO_HOME", str(home))
-    monkeypatch.setattr(homes, "installed", lambda: True)
-    assert keeper.main(["--port", "8456"]) == 0
+    assert run("dev", "--port", "8456").code == 0
+    assert run("dev", "--port", "8456", home=home).code == 0  # --home is not listened to
     assert dev.create().home == scratch / "home"
     assert kept == {path.name: path.read_bytes() for path in home.iterdir() if path.is_file()}
     assert not (nobody_s_home / ".local").exists()
-    with pytest.raises(SystemExit):
-        keeper.main(["--port", "8456", "--home", str(home)])  # there is no such word here
 
 
-# --- published for a preview -----------------------------------------------------------
+# --- typed with an installed mono --------------------------------------------------------
 
 
-def test_the_invented_data_answers_to_the_one_name_in_mono_dev_host(scratch, monkeypatch):
-    monkeypatch.setenv(dev.HOST, " Preview.Example.com ")
-    home, _, published = dev.invented()
-    assert published and web.tunnel_host(home) == "preview.example.com"
-    app = dev.create_app(home, scratch.parent / "scratch", lambda: None)
-    there = Client(app, host="preview.example.com")
-    assert there.get("/today", headers=TOKEN).status == 200
-    assert there.get("/dev/about", headers=TOKEN).status == 200
-    assert there.get("/today").status == 403  # as for any tunnel: not without the sign-in
-    assert Client(app, host="other.example.com").get("/today", headers=TOKEN).status == 421
-    assert Client(app).get("/today").status == 200
+def test_an_installed_mono_hands_mono_dev_to_the_checkout_it_is_typed_in(
+    run, served, home, tmp_path, monkeypatch
+):
+    top = tmp_path / "a-checkout"
+    (top / "src" / "mono").mkdir(parents=True)
+    (top / "docs").mkdir()
+    (top / "pyproject.toml").write_text('[project]\nname = "mono"\n')
+    other = tmp_path / "another-project"
+    other.mkdir()
+    (other / "pyproject.toml").write_text('[project]\nname = "something-else"\n')
+    handed = []
 
-    monkeypatch.setenv(dev.HOST, "https://preview.example.com/x")  # not a bare host name
-    with pytest.raises(SafeError, match="MONO_DEV_HOST must be a bare host name"):
-        dev.invented()
-    monkeypatch.delenv(dev.HOST)  # and when it is no longer set, the name is taken out
-    home, did, published = dev.invented()
-    assert (did, published) == ("kept", False) and web.tunnel_host(home) is None
+    def instead(program, words):  # in life, nothing comes after this: uv takes over
+        handed.append((program, words, Path.cwd(), "MONO_HOME" in os.environ))
+        raise SystemExit(0)
+
+    monkeypatch.setattr(homes, "installed", lambda: True)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/opt/homebrew/bin/{name}")
+    monkeypatch.setattr(cli.os, "execv", instead)
+    monkeypatch.setenv("MONO_HOME", str(home))  # where real data would be: it is not passed on
+    monkeypatch.chdir(top / "docs")  # anywhere inside the checkout
+    assert run("dev").code == 0 and run("dev", "check").code == 0
+    monkeypatch.chdir(top)
+    monkeypatch.setenv("MONO_HOME", str(home))
+    assert run("dev", "--port", "8500").code == 0
+    uv = "/opt/homebrew/bin/uv"
+    assert handed == [
+        (uv, [uv, "run", "mono", "dev"], top, False),
+        (uv, [uv, "run", "mono", "dev", "check"], top, False),
+        (uv, [uv, "run", "mono", "dev", "--port", "8500"], top, False),
+    ]
+
+    for elsewhere in (other, tmp_path):
+        monkeypatch.chdir(elsewhere)
+        refused = run("dev")
+        assert refused.code == 2 and "this folder is not in one" in refused.err
+    monkeypatch.chdir(top)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    assert run("dev").code == 2
+    assert len(handed) == 3 and served == []  # and the installed code itself is never served
 
 
 # --- each checkout its own port ----------------------------------------------------------
@@ -307,7 +331,7 @@ def test_the_invented_data_answers_to_the_one_name_in_mono_dev_host(scratch, mon
 def test_a_checkouts_port_comes_from_its_path_and_is_clear_of_monos_own():
     ports = {checkout.port(Path(f"/somewhere/worktrees/mono-{n}")) for n in range(200)}
     assert len(ports) > 100  # two worktrees are very likely to get two ports
-    assert ports <= set(checkout.PORTS) and not {8321, 8322} & set(checkout.PORTS)
+    assert ports <= set(checkout.PORTS) and web.DEFAULT_PORT not in checkout.PORTS
     assert checkout.port() == checkout.port() == checkout.port(checkout.ROOT)
 
 
@@ -328,29 +352,28 @@ def test_the_next_free_port_is_used_when_its_own_is_taken(monkeypatch):
     assert keeper.free(port) and keeper.choose(port) == port
 
 
-def test_the_command_line_takes_a_port_and_says_when_it_is_taken(
-    scratch, served, monkeypatch, capsys
-):
+def test_the_command_line_takes_a_port_and_says_when_it_is_taken(run, scratch, served, monkeypatch):
     monkeypatch.setattr(keeper, "choose", lambda port: port or 8456)
-    assert keeper.main([]) == 0 and keeper.main(["--port", "8500"]) == 0
+    assert run("dev").code == 0 and run("dev", "--port", "8500").code == 0
     assert [how["port"] for _, how in served] == [8456, 8500]
     for junk in (["--port", "not-a-port"], ["no-such-word"], ["--reset"]):
-        with pytest.raises(SystemExit):
-            keeper.main(junk)
+        assert run("dev", *junk).code == 2
 
     def taken(port):
         raise SafeError("that port is already in use")
 
     monkeypatch.setattr(keeper, "choose", taken)
-    assert keeper.main(["--port", "8500"]) == 2
-    assert "mono dev: that port is already in use" in capsys.readouterr().err
+    refused = run("dev", "--port", "8500")
+    assert refused.code == 2 and "mono: that port is already in use" in refused.err
     assert len(served) == 2
 
 
 # --- `mono dev check` --------------------------------------------------------------------
 
 
-def test_check_runs_what_a_pull_request_is_held_to_and_says_what_was_skipped(monkeypatch, capsys):
+def test_check_runs_what_a_pull_request_is_held_to_and_says_what_was_skipped(
+    run, monkeypatch, capsys
+):
     asked = []
 
     def ran(*words: str) -> bool:
@@ -362,23 +385,19 @@ def test_check_runs_what_a_pull_request_is_held_to_and_says_what_was_skipped(mon
     monkeypatch.setattr(
         check, "tests", lambda: (True, "1100 passed, 0 failed, 43 skipped", skipped)
     )
-    monkeypatch.setattr(shutil, "which", lambda name: None)
-    assert check.main() == 0
-    assert asked == ["-m ruff check .", "-m ruff format --check .", "sh -n install.sh"]
-    said = capsys.readouterr().out
+    done = run("dev", "check")  # as it is typed
+    assert done.code == 0
+    assert asked == ["-m ruff check .", "-m ruff format --check ."]
+    said = done.out
     assert "ok      tests: 1100 passed, 0 failed, 43 skipped" in said
     assert "Skipped, so not checked here" in said
     assert "42 x  no browser" in said and "1 x  a tool is not installed" in said
-    assert "1 x  shellcheck is not installed" in said and "shellcheck --shell=sh install.sh" in said
     assert said.rstrip().endswith("Everything that ran passed.")
 
-    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(
         check, "tests", lambda: (True, "1143 passed, 0 failed, 0 skipped", Counter())
     )
-    asked.clear()
     assert check.main() == 0
-    assert asked[-1] == "shellcheck --shell=sh install.sh"
     assert "Skipped" not in capsys.readouterr().out
 
 
@@ -393,9 +412,8 @@ def test_check_fails_when_anything_failed_and_still_runs_the_rest(monkeypatch, c
     monkeypatch.setattr(
         check, "tests", lambda: (False, "1098 passed, 2 failed, 0 skipped", Counter())
     )
-    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     assert check.main() == 1
-    assert len(asked) == 4  # the lint, the format check, sh and shellcheck: none was left out
+    assert len(asked) == 2  # the lint and the format check: neither was left out
     said = capsys.readouterr().out
     assert "FAILED  format" in said and "FAILED  tests: 1098 passed, 2 failed" in said
     assert "ok      lint" in said and said.rstrip().endswith("FAILED: format, tests")

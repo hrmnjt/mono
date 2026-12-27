@@ -20,11 +20,11 @@ import uvicorn
 
 from mono import demo as generator
 from mono.core import db
+from mono.dev import app as dev
+from mono.dev import checkout
 from mono.tasks import store
 from mono.web import app as web
 from tests.conftest import TODAY
-from tools.dev import app as dev
-from tools.dev import checkout
 
 NO_PLAYWRIGHT = (
     "Playwright is not installed, so the development tool was not tried in a real browser. "
@@ -79,8 +79,7 @@ def site(tmp_path, monkeypatch):
     """The tool's own server on invented data it has just built, as one run of it has it."""
     monkeypatch.setattr(generator, "scratch", lambda: tmp_path / "invented")
     monkeypatch.setattr(checkout, "where", lambda: ("feat/some/branch", "abc1234"))
-    monkeypatch.delenv(dev.HOST, raising=False)
-    home, _, _ = dev.invented()
+    home, _ = dev.invented()
     kept = tmp_path / "scratch"
     app = dev.create_app(home, kept, lambda: dev.invented(reset=True))
     server, thread, url = serving(app)

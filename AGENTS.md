@@ -51,8 +51,8 @@ uv sync                              # install, from the lock file
 uv run pytest                        # the tests, on invented data
 uv run ruff check .                  # lint
 uv run ruff format .                 # format
-uv run python -m tools.dev           # `mono dev`: this checkout, on invented data
-uv run python -m tools.dev check     # `mono dev check`: what a pull request is held to
+uv run mono dev                      # this checkout, served on invented data
+uv run mono dev check                # what a pull request is held to
 ```
 
 - `main` takes pull requests only, merged by rebase. Work on a branch, and
@@ -61,5 +61,5 @@ uv run python -m tools.dev check     # `mono dev check`: what a pull request is 
   `uv run --group browser pytest tests/test_browser.py tests/test_dev_browser.py`.
 - The owner comments on the pages that `mono dev` serves. The comments are in
   `scratch/comments.jsonl` in the checkout. More is in `docs/development.md`.
-- No test has met a real launchd. After changing `mono.server` or
-  `install.sh`, say so, so that the owner tries it on a Mac.
+- No test has met a real launchd. After changing `mono.server`, say so, so
+  that the owner tries it on a Mac.
