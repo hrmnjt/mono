@@ -294,35 +294,3 @@ def test_a_reset_from_a_tasks_own_page_lands_on_its_list(page, site):
     page.locator(".dev-reset").click()  # the task went with the data, and so did its page
     expect(page).to_have_url("/comb")
     expect(page.locator(".row.focus")).to_have_count(1)
-
-
-def test_on_a_copy_of_real_tasks_the_strip_says_so_and_has_no_reset_and_no_comments(
-    browser, demo, run, tmp_path
-):
-    home, _ = demo
-    assert run("tasks", "import", "--apply", home=home).code == 0
-    assert run("backup", "--to", tmp_path / "copy", home=home).code == 0
-    server, thread, url = serving(dev.create_app(serve.copied(tmp_path / "copy")))
-    context = browser.new_context(base_url=url)
-    page = context.new_page()
-    page.set_default_timeout(5_000)
-    try:
-        page.goto("/")
-        strip = page.locator(".dev-strip")
-        expect(strip.locator(".dev-data")).to_have_text(
-            "a copy of your real tasks, thrown away when this stops"
-        )
-        expect(page.locator(".dev.dev-real")).to_have_count(1)
-        expect(strip.get_by_text("Audit log")).to_be_visible()
-        for absent in (".dev-reset", ".dev-start", ".dev-count", ".dev-box"):
-            expect(page.locator(absent)).to_have_count(0)
-        left = page.locator("#left").inner_text()
-        page.keyboard.press("!")  # no key of the tool's: nothing opens, and mono is as it was
-        expect(page.locator(".dev-words")).to_have_count(0)
-        page.keyboard.press("d")  # mono's own keys work on the copy
-        expect(page.locator("#left")).to_have_text(str(int(left) - 1))
-    finally:
-        context.close()
-        server.should_exit = True
-        thread.join(timeout=10)
-    assert not (tmp_path / "scratch").exists()

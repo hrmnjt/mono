@@ -40,10 +40,6 @@
 .dev-said { flex: 1; text-align: right; }
 .dev-link, .dev-count { color: var(--dev-quiet); }
 .dev-button:disabled { opacity: 0.5; cursor: default; }
-/* on a copy of real tasks the strip is red, so that it is never taken for invented data */
-.dev-real { --dev-mark: #ff6b5e; }
-.dev-real .dev-strip { background: #4a1512; }
-.dev-real .dev-data { color: #fff; }
 .dev-button {
   border: 1px solid var(--dev-line);
   border-radius: 2rem;

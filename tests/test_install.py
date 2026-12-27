@@ -7,16 +7,10 @@ to take `main` from, a folder, and where to install, so nothing here fetches fro
 repository or reaches this machine's own mono.
 """
 
-import http.client
-import json
 import os
 import re
 import shutil
-import signal
-import socket
 import subprocess
-import threading
-import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -314,14 +308,9 @@ def test_the_installer_stops_before_it_changes_anything(tmp_path):
 
 
 # A uv that starts nothing. It notes where it was run, whether it was told where a data
-# home is, and what it was asked. Asked for `real`, it also notes what the copy held then.
+# home is, and what it was asked.
 A_UV_THAT_ONLY_NOTES = """#!/bin/sh
 { pwd; printf '%s\\n' "${MONO_HOME-no MONO_HOME}" "$@"; } >"$NOTED"
-if [ "${5-}" = real ]; then
-    ls "$6" >"$NOTED.held"
-    cat "$6/config.toml" >"$NOTED.settings"
-    cat "$6/kept-by" >"$NOTED.keeper"
-fi
 exit "${UV_LEAVES_WITH-0}"
 """
 
@@ -361,32 +350,19 @@ class Typed:
 
     def __init__(self, tmp_path: Path, launcher: Path) -> None:
         self.launcher = launcher
-        (tmp_path / "tmp").mkdir()
         (tmp_path / "aside").mkdir()
         (tmp_path / "aside" / "uv").write_text(A_UV_THAT_ONLY_NOTES)
         (tmp_path / "aside" / "uv").chmod(0o755)
         self.noted = tmp_path / "noted"
         self.path = f"{tmp_path / 'aside'}{os.pathsep}{os.environ['PATH']}"
-        self.copy = tmp_path / "tmp" / f"mono-dev-real-{os.getuid()}"  # under TMPDIR
 
     def __call__(self, where: Path, *words: str, **env: str | None):
         """What came of it, and what uv noted: None when uv was not run."""
         for left in self.noted.parent.glob("noted*"):
             left.unlink()
-        around = {"PATH": self.path, "NOTED": str(self.noted), "TMPDIR": str(self.copy.parent)}
+        around = {"PATH": self.path, "NOTED": str(self.noted)}
         done = run(self.launcher, *words, cwd=where, **(around | env))
         return done, self.noted.read_text().splitlines() if self.noted.exists() else None
-
-    def a_home(self, tmp_path: Path) -> Path:
-        """An invented data home, standing in for a real one. It names a tunnel host."""
-        assert run(self.launcher, "demo", tmp_path / "stand-in").returncode == 0
-        home = tmp_path / "stand-in" / "home"
-        settings = (home / "config.toml").read_text()
-        (home / "config.toml").write_text(
-            settings.replace('host = ""', 'host = "mono.example.com"')
-        )
-        assert run(self.launcher, "tasks", "import", "--apply", MONO_HOME=str(home)).returncode == 0
-        return home
 
 
 def test_mono_dev_is_the_tool_of_the_checkout_it_is_typed_in(tmp_path, installed):
@@ -414,7 +390,7 @@ def test_mono_dev_is_the_tool_of_the_checkout_it_is_typed_in(tmp_path, installed
 
     # Outside a checkout it says so. Nothing is run, and the app is not asked either.
     for where in (unlike, unlike / "docs" / "deep", bare, tmp_path):
-        for words in (("dev",), ("dev", "check"), ("dev", "real"), ("dev", "--help")):
+        for words in (("dev",), ("dev", "check"), ("dev", "--help")):
             done, asked = typed(where, *words)
             assert asked is None and done.stdout == ""
             assert done.returncode == 2 and "not inside a checkout of mono" in done.stderr
@@ -432,79 +408,10 @@ def test_mono_dev_is_the_tool_of_the_checkout_it_is_typed_in(tmp_path, installed
 
     # With no uv to run a checkout with, it says so and starts nothing.
     (tmp_path / "few").mkdir()
-    for tool in ("sed", "grep", "id", "rm", "cat"):  # what the launcher itself uses
+    for tool in ("sed", "grep"):  # what the launcher itself uses
         (tmp_path / "few" / tool).symlink_to(shutil.which(tool))
     done = run(typed.launcher, "dev", cwd=checkout, PATH=str(tmp_path / "few"))
     assert done.returncode == 1 and "uv was not found" in done.stderr
-
-
-def test_mono_dev_real_gives_the_tool_a_copy_and_removes_it_afterwards(tmp_path, installed):
-    typed = Typed(tmp_path, installed.launcher)
-    checkout = a_checkout_of_nothing(tmp_path / "checkout")
-    home = typed.a_home(tmp_path)
-    before = files(home)
-
-    done, asked = typed(checkout / "docs", "dev", "real", "--port", "9", MONO_HOME=str(home))
-    assert done.returncode == 0, done.stderr
-    assert Path(asked[0]).resolve() == checkout.resolve()
-    assert asked[1] == "no MONO_HOME"  # the tool is given the copy, and nothing else
-    assert asked[2:] == ["run", "python", "-m", "tools.dev", "real", str(typed.copy), "--port", "9"]
-    assert str(home) not in "\n".join(asked) + done.stdout + done.stderr
-
-    # While the tool ran, the copy was there: whole, marked, and naming no tunnel host.
-    held = (tmp_path / "noted.held").read_text().split()
-    assert held == ["config.toml", "copy.txt", "kept-by", "mono.db"]
-    settings = (tmp_path / "noted.settings").read_text()
-    assert "[notes]" in settings and "tunnel" not in settings and "example.com" not in settings
-    assert (tmp_path / "noted.keeper").read_text().strip().isdigit()
-    # Afterwards it is gone, and the data home is as it was, to the byte.
-    assert not typed.copy.exists()
-    assert files(home) == before and "mono.example.com" in (home / "config.toml").read_text()
-
-    # However the tool leaves, the copy goes, and the launcher leaves the same way.
-    done, _ = typed(checkout, "dev", "real", MONO_HOME=str(home), UV_LEAVES_WITH="7")
-    assert done.returncode == 7 and not typed.copy.exists()
-
-    # With a slash at the end of the temp folder's name, as macOS writes it.
-    done, asked = typed(checkout, "dev", "real", MONO_HOME=str(home), TMPDIR=f"{tmp_path / 'tmp'}/")
-    assert done.returncode == 0 and asked[7] == str(typed.copy)
-
-    # With no data home to copy, the installed mono says so, and no tool is run.
-    done, asked = typed(checkout, "dev", "real", MONO_HOME=str(tmp_path / "no-such-home"))
-    assert asked is None and done.returncode == 1
-    assert "not a mono data home" in done.stderr and "could not make the copy" in done.stderr
-    assert not typed.copy.exists()
-    done, asked = typed(checkout, "dev", "real")  # none named, and no default one made yet
-    assert asked is None and done.returncode == 1 and not typed.copy.exists()
-
-
-def test_a_copy_that_was_left_behind_is_removed_and_one_in_use_is_not(tmp_path, installed):
-    typed = Typed(tmp_path, installed.launcher)
-    checkout = a_checkout_of_nothing(tmp_path / "checkout")
-    home = typed.a_home(tmp_path)
-
-    def leave_a_copy(keeper: str | None) -> None:
-        typed.copy.mkdir(parents=True, exist_ok=True)
-        (typed.copy / "mono.db").write_text("left behind")
-        if keeper is not None:
-            (typed.copy / "kept-by").write_text(keeper)
-
-    gone = subprocess.Popen(["true"])
-    gone.wait()  # a launcher that is no longer there
-    for keeper in (None, str(gone.pid), "not a number"):
-        for words in (("dev",), ("dev", "real")):
-            leave_a_copy(keeper)
-            done, asked = typed(checkout, *words, MONO_HOME=str(home))
-            assert done.returncode == 0 and asked is not None, done.stderr
-            assert not typed.copy.exists()  # removed as it started, or when it was done
-
-    leave_a_copy(str(os.getpid()))  # a `mono dev real` that is running now, in another terminal
-    done, asked = typed(checkout, "dev", MONO_HOME=str(home))
-    assert done.returncode == 0 and asked is not None  # `mono dev` goes on beside it
-    assert (typed.copy / "mono.db").read_text() == "left behind"
-    done, asked = typed(checkout, "dev", "real", MONO_HOME=str(home))
-    assert asked is None and done.returncode == 1 and "running already" in done.stderr
-    assert (typed.copy / "mono.db").read_text() == "left behind"  # and the one in use stands
 
 
 def test_mono_update_preview_makes_a_clone_of_main_and_follows_main_when_it_is_typed(
@@ -593,106 +500,6 @@ def test_mono_update_preview_makes_a_clone_of_main_and_follows_main_when_it_is_t
         if clone.is_symlink():
             clone.unlink()
         shutil.rmtree(clone, ignore_errors=True)  # the install is shared by these tests
-
-
-def ask(port: int, path: str) -> tuple[int, str]:
-    """One request to a server on this machine's own address: the status, and the page."""
-    asking = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-    try:
-        asking.request("GET", path)
-        answer = asking.getresponse()
-        return answer.status, answer.read().decode()
-    finally:
-        asking.close()
-
-
-def test_mono_dev_real_serves_the_copy_and_no_value_reaches_the_terminal_or_the_checkout(
-    tmp_path, installed
-):
-    """The real thing: an installed mono, a checkout of this code, and uv as it is."""
-    launcher, checkout = installed.launcher, tmp_path / "checkout"
-    (tmp_path / "tmp").mkdir()
-    copy = tmp_path / "tmp" / f"mono-dev-real-{os.getuid()}"
-    git(tmp_path, "clone", "--quiet", str(installed.remote), str(checkout))
-
-    # The data home that stands in for a real one: invented, with marks in every value.
-    assert run(launcher, "demo", tmp_path / "stand-in").returncode == 0
-    home = tmp_path / "stand-in" / "home"
-    assert run(launcher, "tasks", "import", "--apply", MONO_HOME=str(home)).returncode == 0
-    marks = ("mzqleaktext", "mzqleakline", "mzqleaktag", "mzqleakfile", "mzqleakphrase")
-    before = files(home)
-    assert b"mzqleaktext" in before["mono.db"]
-
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    around = {**os.environ, **APART, "TMPDIR": str(tmp_path / "tmp"), "PYTHONUNBUFFERED": "1"}
-    around["MONO_HOME"] = str(home)
-    around["MONO_DEV_HOST"] = "preview.example.com"  # set for a preview: a copy ignores it
-    tool = subprocess.Popen(
-        [str(launcher), "dev", "real", "--port", str(port)],
-        cwd=checkout / "docs",
-        env=around,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        start_new_session=True,  # a terminal of its own, so that Ctrl+C can be pressed in it
-    )
-    said: list[str] = []
-    reader = threading.Thread(
-        target=lambda: said.extend(iter(tool.stdout.readline, "")), daemon=True
-    )
-    reader.start()
-    try:
-        until = time.monotonic() + 180  # uv makes the checkout's environment the first time
-        while not any(f"http://127.0.0.1:{port}/" in line for line in said):
-            assert tool.poll() is None and time.monotonic() < until, said
-            time.sleep(0.1)
-        assert any("A copy of your real tasks" in line for line in said)
-        assert sorted(path.name for path in copy.iterdir())[:3] == [
-            "config.toml",
-            "copy.txt",
-            "kept-by",
-        ]
-
-        status, page = 0, ""
-        while status != 200:  # the line is printed a moment before the server listens
-            assert tool.poll() is None and time.monotonic() < until, said
-            try:
-                status, page = ask(port, "/comb")
-            except OSError:
-                time.sleep(0.1)
-        assert "mzqleaktext" in page and "/dev/static/dev.js" in page  # the tasks, and the strip
-        assert json.loads(ask(port, "/dev/about")[1])["data"] == "copy"
-        assert ask(port, "/dev/comments")[0] == 404
-        assert ask(port, "/nowhere/mzqleakpath?mzqleakquery=1")[0] == 404
-    finally:
-        os.killpg(tool.pid, signal.SIGINT)  # Ctrl+C in its terminal
-        try:
-            code = tool.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            os.killpg(tool.pid, signal.SIGKILL)
-            code = tool.wait()
-        reader.join(timeout=5)
-
-    assert code == 130 and not copy.exists()  # the copy went as it stopped
-    terminal = "".join(said)
-    assert "/{page}" in terminal and " 404 " in terminal  # mono's own line for each request
-    assert not any(mark in terminal for mark in marks) and "Traceback" not in terminal
-    assert str(home) not in terminal and "example.com" not in terminal
-    assert files(home) == before  # the data home was read, and not written
-    # Nothing of the data is in the checkout. No file that git follows was changed or
-    # added, and all it ignores there is uv's environment and what Python keeps of the
-    # code: no comments folder, no store, no log.
-    assert not (checkout / "scratch").exists()
-    assert git(checkout, "status", "--porcelain") == ""
-    ignored = [
-        line[3:] for line in git(checkout, "status", "--porcelain", "--ignored").splitlines()
-    ]
-    assert ignored and all(
-        name.startswith(".venv") or name.endswith("__pycache__/") for name in ignored
-    ), ignored
 
 
 def test_the_readme_s_install_line_fetches_the_installer_of_the_repository_it_names():

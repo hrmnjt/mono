@@ -2,7 +2,6 @@
 
 import os
 import re
-import stat
 import sys
 import tomllib
 from pathlib import Path
@@ -14,11 +13,6 @@ CONFIG_FILE = "config.toml"
 DB_FILE = "mono.db"
 BACKUP_DIR = "backups"
 EXPORT_DIR = "exports"
-COPY_FILE = "copy.txt"  # in a folder that `mono backup --to` made, and in no data home
-COPY_NOTE = """\
-This folder is a copy of a mono data home, made by `mono backup --to`.
-It holds its owner's tasks in full, and it is there to be thrown away.
-"""
 
 CONFIG_HEADER = """\
 # mono settings. This file lives in the data home and names your own things,
@@ -93,29 +87,6 @@ def create(home: Path, settings: str = "") -> bool:
     (home / CONFIG_FILE).write_text(CONFIG_HEADER + settings, encoding="utf-8")
     os.chmod(home / CONFIG_FILE, 0o600)
     return True
-
-
-def copy(target: Path, settings: str) -> Path:
-    """The folder for a copy of a data home, with its settings and the note that it is one.
-
-    A new folder, or an empty one of this user's own, outside every git work tree. A name
-    someone else could have taken first is not trusted: a link, or a folder of theirs,
-    is refused. The store is put beside these by `mono.core.db.copy`.
-    """
-    target = target.expanduser()
-    if in_git_work_tree(target):
-        raise SafeError("a copy of the data home does not go inside a git work tree")
-    if os.path.lexists(target):
-        found = target.lstat()
-        ours = stat.S_ISDIR(found.st_mode) and found.st_uid == os.getuid()
-        if not ours or any(target.iterdir()):
-            raise SafeError("a copy goes into a new folder, or an empty one of your own")
-    target.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(target, 0o700)
-    for name, text in ((CONFIG_FILE, settings), (COPY_FILE, COPY_NOTE)):
-        (target / name).touch(mode=0o600)  # for the owner alone, whatever the process allows
-        (target / name).write_text(text, encoding="utf-8")
-    return target
 
 
 def require(home: Path) -> Path:

@@ -1,9 +1,9 @@
 // The development tool's part of a page: a strip along the bottom, and comments.
 // tools/dev adds this to mono's pages. mono's own script does not know it is here.
 //
-// The strip says what the data is and which branch and revision are served, and has a
-// link to the audit log. On invented data it also has a button that builds the data
-// again, and the comment button. On a copy of real tasks it has neither.
+// The strip says that the data is invented and which branch and revision are served. It
+// has a link to the audit log, a button that builds the data again, and the comment
+// button.
 //
 // A comment says where it was made: the page, the element's tags, ids and classes, the
 // window's size, and the keys pressed before it. It never reads what the page says.
@@ -31,21 +31,17 @@
   fetch("/dev/about")
     .then((answer) => answer.json())
     .then((about) => {
-      const invented = about.data === "invented";
-      data.textContent = invented
-        ? "invented data"
-        : "a copy of your real tasks, thrown away when this stops";
+      data.textContent = "invented data";
       where.textContent = [about.branch, about.revision].filter(Boolean).join(" · ");
-      if (!invented) root.classList.add("dev-real");
       // Beside <body>, not inside it: htmx replaces what the body holds when a list is
       // switched.
       document.documentElement.classList.add("dev-on");
       document.documentElement.append(root);
-      if (invented) comments(about.comments);
+      comments(about.comments);
     })
     .catch(() => {}); // the server is starting again: the next page has the strip
 
-  // Everything below is for invented data only: the reset, and the comments.
+  // The reset, and the comments.
   function comments(kept) {
     const KEY = "!"; // opens the comment box. mono has no use for this key.
     const KEYS_KEPT = 10; // how many of the keys pressed before a comment go with it

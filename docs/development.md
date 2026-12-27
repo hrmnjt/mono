@@ -143,25 +143,6 @@ data: `mono report` shows its shape, as counts and masked samples. A case
 with that shape, in invented words, makes the bug happen in a checkout, and
 it stays as the test that the bug is gone.
 
-## When a bug does not show on invented data
-
-`mono dev real` is for that, and for nothing else. Typed in a checkout:
-
-1. The installed mono makes a whole copy of your data home, store and
-   settings, in one private folder in the temp folder
-   (`mono backup --to` does this). The copy's settings name no tunnel host.
-2. The checkout's code serves the copy. It is given the copy and nothing
-   else: not your data home, and not where it is.
-3. When it stops, the copy is removed. One that was left behind, after a
-   crash, is removed the next time `mono dev` or `mono dev real` starts.
-
-The strip is red and says that this is a copy of your real tasks, thrown
-away when it stops. What you change there changes nothing of yours. There is
-no reset and no comment button, nothing is written into the checkout, and
-the terminal keeps to the safe line for each request, with no traceback. The
-full detail of a failure is in `detail.log` inside the copy, and goes with
-it.
-
 ## Where things are
 
 ```text

@@ -50,9 +50,6 @@ keep private information away from models and out of version control.
   check, and no page loads anything from another host. FastAPI comes with
   telemetry hooks that do nothing without an exporter. None is installed, and
   `create_app` switches them off.
-- **`mono dev real` is for a bug that invented data does not show.** The
-  installed mono makes a copy of the data home in a private temp folder, the
-  checkout's tool serves the copy, and the copy is removed when it stops.
 - **The tests plant marker strings in the invented data** and check that none
   shows in an error, a log, `mono doctor` or `mono report`.
 

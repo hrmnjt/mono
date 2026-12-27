@@ -252,17 +252,6 @@ checkout() {
     printf '%s\n' "$folder"
 }
 
-# Whether a "mono dev real" is running now: the copy it serves names the
-# launcher that keeps it, and that one is still there.
-in_use() {
-    [ -f "$copy/kept-by" ] || return 1
-    keeper=$(cat "$copy/kept-by")
-    case $keeper in
-        '' | *[!0-9]*) return 1 ;;
-    esac
-    kill -0 "$keeper" 2>/dev/null
-}
-
 # "mono dev" is the development tool of the checkout it is typed in: the code
 # that is checked out there, served on invented data. "mono dev check" runs
 # what a pull request is held to. The tool is run with uv, in the checkout, and
@@ -282,42 +271,9 @@ if [ "${1-}" = dev ]; then
         echo 'mono dev: a checkout is run with uv, and uv was not found' >&2
         exit 1
     }
-    # The one place a copy of the data home is ever put. One that was left
-    # behind is removed whenever "mono dev" starts.
-    copy=${TMPDIR:-/tmp}
-    copy=${copy%/}/mono-dev-real-$(id -u)
-    if [ "${1-}" != real ]; then
-        in_use || rm -rf "$copy"
-        unset MONO_HOME
-        cd "$root" || exit 1
-        exec uv run python -m tools.dev "$@"
-    fi
-
-    # "mono dev real" is for an emergency: a bug that does not show on invented
-    # data. The installed mono makes a whole copy of the data home, which names
-    # no tunnel host. The checkout's tool is given the copy and nothing else,
-    # and the copy is removed when the tool stops, however it stops.
-    shift
-    if in_use; then
-        echo 'mono dev real: one is running already, and there is one copy at a time' >&2
-        echo "If none is, remove $copy and type this again." >&2
-        exit 1
-    fi
-    rm -rf "$copy"
-    trap 'rm -rf "$copy"' EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' HUP TERM
-    "$dir/app/bin/mono" backup --to "$copy" >/dev/null || {
-        echo 'mono dev real: the installed mono could not make the copy, and said why above' >&2
-        exit 1
-    }
-    echo "$$" >"$copy/kept-by"
-    (
-        unset MONO_HOME
-        cd "$root" || exit 1
-        uv run python -m tools.dev real "$copy" "$@"
-    )
-    exit "$?"
+    unset MONO_HOME
+    cd "$root" || exit 1
+    exec uv run python -m tools.dev "$@"
 fi
 
 exec "$dir/app/bin/mono" "$@"
