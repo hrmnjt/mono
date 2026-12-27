@@ -171,14 +171,10 @@ def _tasks_act(args, home: Path) -> int:
 
 def _tasks_export(args, home: Path) -> int:
     with db.session(homes.require(home)) as conn:
-        theirs = args.format == "taskwarrior"
-        data = export.taskwarrior(conn) if theirs else export.full(conn)
-    made = export.save(home, data, "taskwarrior" if theirs else "mono-tasks", args.out)
+        data = export.full(conn)
+    made = export.save(home, data, args.out)
     where = "the file you named" if args.out else f"{homes.EXPORT_DIR}/{made.name} in the data home"
-    if theirs:
-        print(f"Wrote {len(data)} tasks to {where}. Taskwarrior reads it with: task import FILE")
-    else:
-        print(f"Wrote {len(data['tasks'])} tasks and {len(data['changes'])} changes to {where}.")
+    print(f"Wrote {len(data['tasks'])} tasks and {len(data['changes'])} changes to {where}.")
     print("The file holds your tasks in full. Keep it out of repositories and shared folders.")
     return 0
 
@@ -299,7 +295,6 @@ def _parser() -> _Parser:
         "redo", _tasks_undo, "take back the latest undo, if nothing was changed since", verb="redo"
     )
     out = task("export", _tasks_export, "write every task and the change log to a file")
-    out.add_argument("--format", choices=("mono", "taskwarrior"), default="mono")
     out.add_argument("--out", type=Path, metavar="FILE", help="default: exports/ in the data home")
     back = task("restore", _tasks_restore, "read a mono export into a new, empty data home")
     back.add_argument("file", type=Path, metavar="FILE")
