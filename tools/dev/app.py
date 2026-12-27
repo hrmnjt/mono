@@ -14,8 +14,6 @@ What keeps it to the one rule in AGENTS.md, and out of mono's way:
   the window's size and the keys pressed before it. It never records what the page
   said, and of the page's address it keeps the path only. The only words in a comment
   are the ones typed into it.
-- On a copy of real tasks (`mono dev real`) there is no reset and there are no
-  comments: nothing is asked of the checkout, and nothing is written into it.
 """
 
 import json
@@ -94,11 +92,10 @@ def comment(form, number: int) -> dict:
     }
 
 
-def routes(kept: Path | None, rebuild: Callable[[], None] | None) -> APIRouter:
-    """What the strip asks, and on invented data the reset and the comments.
+def routes(kept: Path, rebuild: Callable[[], None]) -> APIRouter:
+    """What the strip asks, the reset and the comments.
 
-    `kept` is the folder the comments are in, and `rebuild` builds the invented data
-    again. Both are None on a copy of real tasks, which gets neither.
+    `kept` is the folder the comments are in, and `rebuild` builds the invented data again.
     """
     router = APIRouter(prefix=PREFIX)
     pages = Environment(loader=FileSystemLoader(_HERE / "templates"), autoescape=True)
@@ -106,18 +103,13 @@ def routes(kept: Path | None, rebuild: Callable[[], None] | None) -> APIRouter:
     @router.get("/about")
     def about() -> Response:
         branch, revision = checkout.where()
-        said = {"data": "invented" if kept else "copy", "branch": branch, "revision": revision}
-        return JSONResponse(said | ({"comments": len(read(kept))} if kept else {}))
+        said = {"branch": branch, "revision": revision, "comments": len(read(kept))}
+        return JSONResponse(said)
 
-    if rebuild is not None:
-
-        @router.post("/reset")
-        def reset() -> Response:
-            rebuild()
-            return JSONResponse({"reset": True})
-
-    if kept is None:
-        return router
+    @router.post("/reset")
+    def reset() -> Response:
+        rebuild()
+        return JSONResponse({"reset": True})
 
     @router.get("/comments")
     def show() -> Response:
@@ -182,14 +174,12 @@ class Added:
 class Terminal:
     """What the terminal shows: mono's own line for each request, and a failure in full.
 
-    The line holds nothing that was asked, as ever. The failure is the traceback, values
-    and all, read from the data home's `detail.log`: on invented data nothing in it is
-    anyone's. On a copy of real tasks `full` is off, and the line is all there is.
+    The failure is the traceback, values and all, read from the data home's `detail.log`:
+    on invented data nothing in it is anyone's.
     """
 
-    def __init__(self, home: Path, full: bool) -> None:
+    def __init__(self, home: Path) -> None:
         self.detail = home / safe.DETAIL_FILE
-        self.full = full
         self.seen = self._size()
 
     def _size(self) -> int:
@@ -204,8 +194,7 @@ class Terminal:
             return  # what the strip asked for itself, and got: not worth a line
         with suppress(OSError):  # a terminal that has gone away must not break the request
             print(line, flush=True)
-            if self.full:
-                print(self.failure(), end="", flush=True)
+            print(self.failure(), end="", flush=True)
 
     def failure(self) -> str:
         """What has been added to `detail.log` since this last looked."""
@@ -223,8 +212,8 @@ class Terminal:
 
 def create_app(
     home: Path,
-    kept: Path | None = None,
-    rebuild: Callable[[], None] | None = None,
+    kept: Path,
+    rebuild: Callable[[], None],
     say: Callable[[str], None] | None = None,
 ) -> web.Boundary:
     """mono's own app, inside its own boundary, with the tool's routes and script added."""

@@ -7,7 +7,6 @@ host name the tunnel publishes, when the owner has set one in the data home.
 """
 
 import re
-import tomllib
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
@@ -199,32 +198,6 @@ def tunnel_host(home: Path) -> str | None:
             "config.toml: tunnel.host must be a bare host name such as mono.example.com"
         )
     return host or None
-
-
-def without_tunnel(settings: str) -> str:
-    """The text of a config.toml with its `[tunnel]` table left out.
-
-    For a copy of a data home, which must never be published: the copy answers to
-    127.0.0.1 and localhost and to nothing else. If the tunnel is named in some other
-    way than a table of its own, so that it cannot be left out, this refuses.
-    """
-    kept, inside = [], False
-    for line in settings.splitlines(keepends=True):
-        table = re.match(r"\s*\[+\s*([\w\"'-]+)", line)
-        if table:
-            inside = table[1].strip("\"'") == "tunnel"
-        if not inside:
-            kept.append(line)
-    try:
-        left = tomllib.loads("".join(kept)).get("tunnel")
-    except tomllib.TOMLDecodeError as exc:
-        raise safe.SafeError("config.toml is not valid TOML") from exc
-    if left:
-        raise safe.SafeError(
-            "config.toml names the tunnel outside a [tunnel] table of its own, so it "
-            "cannot be left out of a copy"
-        )
-    return "".join(kept)
 
 
 def checks(home: Path, conn) -> list[tuple[str, str]]:

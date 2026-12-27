@@ -2,10 +2,9 @@
 
     uv run python -m tools.dev [--port N]     serve it, and start again when the code changes
     uv run python -m tools.dev check          what a pull request is held to
-    uv run python -m tools.dev real COPY      the emergency: see below
 
-An installed mono's launcher runs these for `mono dev`, `mono dev check` and
-`mono dev real`, typed anywhere inside a checkout. This is a development tool and no
+An installed mono's launcher runs these for `mono dev` and `mono dev check`, typed
+anywhere inside a checkout. This is a development tool and no
 part of mono: nothing under `src/mono` imports it.
 
 Each checkout has its own invented data, in a temp folder (`mono.demo.scratch`), and
@@ -23,12 +22,6 @@ and all: the data is invented, so nothing in it is anyone's.
 
 When MONO_DEV_HOST is set to a host name, the invented data is also served under that
 name, as mono serves any tunnel: behind a sign-in. That is for a preview of `main`.
-
-`real COPY` is for a bug that will not show on invented data. COPY is a copy of a data
-home that `mono backup --to` made. The launcher's `mono dev real` makes it with the
-installed mono, gives this tool the copy and nothing else, and removes it afterwards.
-On a copy there is no reset and there are no comments, nothing is written into the
-checkout, and the terminal keeps to the request line: no traceback, and no value.
 """
 
 import argparse
@@ -89,11 +82,10 @@ def choose(asked: int | None, own: int | None = None) -> int:
     raise SafeError("none of the ports this tool uses is free")
 
 
-def start(port: int, copy: Path | None, again: bool) -> subprocess.Popen:
+def start(port: int, again: bool) -> subprocess.Popen:
     """One run of the server, as a program of its own, so that new code is read from nothing."""
     asked = [sys.executable, "-m", "tools.dev.serve", "--port", str(port)]
     asked += ["--keeper", str(os.getpid())]  # it stops by itself if this program is gone
-    asked += ["--copy", str(copy)] if copy else []
     asked += ["--again"] if again else []
     return subprocess.Popen(asked, cwd=checkout.ROOT, stdin=subprocess.DEVNULL)
 
@@ -109,10 +101,10 @@ def stop(server: subprocess.Popen | None) -> None:
         server.wait()
 
 
-def serve(port: int, copy: Path | None, starter=start, look=snapshot, wait=time.sleep) -> int:
+def serve(port: int, starter=start, look=snapshot, wait=time.sleep) -> int:
     """Keep a server running on the code as it is now, until Ctrl+C."""
     seen = look()
-    server = starter(port, copy, False)
+    server = starter(port, False)
     try:
         while True:
             wait(LOOK_EVERY)
@@ -131,7 +123,7 @@ def serve(port: int, copy: Path | None, starter=start, look=snapshot, wait=time.
                 now = look()
             print("The code changed.", flush=True)
             stop(server)
-            server = starter(port, copy, True)
+            server = starter(port, True)
     except KeyboardInterrupt:
         return 130
     finally:
@@ -164,12 +156,6 @@ def main(argv: list[str] | None = None) -> int:
     words.add_parser(
         "check", help="the lint, the format check and every test", description=check.__doc__
     )
-    real = words.add_parser(
-        "real",
-        parents=[shared],
-        help="serve a copy of a data home; `mono dev real` makes the copy and removes it",
-    )
-    real.add_argument("copy", metavar="COPY", help="a folder that `mono backup --to` made")
     args = parser.parse_args(argv)
     if args.word == "check":
         return check.main()
@@ -177,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
         signal.signal(number, _stopped)
     try:
         port = choose(getattr(args, "port", None))
-        return serve(port, Path(args.copy) if args.word == "real" else None)
+        return serve(port)
     except SafeError as exc:
         print(f"mono dev: {exc.safe()}", file=sys.stderr)
         return 2

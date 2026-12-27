@@ -18,10 +18,8 @@ When you work here that means four things:
 - **Use invented data.** `mono dev` serves this checkout on invented data, and
   `mono demo DIR` writes the same into a folder. The tests use nothing else.
 - **Do not read the owner's data, and do not ask for it.** That is their data
-  home, `detail.log` included, their notes and their calendar files.
-  `mono dev real` serves a copy of it, so it is theirs to run and not yours.
-  To learn what their data looks like, ask them to run `mono report` and
-  paste it.
+  home, `detail.log` included, their notes and their calendar files. To learn
+  what their data looks like, ask them to run `mono report` and paste it.
 - **Commit nothing real.** No real task, note or event in code, tests,
   fixtures, docs or commit messages.
 - **What the owner may paste to a model says nothing private.** Errors, logs

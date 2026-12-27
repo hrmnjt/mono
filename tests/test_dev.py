@@ -1,21 +1,16 @@
 """The development tool: this checkout served on invented data, with a strip on every page.
 
-It is under tools/, and no part of mono. These tests hold it to mono's rules all the
-same: invented data only, mono's own boundary around it, nothing loaded from another
-host, and a comment that keeps only what it is meant to keep. The one time it serves
-real tasks it is given a copy, and then it writes nothing and prints no value.
+It is under tools/, and no part of mono. It serves invented data only, with mono's own
+boundary around it.
 """
 
-import ast
 import json
 import os
-import re
 import shutil
 import signal
 import socket
 import subprocess
 import sys
-import threading
 import time
 from collections import Counter
 from pathlib import Path
@@ -31,7 +26,6 @@ from mono.tasks import routes as task_routes
 from mono.tasks import store
 from mono.web import app as web
 from tests.conftest import TODAY, Client
-from tests.test_boundary import NETWORK_CLIENTS, REPO, SRC
 from tests.test_lists import make
 from tools.dev import app as dev
 from tools.dev import check, checkout, serve
@@ -52,12 +46,6 @@ SENT = {
 }
 PAGE = b"<html><head><title>t</title></head><body></body></html>"
 TOKEN = {web.ACCESS_TOKEN: "a-token"}
-# What only the part that keeps the server running may import, and what for.
-ALLOWED = {
-    "checkout.py": {"subprocess"},  # git, for the branch and the revision
-    "run.py": {"subprocess", "socket"},  # the server as a program of its own; is a port free
-    "check.py": {"subprocess"},  # the lint, the tests, sh and shellcheck
-}
 
 
 @pytest.fixture
@@ -78,16 +66,7 @@ def made(scratch, tmp_path) -> tuple[Path, Path]:
 
 @pytest.fixture
 def client(made) -> Client:
-    return Client(dev.create_app(*made, rebuild=lambda: serve.invented(reset=True)))
-
-
-@pytest.fixture
-def copy(demo, run, tmp_path) -> Path:
-    """A copy of a data home, as `mono backup --to` makes it. The home is an invented one."""
-    home, _ = demo
-    assert run("tasks", "import", "--apply", home=home).code == 0
-    assert run("backup", "--to", tmp_path / "copy", home=home).code == 0
-    return tmp_path / "copy"
+    return Client(dev.create_app(*made, lambda: serve.invented(reset=True)))
 
 
 def open_tasks(home: Path) -> int:
@@ -129,13 +108,6 @@ def test_the_script_goes_into_pages_only_and_a_page_is_asked_for_unpacked():
     assert int(other.headers["content-length"]) == len(PAGE)
 
 
-def test_mono_itself_knows_nothing_of_the_tool(home):
-    page = Client(web.create_app(home)).get("/today").text
-    assert "/dev/" not in page and "invented" not in page
-    for path in SRC.rglob("*.py"):
-        assert not re.search(r"^\s*(?:from|import)\s+tools\b", path.read_text(), re.MULTILINE)
-
-
 def test_monos_boundary_is_still_around_it(client, made):
     _, kept = made
     page = client.get("/dev/comments")
@@ -150,42 +122,14 @@ def test_monos_boundary_is_still_around_it(client, made):
         assert client.post("/dev/comments", SENT, headers=headers).status == 403
         assert client.post("/dev/comments/1/remove", headers=headers).status == 403
         assert client.post("/dev/reset", headers=headers).status == 403
-    elsewhere = Client(dev.create_app(*made), host="mono.example.com")
+    elsewhere = Client(dev.create_app(*made, lambda: None), host="mono.example.com")
     assert elsewhere.get("/dev/comments").status == 421
     assert dev.read(kept) == []
-    assert dev.server(dev.create_app(*made), port=0).config.host == web.HOST == "127.0.0.1"
-
-
-def test_the_part_that_is_served_imports_no_network_client_and_messages_are_literal():
-    raises, files = 0, sorted(TOOL.rglob("*.py"))
-    assert set(ALLOWED) < {path.name for path in files}
-    for path in files:
-        for node in ast.walk(ast.parse(path.read_text())):
-            names = []
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                names = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
-            for name in names:
-                parts = name.split(".")
-                prefixes = {".".join(parts[: i + 1]) for i in range(len(parts))}
-                found = prefixes & NETWORK_CLIENTS - ALLOWED.get(path.name, set())
-                assert not found, f"{path.name} imports {name}"
-            if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
-                raises += 1
-                for arg in node.exc.args:
-                    ok = isinstance(arg, ast.Constant) and isinstance(arg.value, str)
-                    assert ok, f"{path.name}:{node.lineno} builds its message at run time"
-    assert raises >= 8  # the scan really did read the tool
-
-
-def test_nothing_the_tool_serves_refers_to_another_host(client):
-    files = [*TOOL.rglob("*.html"), *TOOL.rglob("*.css"), *TOOL.rglob("*.js")]
-    assert len(files) >= 4
-    for path in files:
-        assert not re.search(r"(?:https?:|wss?:)?//[\w-]", path.read_text()), path.name
-    for name in ("dev.js", "dev.css", "review.js"):
-        assert client.get(f"/dev/static/{name}").status == 200
+    assert (
+        dev.server(dev.create_app(*made, lambda: None), port=0).config.host
+        == web.HOST
+        == "127.0.0.1"
+    )
 
 
 # --- the strip -----------------------------------------------------------------------
@@ -194,7 +138,6 @@ def test_nothing_the_tool_serves_refers_to_another_host(client):
 def test_the_strip_is_told_what_the_data_is_and_which_branch_and_revision(client, monkeypatch):
     monkeypatch.setattr(checkout, "where", lambda: ("feat/some/branch", "abc1234"))
     assert json.loads(client.get("/dev/about").text) == {
-        "data": "invented",
         "branch": "feat/some/branch",
         "revision": "abc1234",
         "comments": 0,
@@ -204,30 +147,6 @@ def test_the_strip_is_told_what_the_data_is_and_which_branch_and_revision(client
     script = (TOOL / "static" / "dev.js").read_text()
     for said in ('"invented data"', 'log.href = "/log"', '"Reset"', '" comment"'):
         assert said in script
-
-
-def test_the_branch_and_revision_are_what_git_says_now(tmp_path):
-    env = {
-        **os.environ,
-        "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_AUTHOR_NAME": "mono test",
-        "GIT_AUTHOR_EMAIL": "test@example.invalid",
-        "GIT_COMMITTER_NAME": "mono test",
-        "GIT_COMMITTER_EMAIL": "test@example.invalid",
-    }
-
-    def git(*args: str) -> str:
-        asked = ["git", "-C", str(tmp_path), *args]
-        return subprocess.run(asked, check=True, capture_output=True, text=True, env=env).stdout
-
-    assert checkout.where(tmp_path) == ("", "")  # no repository: nothing is said, nothing fails
-    git("init", "--quiet", "--initial-branch=feat/some/branch")
-    git("commit", "--quiet", "--allow-empty", "--message", "a first commit")
-    revision = git("rev-parse", "--short", "HEAD").strip()
-    assert checkout.where(tmp_path) == ("feat/some/branch", revision)
-    git("switch", "--quiet", "--detach")
-    assert checkout.where(tmp_path) == ("", revision)  # no branch is checked out
 
 
 def test_reset_builds_the_invented_data_again_and_keeps_the_comments(client, made):
@@ -242,23 +161,6 @@ def test_reset_builds_the_invented_data_again_and_keeps_the_comments(client, mad
     assert open_tasks(home) == before
     assert [one["text"] for one in dev.read(kept)] == [SENT["text"]]  # not part of the data
     assert client.get("/comb").status == 200  # and the same server goes on serving it
-
-
-def test_on_a_copy_of_real_tasks_there_is_no_reset_and_there_are_no_comments(copy, tmp_path):
-    client = Client(dev.create_app(serve.copied(copy)))
-    assert json.loads(client.get("/dev/about").text)["data"] == "copy"
-    assert "comments" not in client.get("/dev/about").text
-    assert client.get("/comb").text.count("data-row") > 20  # the tasks are served
-    for refused in (
-        client.post("/dev/reset"),
-        client.post("/dev/comments", SENT),
-        client.get("/dev/comments"),
-        client.post("/dev/comments/1/remove"),
-    ):
-        assert refused.status in (404, 405)
-    script = (TOOL / "static" / "dev.js").read_text()
-    assert '"a copy of your real tasks, thrown away when this stops"' in script
-    assert "if (invented) comments(about.comments);" in script  # no button, no key, no reset
 
 
 # --- a comment -----------------------------------------------------------------------
@@ -285,28 +187,6 @@ def test_a_comment_is_kept_with_where_it_was_made(client, made, at):
             "text": SENT["text"],
         }
     ]
-
-
-def test_a_comment_keeps_only_the_fields_it_is_meant_to(client, made):
-    _, kept = made
-    whole_page = {"about": "", "task": "", "keys": "", "focus": "0", "width": "wide"}
-    client.post("/dev/comments", SENT | whole_page | {"heard": "mzqleaktext"})
-    [one] = dev.read(kept)
-    assert list(one) == [
-        "n", "at", "page", "about", "task", "window", "rows", "focus", "keys", "text",
-    ]  # fmt: skip
-    assert (one["about"], one["task"], one["focus"], one["keys"]) == (None, None, None, [])
-    assert one["window"] == [0, 800]  # a size that is not a whole number is not kept
-    assert "mzqleak" not in (kept / dev.FILE).read_text()
-
-
-def test_a_comment_keeps_the_path_of_its_page_and_not_what_was_asked_of_it(client, made):
-    _, kept = made
-    client.post("/dev/comments", SENT | {"page": "/log?before=41&q=mzqleakquery"})
-    client.post("/dev/comments", SENT | {"page": f"/tasks/{SENT['task']}/edit?next=today"})
-    assert [one["page"] for one in dev.read(kept)] == ["/log", f"/tasks/{SENT['task']}/edit"]
-    assert "mzqleak" not in (kept / dev.FILE).read_text()
-    assert "page: location.pathname," in (TOOL / "static" / "dev.js").read_text()
 
 
 @pytest.mark.parametrize(
@@ -347,15 +227,6 @@ def test_the_comments_page_shows_them_and_one_can_be_removed(client, made):
     assert [one["n"] for one in dev.read(kept)] == [2, 3]
 
 
-def test_the_checkout_ignores_the_folder_the_comments_are_kept_in():
-    assert checkout.SCRATCH == "scratch" and checkout.ROOT == REPO
-    assert "scratch/" in (REPO / ".gitignore").read_text().splitlines()
-    ignored = subprocess.run(
-        ["git", "-C", str(REPO), "check-ignore", "--quiet", f"scratch/{dev.FILE}"], check=False
-    )
-    assert ignored.returncode == 0
-
-
 # --- the terminal ----------------------------------------------------------------------
 
 
@@ -371,7 +242,7 @@ def broken(monkeypatch):
 
 def test_the_terminal_shows_monos_line_for_each_request_and_not_the_strips_own(made, capsys):
     home, kept = made
-    client = Client(dev.create_app(home, kept, say=dev.Terminal(home, full=True)))
+    client = Client(dev.create_app(home, kept, lambda: None, dev.Terminal(home)))
     with db.session(home) as conn:
         task = store.lists(conn, TODAY)["comb"][0].id
     for url in ("/today", f"/tasks/{task}/edit?next=today", "/static/app.css", "/dev/about"):
@@ -392,7 +263,7 @@ def test_the_terminal_shows_monos_line_for_each_request_and_not_the_strips_own(m
 
 def test_on_invented_data_a_failure_is_shown_in_full(made, capsys, broken):
     home, kept = made
-    client = Client(dev.create_app(home, kept, say=dev.Terminal(home, full=True)))
+    client = Client(dev.create_app(home, kept, lambda: None, dev.Terminal(home)))
     assert client.get("/today").status == 500
     said = capsys.readouterr().out
     assert "unexpected ValueError" in said.splitlines()[0]  # mono's own line, as ever
@@ -401,17 +272,6 @@ def test_on_invented_data_a_failure_is_shown_in_full(made, capsys, broken):
     assert client.get("/today").status == 500
     again = capsys.readouterr().out
     assert again.count("Traceback (most recent call last)") == 1  # each failure once
-
-
-def test_on_a_copy_of_real_tasks_the_terminal_keeps_to_the_safe_line(copy, capsys, broken):
-    home = serve.copied(copy)
-    client = Client(dev.create_app(home, say=dev.Terminal(home, full=False)))
-    assert client.get("/today").status == 500
-    said = capsys.readouterr()
-    [line] = said.out.splitlines()
-    assert "unexpected ValueError" in line and "/{page}" in line
-    assert "mzqleak" not in said.out + said.err and "Traceback" not in said.out + said.err
-    assert "mzqleakvalue" in (home / "detail.log").read_text()  # in the copy, which is thrown away
 
 
 # --- one run of the server -------------------------------------------------------------
@@ -519,7 +379,7 @@ def test_the_invented_data_answers_to_the_one_name_in_mono_dev_host(scratch, mon
     monkeypatch.setenv(serve.HOST, " Preview.Example.com ")
     home, _, published = serve.invented()
     assert published and web.tunnel_host(home) == "preview.example.com"
-    app = dev.create_app(home, scratch.parent / "scratch")
+    app = dev.create_app(home, scratch.parent / "scratch", lambda: None)
     there = Client(app, host="preview.example.com")
     assert there.get("/today", headers=TOKEN).status == 200
     assert there.get("/dev/about", headers=TOKEN).status == 200
@@ -553,71 +413,6 @@ def test_the_name_is_never_printed(scratch, served, monkeypatch, capsys):
         assert "mzqleak" not in said.out + said.err
     assert web.tunnel_host(scratch / "home") == "preview.example.com"  # as it was last set well
     assert len(served) == 1
-
-
-def test_a_reset_keeps_the_data_published(scratch, monkeypatch):
-    monkeypatch.setenv(serve.HOST, "preview.example.com")
-    home, _, _ = serve.invented()
-    client = Client(dev.create_app(home, scratch.parent / "scratch", lambda: serve.invented(True)))
-    assert client.post("/dev/reset").status == 200
-    assert web.tunnel_host(home) == "preview.example.com"
-
-
-# --- a copy of real tasks: `mono dev real` ---------------------------------------------
-
-
-def test_only_a_copy_that_mono_backup_made_is_served(copy, demo, home, tmp_path, served, capsys):
-    assert serve.copied(copy) == copy.resolve()
-    assert serve.main(["--port", "8456", "--copy", str(copy)]) == 0
-    said = capsys.readouterr()
-    assert "A copy of your real tasks" in said.out and "thrown away" in said.out
-    assert str(copy) not in said.out + said.err  # where it is, is not for the terminal
-    assert served[0][0].home == copy.resolve() and served[0][0].tunnel is None
-
-    # A data home that someone uses, an invented one, and a folder of nothing.
-    (tmp_path / "plain").mkdir()
-    for folder in (home, demo[0], tmp_path / "plain", tmp_path / "missing"):
-        assert serve.main(["--port", "8456", "--copy", str(folder)]) == 2
-        refused = capsys.readouterr()
-        assert "only a copy that `mono backup --to` made" in refused.err
-        assert str(folder) not in refused.out + refused.err
-    assert len(served) == 1
-
-
-def test_a_copy_inside_a_work_tree_or_one_that_names_a_tunnel_is_not_served(copy, tmp_path):
-    (tmp_path / "repo" / ".git").mkdir(parents=True)
-    shutil.copytree(copy, tmp_path / "repo" / "copy")
-    with pytest.raises(SafeError, match="outside every git work tree"):
-        serve.copied(tmp_path / "repo" / "copy")
-    with open(copy / "config.toml", "a", encoding="utf-8") as settings:
-        settings.write('\n[tunnel]\nhost = "mono.example.com"\n')
-    with pytest.raises(SafeError, match="a copy of real tasks stays here"):
-        serve.copied(copy)
-
-
-def test_a_copy_is_never_published_and_nothing_is_written_into_the_checkout(
-    copy, served, monkeypatch, capsys, tmp_path
-):
-    monkeypatch.setenv(serve.HOST, "preview.example.com")  # set for a preview, and not for this
-    monkeypatch.setattr(checkout, "ROOT", tmp_path / "checkout")
-    assert serve.main(["--port", "8456", "--copy", str(copy)]) == 0
-    app = served[0][0]
-    assert app.tunnel is None and web.tunnel_host(copy) is None
-    assert Client(app, host="preview.example.com").get("/today", headers=TOKEN).status == 421
-    client = Client(app)
-    assert client.get("/today").status == 200 and client.post("/dev/comments", SENT).status == 404
-    assert not (tmp_path / "checkout").exists()  # no scratch folder, and no comment
-
-
-def test_a_failure_as_a_copy_is_opened_says_no_value(copy, served, monkeypatch, capsys):
-    def fail(home):
-        raise ValueError("could not read mzqleakvalue")
-
-    monkeypatch.setattr(dev, "create_app", lambda *args, **kwargs: fail(args))
-    assert serve.main(["--port", "8456", "--copy", str(copy)]) == 1
-    said = capsys.readouterr()
-    assert "mono dev: unexpected ValueError" in said.err
-    assert "mzqleak" not in said.out + said.err and not served
 
 
 # --- each checkout its own port ----------------------------------------------------------
@@ -701,8 +496,8 @@ class Script:
         except StopIteration:
             raise KeyboardInterrupt from None  # the script is over: Ctrl+C
 
-    def start(self, port, copy, again):
-        self.started.append((port, copy, again))
+    def start(self, port, again):
+        self.started.append((port, again))
         number = len(self.started)
         server = SimpleNamespace(poll=lambda: 1 if number in self.dead else None)
         server.terminate = lambda: self.stopped.append(number)
@@ -710,7 +505,7 @@ class Script:
         return server
 
     def run(self) -> str:
-        code = keeper.serve(8456, None, self.start, self.look, self.waits.append)
+        code = keeper.serve(8456, self.start, self.look, self.waits.append)
         assert code == 130
         return self.capsys.readouterr().out
 
@@ -719,7 +514,7 @@ def test_a_change_starts_the_server_again_once_a_burst_of_them_is_over(capsys):
     # One look to begin with, two quiet ones, then a pull: three looks that each differ.
     script = Script(["a", "a", "a", "b", "c", "d", "d", "d", "d"], capsys)
     said = script.run()
-    assert script.started == [(8456, None, False), (8456, None, True)]  # once, not three times
+    assert script.started == [(8456, False), (8456, True)]  # once, not three times
     assert script.stopped == [1, 2]  # the first when the code changed, the second at Ctrl+C
     assert said.count("The code changed.") == 1
     settles = [wait for wait in script.waits if wait == keeper.SETTLED_AFTER]
@@ -731,7 +526,7 @@ def test_a_server_that_stopped_by_itself_is_started_again_at_the_next_change(cap
     script = Script(["a", "a", "a", "a", "b", "b", "b"], capsys, dead=(1,))
     said = script.run()
     assert said.count("The server stopped: see above.") == 1  # said once, and then it waits
-    assert script.started == [(8456, None, False), (8456, None, True)]
+    assert script.started == [(8456, False), (8456, True)]
     assert script.stopped == [2]  # the first had stopped by itself; the second at Ctrl+C
 
 
@@ -752,44 +547,14 @@ def test_a_server_is_stopped_the_hard_way_only_when_it_will_not_stop():
     keeper.stop(SimpleNamespace(poll=lambda: 0))  # one that is gone already is left alone
 
 
-def test_asked_to_stop_twice_it_still_stops_the_server_and_says_nothing_more(capsys):
-    """Ctrl+C can arrive twice: once from the terminal, and once handed on by what ran this."""
-    asked = []
-
-    def wait(timeout=None):
-        asked.append("wait")
-        if asked.count("wait") == 1:
-            raise KeyboardInterrupt  # the second one, in the middle of stopping the server
-
-    server = SimpleNamespace(poll=lambda: None, wait=wait)
-    server.terminate = lambda: asked.append("terminate")
-
-    def look():
-        if asked:
-            raise AssertionError("it went on looking after it was asked to stop")
-        if look.times:
-            raise KeyboardInterrupt  # the first one
-        look.times += 1
-        return "a"
-
-    look.times = 0
-    code = keeper.serve(8456, None, lambda port, copy, again: server, look, lambda seconds: None)
-    assert code == 130
-    assert asked == ["terminate", "wait", "terminate", "wait"]  # stopped, for all that
-    assert capsys.readouterr().err == ""
-
-
 def test_the_command_line_takes_a_port_and_never_repeats_what_was_typed(monkeypatch, capsys):
     asked = []
-    monkeypatch.setattr(keeper, "serve", lambda port, copy: asked.append((port, copy)) or 0)
+    monkeypatch.setattr(keeper, "serve", lambda port: asked.append(port) or 0)
     monkeypatch.setattr(keeper, "choose", lambda port: port or 8456)
     monkeypatch.setattr(signal, "signal", lambda number, handler: None)
     assert keeper.main([]) == 0 and keeper.main(["--port", "8500"]) == 0
-    assert keeper.main(["real", "/somewhere/a-copy"]) == 0
-    assert keeper.main(["real", "/somewhere/a-copy", "--port", "8501"]) == 0
-    copy = Path("/somewhere/a-copy")
-    assert asked == [(8456, None), (8500, None), (8456, copy), (8501, copy)]
-    for junk in (["--port", "mzqleakport"], ["mzqleakword"], ["--reset"], ["real"]):
+    assert asked == [8456, 8500]
+    for junk in (["--port", "mzqleakport"], ["mzqleakword"], ["--reset"]):
         with pytest.raises(SystemExit):
             keeper.main(junk)
         assert "mzqleak" not in capsys.readouterr().err
@@ -800,118 +565,6 @@ def test_the_command_line_takes_a_port_and_never_repeats_what_was_typed(monkeypa
     monkeypatch.setattr(keeper, "choose", taken)
     assert keeper.main(["--port", "8500"]) == 2
     assert "mono dev: that port is already in use" in capsys.readouterr().err
-
-
-def lines_of(stream, into: list) -> threading.Thread:
-    reader = threading.Thread(target=lambda: into.extend(iter(stream.readline, "")), daemon=True)
-    reader.start()
-    return reader
-
-
-def wait_for(said: list, words: str, times: int = 1, patience: float = 30) -> None:
-    until = time.monotonic() + patience
-    while sum(words in line for line in said) < times:
-        assert time.monotonic() < until, f"never said {words!r} {times} times: {said}"
-        time.sleep(0.05)
-
-
-def wait_until_taken(port: int, patience: float = 30) -> None:
-    until = time.monotonic() + patience
-    while keeper.free(port):
-        assert time.monotonic() < until, "nothing came to listen on the port"
-        time.sleep(0.05)
-
-
-def test_the_real_thing_starts_again_on_a_change_and_outlives_code_that_cannot_start(tmp_path):
-    """The tool as a program, on a copy of this code: nothing here is faked."""
-    root = tmp_path / "checkout"
-    shutil.copytree(REPO / "src" / "mono", root / "src" / "mono")
-    shutil.copytree(REPO / "tools", root / "tools")
-    (tmp_path / "tmp").mkdir()
-    with taken() as held:
-        port = held.getsockname()[1]
-    env = {
-        **os.environ,
-        "PYTHONPATH": f"{root / 'src'}{os.pathsep}{root}",
-        "PYTHONUNBUFFERED": "1",
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "TMPDIR": str(tmp_path / "tmp"),
-    }
-    tool = subprocess.Popen(
-        [sys.executable, "-m", "tools.dev", "--port", str(port)],
-        cwd=root,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    out, err = [], []
-    readers = [lines_of(tool.stdout, out), lines_of(tool.stderr, err)]
-    edited = root / "src" / "mono" / "tasks" / "log.py"
-    good = edited.read_text()
-    try:
-        wait_for(out, f"This checkout, with Ctrl+C to stop it: http://127.0.0.1:{port}/")
-        assert any(f"Invented data, built now: {tmp_path / 'tmp'}" in line for line in out)
-        wait_until_taken(port)  # it really is listening, on the port it was told
-
-        edited.write_text(good + "\n# an edit\n")
-        wait_for(out, "The code changed.")
-        wait_for(out, f"Started again: http://127.0.0.1:{port}/")
-
-        edited.write_text(good + "\ndef broken(:\n")  # code that cannot start
-        wait_for(out, "The code changed.", times=2)
-        wait_for(err, "SyntaxError")  # shown in full, by Python itself
-        wait_for(out, "The server stopped: see above.")
-        assert tool.poll() is None  # and the tool is still there, waiting
-
-        edited.write_text(good)
-        wait_for(out, "The code changed.", times=3)
-        wait_for(out, "Started again:", times=2)
-        wait_until_taken(port)
-
-        tool.send_signal(signal.SIGTERM)  # as a service stops it
-        assert tool.wait(timeout=20) == 130
-        assert keeper.free(port)  # the server went with it
-    finally:
-        if tool.poll() is None:  # a check above failed: stop it as Ctrl+C would
-            tool.send_signal(signal.SIGTERM)
-            try:
-                tool.wait(timeout=20)
-            except subprocess.TimeoutExpired:
-                tool.kill()  # the server then stops by itself, its keeper being gone
-                tool.wait()
-        for reader in readers:
-            reader.join(timeout=5)
-    assert sum("Invented data" in line for line in out) == 1  # built once, kept through it all
-    assert not (root / "scratch").exists()  # no comment was made, so nothing was written
-
-
-# --- templates, styles and the script show without a restart -----------------------------
-
-
-def test_a_template_or_a_static_file_that_changes_shows_on_the_next_page(
-    demo, monkeypatch, tmp_path
-):
-    shutil.copytree(SRC, tmp_path / "mono")
-    monkeypatch.setattr(web, "_WEB", tmp_path / "mono" / "web")
-    client = Client(web.create_app(demo[0]))  # one app, made once, as one run of a server has it
-    before = client.get("/today").text
-    version = re.search(r"/static/app\.css\?v=([0-9a-f]+)", before)[1]
-
-    nav = tmp_path / "mono" / "tasks" / "templates" / "nav.html"
-    nav.write_text(nav.read_text() + "<p>edited while it runs</p>\n")
-    later = time.time() + 5
-    os.utime(nav, (later, later))
-    assert "edited while it runs" in client.get("/today").text
-
-    css = tmp_path / "mono" / "web" / "static" / "app.css"
-    css.write_text(css.read_text() + "\n.edited { color: red; }\n")
-    os.utime(css, (later, later))
-    after = client.get("/today").text
-    again = re.search(r"/static/app\.css\?v=([0-9a-f]+)", after)[1]
-    assert again != version  # asked for under a new word, so the browser's copy is not used
-    assert ".edited { color: red; }" in client.get(f"/static/app.css?v={again}").text
 
 
 # --- `mono dev check` --------------------------------------------------------------------

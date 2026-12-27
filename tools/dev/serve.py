@@ -1,11 +1,9 @@
 """The server itself: one run of it, on the code as it is now. `run.py` starts it again.
 
-    python -m tools.dev.serve --port N [--copy DIR] [--again] [--keeper PID]
+    python -m tools.dev.serve --port N [--again] [--keeper PID]
 
-Without `--copy` it serves the invented data of this checkout, which it builds when it
-is not there and builds again when this code cannot open it. With `--copy` it serves a
-copy of a data home that `mono backup --to` made, and is given nothing else: not where
-the copy came from, and not `MONO_HOME`, which it never reads.
+It serves the invented data of this checkout, which it builds when it is not there and
+builds again when this code cannot open it. It never reads `MONO_HOME`.
 """
 
 import os
@@ -16,7 +14,7 @@ import time
 from pathlib import Path
 
 from mono import cli, demo
-from mono.core import clock, db, safe
+from mono.core import clock
 from mono.core import home as homes
 from mono.core.safe import SafeError
 from mono.web import app as web
@@ -56,19 +54,6 @@ def invented(reset: bool = False) -> tuple[Path, str, bool]:
     return home, did, publish(home, os.environ.get(HOST))
 
 
-def copied(folder: Path) -> Path:
-    """A copy of a data home that `mono backup --to` made. Nothing else is served from here."""
-    folder = folder.expanduser().resolve()
-    if homes.in_git_work_tree(folder) or not (folder / homes.COPY_FILE).is_file():
-        raise SafeError(
-            "this serves only a copy that `mono backup --to` made, outside every git work tree; "
-            "`mono dev real` makes one, serves it and throws it away"
-        )
-    if web.tunnel_host(homes.require(folder)) is not None:
-        raise SafeError("the copy's settings name a tunnel host; a copy of real tasks stays here")
-    return folder
-
-
 def stop_with(server, keeper: int, every: float = 1.0) -> threading.Thread:
     """Stop the server once the program that keeps it is no longer the one that started it.
 
@@ -90,37 +75,27 @@ def main(argv: list[str] | None = None) -> int:
     os.umask(0o077)  # whatever this makes is for its owner alone, as with mono
     parser = cli._Parser(prog="python -m tools.dev.serve", description="one run of the server")
     parser.add_argument("--port", type=int, required=True)
-    parser.add_argument("--copy", metavar="DIR", help="serve this copy of a data home instead")
     parser.add_argument("--again", action="store_true", help="started again: say less")
     parser.add_argument("--keeper", type=int, metavar="PID", help="stop when this one is gone")
     args = parser.parse_args(argv)
     site = f"http://{web.HOST}:{args.port}/"
     try:
-        if args.copy:
-            home = copied(Path(args.copy))
-            with db.session(home):  # brought up to date now: a failure shows here
-                pass
-            app = pages.create_app(home, say=pages.Terminal(home, full=False))
-            if not args.again:
-                print("A copy of your real tasks, served by this checkout. It is thrown away when")
-                print("this stops: what you change here changes nothing of yours.")
-        else:
-            home, did, published = invented()
-            kept = checkout.ROOT / checkout.SCRATCH
-            said = pages.Terminal(home, full=True)
+        home, did, published = invented()
+        kept = checkout.ROOT / checkout.SCRATCH
+        said = pages.Terminal(home)
 
-            def rebuild() -> None:
-                invented(reset=True)
-                said.seen = 0  # the failures that were kept went with the data
-                print("Reset: the invented data was built again.", flush=True)
+        def rebuild() -> None:
+            invented(reset=True)
+            said.seen = 0  # the failures that were kept went with the data
+            print("Reset: the invented data was built again.", flush=True)
 
-            app = pages.create_app(home, kept, rebuild, said)
-            if not args.again or did != "kept":
-                print(f"{BUILT[did]}: {home.parent}")
-            if not args.again:
-                print(f"Comments made on the pages are kept in {kept / pages.FILE}")
-                if published:
-                    print("It also answers to the host name in MONO_DEV_HOST, behind its sign-in.")
+        app = pages.create_app(home, kept, rebuild, said)
+        if not args.again or did != "kept":
+            print(f"{BUILT[did]}: {home.parent}")
+        if not args.again:
+            print(f"Comments made on the pages are kept in {kept / pages.FILE}")
+            if published:
+                print("It also answers to the host name in MONO_DEV_HOST, behind its sign-in.")
         started = "Started again" if args.again else "This checkout, with Ctrl+C to stop it"
         print(f"{started}: {site}", flush=True)
         server = pages.server(app, args.port)
@@ -135,11 +110,6 @@ def main(argv: list[str] | None = None) -> int:
     except SafeError as exc:
         print(f"mono dev: {exc.safe()}", file=sys.stderr)
         return 2
-    except Exception as exc:
-        if not args.copy:
-            raise  # on invented data a failure is shown in full
-        print(f"mono dev: {safe.describe(exc)}", file=sys.stderr)
-        return 1
     return 0
 
 
