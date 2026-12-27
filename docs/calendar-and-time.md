@@ -12,7 +12,7 @@ other calendar page, and nothing in the calendar can be changed from mono.
 
 **Where it comes from.** A folder of `.ics` files, named under `[calendar]` in
 `config.toml`. mono reads every `.ics` file under it. It never fetches a
-calendar, because rule 4 says the app makes no request, and it has no setting
+calendar, because the app makes no request, and it has no setting
 that takes an address. Whatever puts the files there runs outside mono.
 
 **Reading.** The files are read again only when one changes: its name, its

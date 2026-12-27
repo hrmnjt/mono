@@ -6,7 +6,7 @@
 
 An installed mono's launcher runs these for `mono dev`, `mono dev check` and
 `mono dev real`, typed anywhere inside a checkout. This is a development tool and no
-part of mono: nothing under `src/mono` imports it, and the app starts no program.
+part of mono: nothing under `src/mono` imports it.
 
 Each checkout has its own invented data, in a temp folder (`mono.demo.scratch`), and
 its own port, taken from its path, so two worktrees run side by side and each is at

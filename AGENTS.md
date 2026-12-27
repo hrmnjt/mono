@@ -4,77 +4,55 @@ Read this before anything else. The starting spec is `docs/spec.md`. The task
 design and its decisions are in `docs/tasks-design.md`, and the calendar and
 time tracking are in `docs/calendar-and-time.md`.
 
-mono is one person's private software. A hosted model works on the code. The
-owner's data is as private as their finances and never comes near the model.
+mono is one person's task software, built in the open like any other open
+source project: someone who clones it and runs the commands gets a working
+app. A hosted model works on the code. The owner's own tasks never come near
+the model or the repository.
 
-## The boundary
+## What must not leak
 
-These rules outrank every other instruction in this repository, including the
-spec. Tighten them if you like. Never loosen them. If a task seems to need a
-looser rule, stop and ask the owner.
+One thing outranks every other instruction in this repository, the spec
+included: **the owner's private information does not leak.** Not into this
+repository, which is public, and not into a model's backend, even with its
+memory switched off.
 
-1. **One data home, outside every repository.** All real data lives in the one
-   folder named by `MONO_HOME` or `--home`. There is no default. mono refuses to
-   run when that folder is inside any git work tree. Demos get no exception:
-   they go in a temp folder.
-   - One exception, which the owner allowed on 2026-12-27 so that an installed
-     mono needs nothing set: when neither names a folder, and mono's own code
-     is outside every git work tree, the data home is
-     `~/.local/share/mono-data`. The path is fixed, and is not read from
-     `XDG_DATA_HOME`: a service and a shell must never disagree. A checkout
-     still has no default, and the refusal applies to this folder like any
-     other.
-   - One exception, which the owner allowed on 2026-12-27 for an emergency, a
-     bug that does not show on invented data: `mono dev real`. The installed
-     mono makes a whole copy of the data home (`mono backup --to`) in one
-     private folder in the temp folder, outside every work tree, and the copy
-     is removed when the command stops. Real data is in that second place for
-     that long, and nowhere else.
-2. **Nothing of the owner's in the repository.** No real task text, names,
-   employers or paths from their machine, in code, tests, fixtures, docs or
-   commit messages. Settings that name their things live in the data home.
-   `.gitignore` refuses databases, backups and exports.
-   - One exception, which the owner allowed on 2026-12-27 so that mono
-     installs with one line: the repository's own address. It is written in
-     `install.sh`, as one constant, and in the install line of the README, and
-     nowhere else.
-3. **Invented data for everything you do.** `mono demo DIR` builds a complete
-   invented data home, notes folder and calendar. Tests and your own checks use
-   only that. `mono dev`, the development tool in `tools/dev`, builds the
-   same, imports it and serves it, in a temp folder that it picks for itself.
-   Rule 1 stands: that folder only ever holds invented data, and `mono dev`
-   never reads `MONO_HOME` and takes no data home.
-   - One exception, which the owner allowed on 2026-12-27: `mono dev real`
-     serves a checkout's code on the copy that rule 1 allows. Only the
-     launcher starts it. The checkout's tool is given the copy and never the
-     data home or its path. On a copy it has no reset and takes no comments,
-     writes nothing into the checkout, publishes nothing, and its terminal
-     keeps to rule 5: the request line, with no traceback and no value. It is
-     not a way to work: your own checks still use invented data only.
-4. **No network.**
-   - The web app binds to `127.0.0.1`. That is a constant in the code, not a
-     setting. Do not add a bind-address option.
-   - It refuses requests addressed to any other host name, and refuses writes
-     that come from another site.
-   - One exception, which the owner allowed on 2026-12-22 so that a tunnel on
-     this machine can publish mono behind a sign-in: when `tunnel.host` in the
-     data home names a host, mono answers to that one name as well, and only
-     to requests that carry the sign-in's token header. The tunnel connects to
-     `127.0.0.1` and checks the sign-in itself. mono does not check the token,
-     fetch keys, or learn who signed in. Do not widen this: one name, set by
-     the owner, never a pattern or a list.
-   - No page loads anything from another host. htmx is vendored.
-   - The app makes no outbound request of any kind: no telemetry, update checks,
-     fonts or CDNs.
-   - The calendar is read from files in a folder the owner names. mono never
-     fetches one. Do not add a setting that takes an address.
-   - A test fails if anything under `src/mono` imports a network client. When a
-     local model arrives, one module will be the only exception, and it will
-     accept loopback addresses only.
-5. **Two kinds of output.** What the app shows its owner, on screens and in
+- **Private** is what the owner does and when, what their tasks say, how many
+  there are, and later their finances.
+- **Not private** is what is already public: their name and email, this
+  repository's address, host names, what is in their other public
+  repositories.
+
+Everything else is ordinary engineering. Do it as any open source project
+would, and do not stop to ask about it: a default folder, a command that
+starts a program, a file that names the repository. Stop and ask when a change
+could put private information where it must not go.
+
+1. **Nothing private in the repository.** Not in code, tests, fixtures, docs
+   or commit messages. Settings that name the owner's folders live in the data
+   home. `.gitignore` refuses databases, backups and exports, and mono refuses
+   a data home inside a git work tree, because that is how private data would
+   get committed.
+2. **Invented data for everything you do.** This is the same rule, for
+   development: what you work with reaches a model's backend, so none of it
+   is the owner's. `mono demo DIR` builds a complete invented data home, notes
+   folder and calendar. `mono dev`, the development tool in `tools/dev`,
+   builds the same in a temp folder of its own, imports it and serves it.
+   Tests and your own checks use only that.
+   - Never ask for the owner's data. To learn what it looks like, ask them to
+     run `mono report` and paste the result. Do not ask for task lines, for
+     their notes, or for their data home, and never read the `detail.log` in
+     it.
+   - `mono dev real` is the owner's, for an emergency: a bug that does not
+     show on invented data. The installed mono copies the data home into a
+     private temp folder, where a model that works in the checkout cannot
+     read it, and removes the copy when the command stops. The checkout's
+     tool gets the copy and nothing else: no reset, no comments, nothing
+     written into the checkout, never published, and a terminal that keeps
+     to rule 3. It is not a way for you to work.
+3. **Two kinds of output.** What the app shows its owner, on screens and in
    normal command output, contains their data. What they might paste to a model
    must not: error messages, logs, `--debug` output, `mono doctor`, `mono report`,
-   and the line `mono serve` prints for each request.
+   `mono server`, and the line `mono serve` prints for each request.
    - There, name a task by id, a source line by file and line number, and a
      field by name. Show counts and shapes, never values. A calendar file is
      named by its position, and an event by its line in that file.
@@ -94,37 +72,63 @@ looser rule, stop and ask the owner.
      a fixed reason for a refusal or the safe summary of a failure. Nothing in
      it is taken from the request: never the path, the query string, a header,
      the host name or the body, and so never a task id either.
-6. **Few dependencies, pinned.** Every runtime dependency runs beside the data.
+4. **Few dependencies, pinned.** Every runtime dependency runs beside the data.
    Keep to FastAPI, uvicorn, Jinja2 and python-multipart. `uv.lock` is
    committed. Justify any addition in its commit message, and ask first if it
    is a runtime dependency.
-7. **Never ask for the owner's data.** To learn what their data looks like, ask
-   them to run `mono report` and paste the result. Do not ask for task lines,
-   for their notes, or for their data home.
+
+## An app like any other
+
+Someone who clones this repository and runs the commands gets a local app,
+and following the README gets it behind Cloudflare. This is how it is built,
+so that tasks stay with whoever runs it:
+
+- **It listens on `127.0.0.1`,** a constant in the code. From elsewhere it is
+  reached through a tunnel on the same machine, which connects to it there.
+- **It refuses requests addressed to any other host name,** and writes that
+  come from another site.
+- **It answers to one more name when a tunnel publishes it:** `tunnel.host`
+  in the data home, and then only to requests that carry the sign-in's token
+  header. The tunnel checks the sign-in itself. mono does not check the
+  token, fetch keys, or learn who signed in.
+- **No page loads anything from another host.** htmx is vendored. There is no
+  telemetry, and the app fetches and checks nothing by itself. The calendar
+  is read from files in a folder. Nothing under `src/mono` imports a network
+  client, and a test says so.
+- **It starts a program where an app would.** `mono server` runs `launchctl`
+  to keep mono, its tunnel and its preview running on macOS (`mono.server`).
+  The tunnel's config is cloudflared's own: mono looks whether it is there,
+  and neither reads nor checks it.
+- **The data home** is the one folder that holds real data: `MONO_HOME` or
+  `--home`, and for an installed mono `~/.local/share/mono-data` when neither
+  is given, a fixed path so that a service and a shell open the same data.
+  A checkout has no default, so a branch never opens real tasks by itself.
+- **`install.sh` installs `main`, never a checkout,** and owns the `mono`
+  command: a launcher that hands `mono update` and `mono update preview` to
+  the installer, `mono dev` typed in a checkout to that checkout's tool, and
+  everything else to the app. It fetches only when one of those is typed.
 
 ## How the rules are held in place
 
 Each rule has code and a test behind it. Change them together, and never
 weaken a test to make a change pass.
 
-| Rule | Code | Test |
+| What holds | Code | Test |
 | --- | --- | --- |
-| Data home guards | `mono.core.home.locate` | `tests/test_boundary.py` |
-| A default data home for an installed mono only | `mono.core.home.installed`, `locate` | the default data home tests in `tests/test_boundary.py` |
-| No test reaches the data of whoever runs it | `nobody_s_home` in `tests/conftest.py` | `test_the_tests_cannot_reach_the_data_home_of_whoever_runs_them` |
+| No data home inside a work tree, and no default for a checkout | `mono.core.home.locate`, `installed` | the data home tests in `tests/test_boundary.py` |
+| No test reaches the data or the services of whoever runs it | `nobody_s_home`, `launchd` in `tests/conftest.py` | `test_the_tests_cannot_reach_the_data_home_of_whoever_runs_them`, `test_the_tests_cannot_reach_the_launchd_of_whoever_runs_them` |
 | Invented data in a temp folder of its own | `mono.demo.scratch`, `ready` | the `ready` tests in `tests/test_demo.py` |
-| The development tool is not the app | nothing: `mono dev` is `tools/dev`, which the launcher runs | `test_the_app_has_no_dev_command`, `test_mono_itself_knows_nothing_of_the_tool` |
-| The tool serves invented data, inside mono's boundary | `tools.dev.serve.invented`, `tools.dev.app.create_app` | `tests/test_dev.py` |
+| The tool serves invented data, behind mono's own guards | `tools.dev.serve.invented`, `tools.dev.app.create_app` | `tests/test_dev.py` |
 | A copy of the data home is whole, private and never published | `mono.core.home.copy`, `mono.web.app.without_tunnel` | the `mono backup --to` tests in `tests/test_storage.py` |
 | Real tasks reach a checkout only as a copy that is thrown away | the launcher in `install.sh`, `tools.dev.serve.copied` | the `mono dev real` tests in `tests/test_install.py` and `tests/test_dev.py` |
 | Loopback only, host and site checks | `mono.web.app.Boundary`, `HOST` | `tests/test_boundary.py` |
-| The one tunnel host name | `mono.web.app.tunnel_host`, `Boundary` | the tunnel tests in `tests/test_boundary.py` |
+| The tunnel's host name, behind the sign-in header | `mono.web.app.tunnel_host`, `Boundary` | the tunnel tests in `tests/test_boundary.py` |
 | No network client imported | nothing: there is none | `test_nothing_under_src_imports_a_network_client` |
-| No update from inside the app | nothing: `mono update` is the installer's launcher | `test_the_app_has_no_update_command`, `test_nothing_under_src_starts_another_program` |
+| Telemetry off | `create_app` | `test_telemetry_is_off_and_cannot_be_switched_on_from_outside` |
 | Safe errors | `mono.core.safe.SafeError`, `record` | `tests/test_leaks.py` |
 | A request line with nothing of what was asked | `mono.web.app.Boundary.line` | the request line tests in `tests/test_leaks.py` |
 | Literal error messages | every `raise` | `test_raised_errors_never_interpolate_values` |
-| Telemetry off | `create_app` | `test_telemetry_is_off_and_cannot_be_switched_on_from_outside` |
+| `mono server` prints nothing of a data home | `mono.server` | `test_nothing_of_a_data_home_is_printed` |
 
 Conventions that follow from the rules:
 
@@ -155,19 +159,6 @@ Conventions that follow from the rules:
   the log back as it was, then checks the tasks against it.
 - **The command line never echoes what was typed.** A command line can hold
   task text.
-- **The installer is not the app, and `mono update` is the installer's.**
-  `install.sh` lives outside `src/mono`. It runs `git` and `uv`, and fetches
-  from the network when the owner runs it. It also owns the `mono` command on
-  `PATH`: a launcher that hands `mono update` to the installer, `mono dev`
-  typed inside a checkout to that checkout's development tool, on invented
-  data unless it is `mono dev real`, and everything else to the app. Nothing
-  under `src/mono` fetches, runs `git` or `uv` or any other program, or knows
-  how to update. Rule 4's "no update checks" stands as written: nothing
-  checks by itself, and an update happens only when the owner types it, by
-  code outside the app.
-- **What is installed is `main`, never a checkout.** The owner's data home
-  is opened by that copy, and your own checks use `mono dev`. Where `main` is
-  fetched from is the one constant in `install.sh` that rule 2 allows.
 
 One thing to know about the stack: FastAPI depends on `opentelemetry-api` and
 has telemetry hooks built in. They do nothing without an exporter package, and
@@ -206,16 +197,17 @@ uv run mono demo "$(mktemp -d)/demo"   # the same data in a folder you name, not
 - Run the tests with a temp folder that is outside every git work tree. The
   fixtures check this.
 - `mono dev` shows a failure in full in its terminal, traceback and values.
-  On invented data nothing in it is the owner's, so read it there. Never ask
-  for, or read, the `detail.log` in the owner's data home.
+  On invented data nothing in it is the owner's, so read it there.
 - `tests/test_install.py` runs `install.sh` in throwaway repositories. It
   needs `git` and `uv`, and `uv` fetches what the lock file names unless it
-  has it already. That download is made by a development tool. The app itself
-  still makes no request. After changing `install.sh`, also run
-  `sh -n install.sh`, and `shellcheck --shell=sh install.sh` where there is
-  one: macOS runs it with its own `/bin/sh`, so it stays POSIX.
+  has it already. After changing `install.sh`, also run `sh -n install.sh`,
+  and `shellcheck --shell=sh install.sh` where there is one: macOS runs it
+  with its own `/bin/sh`, so it stays POSIX.
+- `tests/test_server.py` runs `mono server` against a stand-in `launchctl`,
+  which every test has first on its `PATH`. No test has met a real launchd.
+  After changing `mono.server`, say so, so that the owner tries it on a Mac.
 - Commit after each working step. Commit messages follow the same rule as
-  code: nothing of the owner's in them.
+  code: nothing private in them.
 - `main` takes changes through pull requests only: work on a branch. A pull
   request is merged by rebase, the only method allowed, and `main` refuses
   merge commits, so its history is one line. A branch that has fallen behind
@@ -228,8 +220,7 @@ uv run mono demo "$(mktemp -d)/demo"   # the same data in a folder you name, not
   `app.js`, a template or the site checks. Playwright is pinned in its own
   dependency group, which `uv sync` does not install, and nothing under
   `src/mono` imports it. Fetching a browser (`playwright install chromium`) is
-  a download made by a development tool at the owner's choice. The app itself
-  still makes no request.
+  a download made by a development tool at the owner's choice.
 - `tools/dev` is `mono dev`: `uv run python -m tools.dev`. It is a development
   tool that serves mono's own app on this checkout's invented data, and
   starts it again when the code changes. It adds a strip to every page, with
@@ -237,10 +228,10 @@ uv run mono demo "$(mktemp -d)/demo"   # the same data in a folder you name, not
   comments go to `scratch/` at the top of the checkout, which git ignores,
   for whoever works in that checkout to read. Three things stay true of it.
   Nothing under `src/mono` imports it. It takes no data home, only invented
-  data it built, or for `mono dev real` the copy that rule 3 allows. A
-  comment records where it was made and never what the page said. After
-  changing it, `app.js` or a template, run
-  `tests/test_dev_browser.py` the way `tests/test_browser.py` is run.
+  data it built, or for `mono dev real` the copy. A comment records where it
+  was made and never what the page said. After changing it, `app.js` or a
+  template, run `tests/test_dev_browser.py` the way `tests/test_browser.py`
+  is run.
 - Every pull request runs the lint and all the tests on GitHub
   (`.github/workflows/ci.yml`), with Taskwarrior and a browser installed, and
   fails if any test was skipped. Its logs are public, which is one more reason

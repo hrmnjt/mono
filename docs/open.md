@@ -50,7 +50,7 @@ What it would cost:
 - A choice of what it shows. Some days in a list are a small page. A grid of
   a month is a layout of its own, and has to work on a phone.
 - It stays read-only, and still reads only the files in the folder that is
-  named. Nothing here changes rule 4.
+  named. mono still fetches nothing.
 
 It waits for the owner, who asked whether there is one and said not to build
 one yet. They have not said whether they want one, or what it should show.
@@ -111,17 +111,36 @@ What it would cost:
 
 It waits for the owner to say which of the three they want.
 
-## Going over AGENTS.md
+## Going over the rest of AGENTS.md
 
 Noted on 2026-12-27.
 
-The owner wants `AGENTS.md` reviewed. In their words: "there are things in
-there that I don't align with per se". Which things has not been said, and
-nothing here guesses at them.
+The owner wanted `AGENTS.md` reviewed: "there are things in there that I
+don't align with per se", and later the same day "this agents.md is getting
+too much in the way". They then went over its first four rules, and the file
+was rewritten to what they said:
 
-What it would cost:
+- The rule of one data home with no default: "rule1 is gone - should be
+  removed". It is no longer a rule. What the code does about the data home is
+  said as fact.
+- Nothing of the owner's in the repository: "should be softer - I don't want
+  my private information to leak e.g. what I'm doing tomorrow and how many and
+  what things I want to do; I don't mind having things which already are out
+  in the open like my email and name". It is now a rule about private
+  information only.
+- Invented data: "applies to development and is extension of rule 2 ... I
+  don't want my private information in model backend even if memory is
+  switched off". It is now the same rule, for development.
+- No network: "rule4 is not correct ... we need to make it like any other
+  open source repo without leaking my personal todos in there". It is no
+  longer a rule. How the app is built is said as fact, and it starts a
+  program where an app would: `mono server` runs `launchctl`.
 
-- It depends on which things. Each rule in that file has code and a test
-  behind it, so a rule that changes takes those with it.
+What has not been gone over:
 
-It waits for the owner to say which things.
+- The rule about two kinds of output, with its request line.
+- The rule about few, pinned dependencies.
+- The conventions, and the notes under "Working here".
+
+These stand as they were. They wait for the owner to say whether any of them
+is in the way.
