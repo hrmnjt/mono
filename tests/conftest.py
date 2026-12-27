@@ -118,6 +118,64 @@ def demo(tmp_path) -> tuple[Path, Path]:
     return generator.build(tmp_path / "demo", seed=1, today=TODAY)
 
 
+# A stand-in for launchctl, for a machine with no launchd. $LAUNCHD is a folder. Every
+# line it was asked goes into `asked` there, and `loaded` holds one file for each service
+# that is loaded: what `print` says of it, in the shape launchctl prints. Two files change
+# how it behaves: `refuses` makes a bootstrap fail, and `fails` makes whatever is started
+# leave at once with a code.
+A_LAUNCHCTL = r"""#!/bin/sh
+printf '%s\n' "$*" >>"$LAUNCHD/asked"
+say() {
+    if [ -f "$LAUNCHD/fails" ]; then now='spawn scheduled' pid='' left=78
+    else now=running pid=$$ left='(never exited)'; fi
+    {
+        printf 'gui/%s/%s = {\n\tactive count = 1\n' "$(id -u)" "$1"
+        printf '\ttype = LaunchAgent\n\tstate = %s\n\n' "$now"
+        printf '\tprogram = /somewhere/a-program\n\tdefault environment = {\n'
+        printf '\t\tPATH => /usr/bin:/bin\n\t}\n\n'
+        [ -z "$pid" ] || printf '\tpid = %s\n' "$pid"
+        printf '\tlast exit code = %s\n}\n' "$left"
+    } >"$LAUNCHD/loaded/$1"
+}
+case ${1-} in
+print)
+    cat "$LAUNCHD/loaded/${2##*/}" 2>/dev/null || exit 113
+    ;;
+bootstrap)
+    name=${3##*/}
+    name=${name%.plist}
+    [ -f "$3" ] || exit 5
+    [ ! -f "$LAUNCHD/loaded/$name" ] || exit 37
+    if [ -f "$LAUNCHD/refuses" ]; then
+        echo 'Bootstrap failed: 5: Input/output error, mzqleaklaunchctl' >&2
+        exit 5
+    fi
+    say "$name"
+    ;;
+bootout)
+    rm "$LAUNCHD/loaded/${2##*/}" 2>/dev/null || exit 113
+    ;;
+kickstart)
+    [ "$2" = -k ] && [ -f "$LAUNCHD/loaded/${3##*/}" ] || exit 113
+    say "${3##*/}"
+    ;;
+*)
+    exit 64
+    ;;
+esac
+"""
+
+
+def a_launchd(folder: Path) -> tuple[Path, Path]:
+    """A stand-in launchctl: the folder to put on PATH, and the folder for LAUNCHD."""
+    (folder / "bin").mkdir(parents=True)
+    (folder / "state" / "loaded").mkdir(parents=True)
+    tool = folder / "bin" / "launchctl"
+    tool.write_text(A_LAUNCHCTL)
+    tool.chmod(0o755)
+    return folder / "bin", folder / "state"
+
+
 @dataclass
 class Response:
     status: int

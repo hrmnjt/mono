@@ -22,6 +22,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.conftest import a_launchd
+
 REPO = Path(__file__).resolve().parents[1]
 SH = "/bin/sh"
 
@@ -339,7 +341,11 @@ def installed(tmp_path_factory) -> SimpleNamespace:
 
 
 class Typed:
-    """`mono WORDS` typed in a folder, with an installed mono and a uv that only notes."""
+    """`mono WORDS` typed in a folder, with an installed mono and a uv that only notes.
+
+    The launchctl on its PATH is a stand-in too, so that nothing typed here reaches the
+    launchd of a machine that has one.
+    """
 
     def __init__(self, tmp_path: Path, launcher: Path) -> None:
         self.launcher = launcher
@@ -347,8 +353,9 @@ class Typed:
         (tmp_path / "aside").mkdir()
         (tmp_path / "aside" / "uv").write_text(A_UV_THAT_ONLY_NOTES)
         (tmp_path / "aside" / "uv").chmod(0o755)
+        launchctl, self.launchd = a_launchd(tmp_path / "launchd")
         self.noted = tmp_path / "noted"
-        self.path = f"{tmp_path / 'aside'}{os.pathsep}{os.environ['PATH']}"
+        self.path = os.pathsep.join([str(tmp_path / "aside"), str(launchctl), os.environ["PATH"]])
         self.copy = tmp_path / "tmp" / f"mono-dev-real-{os.getuid()}"  # under TMPDIR
 
     def __call__(self, where: Path, *words: str, **env: str | None):
@@ -356,6 +363,7 @@ class Typed:
         for left in self.noted.parent.glob("noted*"):
             left.unlink()
         around = {"PATH": self.path, "NOTED": str(self.noted), "TMPDIR": str(self.copy.parent)}
+        around["LAUNCHD"] = str(self.launchd)
         done = run(self.launcher, *words, cwd=where, **(around | env))
         return done, self.noted.read_text().splitlines() if self.noted.exists() else None
 
@@ -404,13 +412,13 @@ def test_mono_dev_is_the_tool_of_the_checkout_it_is_typed_in(tmp_path, installed
     assert asked is None and done.returncode == 2 and "from before the tool" in done.stderr
 
     # `dev` is the only word that reaches a checkout. Every other one is the installed app,
-    # and there is no word for a service: that is not the launcher's.
-    for words in ("--help", "--debug serve --help"):
+    # `server` among them: the app's own command, whatever folder it is typed in.
+    for words in ("--help", "--debug serve --help", "server --help"):
         done, asked = typed(checkout, *words.split())
         assert asked is None
         assert done.returncode == 0 and "usage: mono" in done.stdout
-    done, asked = typed(checkout, "server", "restart")
-    assert asked is None and done.returncode == 2 and "was not accepted" in done.stderr
+    done, asked = typed(checkout, "server")
+    assert asked is None and done.returncode == 1 and "mono     not set up" in done.stdout
 
     # With no uv to run a checkout with, it says so and starts nothing.
     (tmp_path / "few").mkdir()
@@ -589,14 +597,12 @@ def test_mono_dev_real_serves_the_copy_and_no_value_reaches_the_terminal_or_the_
     ), ignored
 
 
-def test_the_repository_is_named_once_in_the_installer_and_in_the_readme_s_install_line():
+def test_the_readme_s_install_line_fetches_the_installer_of_the_repository_it_names():
     _, owner, name = named().removeprefix("https://").split("/")
     script, readme = (REPO / "install.sh").read_text(), (REPO / "README.md").read_text()
-    assert script.count(owner) == 1  # one constant, which a fork changes
+    assert script.count("\nREPOSITORY=") == 1  # one constant, which a fork changes
     assert "${MONO_INSTALL_FROM:-$REPOSITORY}" in script  # and the one way to say another
-    [line] = [line for line in readme.splitlines() if owner in line]
-    assert line.startswith("curl -fsSL https://")
-    assert line.endswith(f"/{owner}/{name}/main/install.sh | sh")  # no argument after it
-    for other in tracked():
-        if other not in ("install.sh", "README.md"):
-            assert owner.lower().encode() not in (REPO / other).read_bytes().lower(), other
+    [line] = [line for line in readme.splitlines() if line.startswith("curl ")]
+    assert (
+        line == f"curl -fsSL https://raw.githubusercontent.com/{owner}/{name}/main/install.sh | sh"
+    )

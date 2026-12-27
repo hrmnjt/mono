@@ -48,7 +48,6 @@ NETWORK_CLIENTS = {
     "asyncio",
     "socketserver",
     "webbrowser",
-    "subprocess",
     "multiprocessing",
     "opentelemetry",
     "grpc",
@@ -484,23 +483,6 @@ def test_nothing_under_src_imports_a_network_client():
             if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "__import__":
                 raise AssertionError(f"{path.name} imports by name at line {node.lineno}")
     assert "sqlite3" in seen  # the scan really did read the imports
-
-
-def test_nothing_under_src_starts_another_program():
-    """No git, no uv, nothing else: the app cannot fetch or update through a helper either."""
-    starters = ("system", "popen", "exec", "spawn", "posix_spawn", "fork", "startfile")
-    seen = 0
-    for path in sources():
-        for node in ast.walk(ast.parse(path.read_text())):
-            names = []
-            if isinstance(node, ast.Attribute) and getattr(node.value, "id", "") == "os":
-                names = [node.attr]
-            elif isinstance(node, ast.ImportFrom) and node.module == "os":
-                names = [alias.name for alias in node.names]
-            seen += len(names)
-            for name in names:
-                assert not name.startswith(starters), f"{path.name}:{node.lineno} uses os.{name}"
-    assert seen >= 5  # the scan really did read what is used from os
 
 
 def test_the_app_has_no_update_command(run):

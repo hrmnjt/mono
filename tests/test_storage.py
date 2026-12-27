@@ -142,7 +142,8 @@ def test_a_copy_keeps_every_other_setting_as_it_was(demo, run, tmp_path):
     set_tunnel(home, 'host = "mono.example.com"')
     assert run("backup", "--to", tmp_path / "copy", home=home).code == 0
     theirs, ours = homes.read_config(home), homes.read_config(tmp_path / "copy")
-    assert theirs.pop("tunnel") == {"host": "mono.example.com"} and "tunnel" not in ours
+    assert theirs.pop("tunnel") == {"host": "mono.example.com", "preview": ""}
+    assert "tunnel" not in ours  # neither name goes with a copy
     assert ours == theirs and set(ours) == {"notes", "import", "calendar"}
 
 
