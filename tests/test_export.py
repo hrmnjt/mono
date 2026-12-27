@@ -1,12 +1,8 @@
-"""The exports: mono's own format round-trips, and a real `task import` takes the other."""
+"""The export: it reads back into an empty data home without loss."""
 
 import json
-import os
 import random
-import shutil
-import subprocess
-import time
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -16,7 +12,7 @@ from mono.core.safe import SafeError
 from mono.tasks import export, store
 from tests.conftest import TODAY
 from tests.test_leaks import assert_clean
-from tests.test_lists import CLI, make
+from tests.test_lists import CLI
 
 WEB = "user:web"
 
@@ -216,112 +212,6 @@ def test_an_export_cannot_be_written_into_a_repository_or_over_a_file(lived_in, 
         "tasks", "export", "--out", str(tmp_path / "no" / "such" / "x.json"), home=lived_in
     )
     assert nowhere.code == 2 and "could not write" in nowhere.err
-
-
-# --- Taskwarrior ----------------------------------------------------------------------
-
-
-@pytest.fixture
-def half_past_nine(monkeypatch):
-    """A local time zone nine and a half hours ahead of UTC, whatever the machine has."""
-    monkeypatch.setenv("TZ", "MONOTEST-9:30")
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
-
-
-def test_the_taskwarrior_mapping(conn, half_past_nine):
-    series = store.new_id()
-    plain = make(conn, "Call the bank", "personal", do_on=date(2026, 12, 24), tags=["money", "a/b"],
-                 deadline=date(2026, 12, 31))  # fmt: skip
-    parked = make(conn, "Learn to juggle", "personal", parked=True)
-    weekly = make(conn, "Send the update", "work", do_on=TODAY, series=series,
-                  repeat={"every": "week", "weekday": 4})  # fmt: skip
-    undated = make(conn, "Sort the shed", "personal")
-    dropped = make(conn, "Give up on this", "work", do_on=TODAY)
-    store.act(conn, weekly, "done", CLI)
-    store.act(conn, dropped, "drop", CLI)
-    store.add(conn, "A slip", "work", CLI)
-    store.undo(conn, CLI)  # void: left out
-    got = {item["uuid"]: item for item in export.taskwarrior(conn)}
-    [following] = set(got) - {plain, parked, weekly, undated, dropped}
-    stamp = clock.now().strftime("%Y%m%dT%H%M%SZ")[:9]  # today, in UTC
-
-    assert got[plain] | {"entry": "", "modified": ""} == {
-        "uuid": plain, "description": "Call the bank", "status": "pending", "project": "personal",
-        "entry": "", "modified": "", "scheduled": "20261223T143000Z",  # local midnight, in UTC
-        "due": "20261230T143000Z", "tags": ["money", "a/b"],
-    }  # fmt: skip
-    assert got[plain]["entry"].startswith(stamp) and len(got[plain]["entry"]) == 16
-    assert got[parked]["wait"] == "99991230T000000Z" and "scheduled" not in got[parked]
-    assert set(got[undated]) == {"uuid", "description", "status", "project", "entry", "modified"}
-    assert (got[weekly]["status"], got[dropped]["status"]) == ("completed", "deleted")
-    assert got[weekly]["entry"] <= got[weekly]["end"] <= got[weekly]["modified"]
-    assert got[weekly]["mono_repeat"] == "every week on Friday"
-    assert got[weekly]["mono_series"] == got[following]["mono_series"] == series
-    assert got[following]["scheduled"] == "20261224T143000Z"  # Friday the 25th
-    assert "recur" not in json.dumps(list(got.values()))  # Taskwarrior must not make instances
-
-
-TASK = shutil.which("task")
-NO_TASK = "Taskwarrior (`task`) is not installed here, so the real `task import` was not run"
-
-
-@pytest.mark.skipif(TASK is None, reason=NO_TASK)
-def test_a_real_task_import_accepts_the_taskwarrior_export(lived_in, run, tmp_path):
-    # A throwaway Taskwarrior: its own empty config and data folder, nothing of anyone's.
-    (tmp_path / "taskdata").mkdir()
-    (tmp_path / "taskrc").write_text("")
-    env = {
-        "TASKRC": str(tmp_path / "taskrc"),
-        "TASKDATA": str(tmp_path / "taskdata"),
-        "HOME": str(tmp_path),
-        "PATH": os.environ["PATH"],
-        "TZ": os.environ.get("TZ", "UTC"),
-    }
-
-    def task(*args: str) -> subprocess.CompletedProcess:
-        command = [TASK, "rc.confirmation=off", "rc.verbose=nothing", "rc.json.array=on", *args]
-        return subprocess.run(command, env=env, capture_output=True, text=True, timeout=120)
-
-    assert run("tasks", "export", "--format", "taskwarrior", home=lived_in).code == 0
-    [file] = (lived_in / "exports").glob("taskwarrior-*.json")
-    ours = {item["uuid"]: item for item in json.loads(file.read_text())}
-    with db.session(lived_in) as conn:
-        expected = conn.execute("SELECT COUNT(*) FROM tasks WHERE status != 'void'").fetchone()[0]
-    assert len(ours) == expected > 80
-
-    for _ in range(2):  # a second import updates by uuid: nothing is doubled
-        imported = task("import", str(file))
-        assert imported.returncode == 0, imported.stderr
-        assert "Warning" not in imported.stderr + imported.stdout
-    theirs = {item["uuid"]: item for item in json.loads(task("export").stdout)}
-    assert set(theirs) == set(ours)
-    statuses = set()
-    for uuid, item in ours.items():
-        kept = theirs[uuid]
-        statuses.add(item["status"])
-        waiting = "wait" in item  # Taskwarrior 2 calls a waiting task "waiting", 3 "pending"
-        assert kept["status"] in (("pending", "waiting") if waiting else (item["status"],))
-        for name in ("description", "project", "entry", "end", "scheduled", "due", "wait",
-                     "mono_repeat", "mono_series"):  # fmt: skip
-            assert kept.get(name) == item.get(name), name
-        assert sorted(kept.get("tags", [])) == sorted(item.get("tags", []))
-    assert statuses == {"pending", "completed", "deleted"}
-    assert any("mono_repeat" in item for item in ours.values())
-    assert any("wait" in item for item in ours.values())
-    assert any("tags" in item for item in ours.values())
-    version = subprocess.run([TASK, "--version"], env=env, capture_output=True, text=True)
-    print(f"Taskwarrior {version.stdout.strip()} accepted {len(ours)} tasks")
-
-
-def test_restore_refuses_a_taskwarrior_export(lived_in, run, tmp_path):
-    run("tasks", "export", "--format", "taskwarrior", home=lived_in)
-    [file] = (lived_in / "exports").glob("taskwarrior-*.json")
-    run("init", home=tmp_path / "empty")
-    refused = run("tasks", "restore", str(file), home=tmp_path / "empty")
-    assert refused.code == 2 and "not a mono tasks export" in refused.err
 
 
 def test_errors_raised_by_restore_carry_no_values(conn):

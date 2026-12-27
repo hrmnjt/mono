@@ -1,9 +1,8 @@
-"""Exports: mono's own full format, which reads back without loss, and Taskwarrior's JSON."""
+"""The export: every task and its change log in one file, which reads back without loss."""
 
 import json
 import os
 import sqlite3
-from datetime import UTC, date, datetime, time
 from pathlib import Path
 
 from mono.core import clock, db
@@ -12,8 +11,6 @@ from mono.core.safe import SafeError
 from mono.tasks import store
 
 FORMAT, VERSION = "mono-tasks", 3  # 2 carried tracked time, which a restore now leaves out
-STATUS = {"open": "pending", "done": "completed", "dropped": "deleted"}  # theirs for ours
-SOMEDAY = "99991230T000000Z"  # what Taskwarrior's own `wait:someday` means
 _CHANGE = ("seq", "at", "task_id", "kind", "before", "after", "source", "grp", "undoes")
 
 
@@ -86,52 +83,12 @@ def _text(value) -> str | None:
     return None if value is None else json.dumps(value, ensure_ascii=False)
 
 
-def taskwarrior(conn) -> list[dict]:
-    """The tasks as `task import` reads them. docs/tasks-design.md has the mapping."""
-    logged = "SELECT task_id, MIN(at), MAX(at) FROM changes GROUP BY task_id"
-    closing = "SELECT task_id, MAX(at) FROM changes WHERE kind IN ('done', 'drop') GROUP BY task_id"
-    with db.reading(conn):  # the tasks and their log as they were at one moment
-        times = {task_id: (first, last) for task_id, first, last in conn.execute(logged)}
-        closed_at = dict(conn.execute(closing).fetchall())
-        rows = conn.execute("SELECT * FROM tasks WHERE status != 'void' ORDER BY rowid").fetchall()
-    out = []
-    for row in rows:
-        task = store.Task.from_row(row)
-        entry, modified = times[task.id]
-        item = {
-            "uuid": task.id,
-            "description": task.text,
-            "status": STATUS[task.status],
-            "project": task.area,
-            "entry": _moment(entry),
-            "modified": _moment(modified),
-            "end": _moment(closed_at.get(task.id, entry)) if task.closed_on else None,
-            "scheduled": _midnight(task.do_on),
-            "wait": SOMEDAY if task.parked and task.status == "open" else None,
-            "due": _midnight(task.deadline),
-            "tags": list(task.tags),
-            "mono_repeat": store.repeat_phrase(task),
-            "mono_series": task.series,
-        }
-        out.append({name: value for name, value in item.items() if value})
-    return out
-
-
-def _moment(at: str) -> str:
-    return datetime.fromisoformat(at).astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
-
-
-def _midnight(day: date | None) -> str | None:
-    """A calendar day as Taskwarrior keeps it: the start of that day here, in UTC."""
-    return _moment(clock.local(datetime.combine(day, time.min)).isoformat()) if day else None
-
-
-def save(home: Path, data, name: str, out: Path | None = None) -> Path:
+def save(home: Path, data: dict, out: Path | None = None) -> Path:
     """Write an export for its owner alone. It holds every task, so no repository may have it."""
     if out is None:
         folder = home / EXPORT_DIR
         folder.mkdir(mode=0o700, exist_ok=True)
-        out = folder / f"{name}-{clock.now():%Y%m%dT%H%M%S.%fZ}.json"
+        out = folder / f"{FORMAT}-{clock.now():%Y%m%dT%H%M%S.%fZ}.json"
     elif in_git_work_tree(out.parent):
         raise SafeError("an export holds your tasks: write it outside every git repository")
     try:

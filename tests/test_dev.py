@@ -577,7 +577,7 @@ def test_check_runs_what_a_pull_request_is_held_to_and_says_what_was_skipped(mon
         asked.append(" ".join(words[1:] if words[0] == sys.executable else words))
         return True
 
-    skipped = Counter({"Taskwarrior (`task`) is not installed here": 1, "no browser": 42})
+    skipped = Counter({"a tool is not installed here": 1, "no browser": 42})
     monkeypatch.setattr(check, "ran", ran)
     monkeypatch.setattr(
         check, "tests", lambda: (True, "1100 passed, 0 failed, 43 skipped", skipped)
@@ -588,7 +588,7 @@ def test_check_runs_what_a_pull_request_is_held_to_and_says_what_was_skipped(mon
     said = capsys.readouterr().out
     assert "ok      tests: 1100 passed, 0 failed, 43 skipped" in said
     assert "Skipped, so not checked here" in said
-    assert "42 x  no browser" in said and "1 x  Taskwarrior" in said
+    assert "42 x  no browser" in said and "1 x  a tool is not installed" in said
     assert "1 x  shellcheck is not installed" in said and "shellcheck --shell=sh install.sh" in said
     assert said.rstrip().endswith("Everything that ran passed.")
 
