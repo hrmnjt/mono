@@ -3,11 +3,12 @@
 import argparse
 import os
 import re
+import shutil
 import sys
 from datetime import date, timedelta
 from pathlib import Path
 
-from mono import demo
+from mono import demo, server
 from mono.calendar import events
 from mono.core import clock, db, report, safe
 from mono.core import home as homes
@@ -110,6 +111,34 @@ def _demo(args, home: None) -> int:
     print("  mono tasks import            # the dry run: read it first")
     print("  mono tasks import --apply")
     print("  mono serve")
+    return 0
+
+
+def _server(args, home: None) -> int:
+    """`mono server`: how the services are. 0 when mono runs, and all else that is set up."""
+    server.ready()
+    lines, well = server.status(homes.locate(args.home))
+    print("\n".join(lines))
+    return 0 if well else 1
+
+
+def _server_restart(args, home: None) -> int:
+    """`mono server restart [NAME]`: 0 when everything it started is running."""
+    if args.if_running and shutil.which("launchctl") is None:
+        return 0  # nothing is kept running by launchd where there is none
+    server.ready()
+    home = homes.locate(args.home)
+    if not args.if_running and not (home / homes.CONFIG_FILE).is_file():
+        _init(args, home)
+    lines, well = server.restart(home, args.name, args.if_running)
+    if lines:
+        print("\n".join(lines))
+    return 0 if well else 1
+
+
+def _server_stop(args, home: None) -> int:
+    server.ready()
+    print("\n".join(server.stop(homes.locate(args.home))))
     return 0
 
 
@@ -281,9 +310,9 @@ def _parser() -> _Parser:
     parser = _Parser(
         prog="mono",
         description="One private place for my tasks. Local only.",
-        epilog="An installed mono also has `mono update` and `mono dev`. Neither is the app's. "
-        "`mono update` is the installer's: nothing here fetches anything or knows how to "
-        "update. `mono dev` is the development tool of a checkout, and serves invented data.",
+        epilog="An installed mono also has `mono update` and `mono dev`, which its launcher "
+        "answers. `mono update` is the installer's: it fetches main and installs it. "
+        "`mono dev` is the development tool of a checkout, and serves invented data.",
     )
     parser.add_argument("--home", metavar="DIR", help="the data home; or set MONO_HOME")
     parser.add_argument("--debug", action="store_true", help="say where in the code an error was")
@@ -301,6 +330,33 @@ def _parser() -> _Parser:
     made.set_defaults(needs_home=False)
     serve = command(commands, "serve", _serve, "start the web app on 127.0.0.1")
     serve.add_argument("--port", type=int, default=web.DEFAULT_PORT)
+    kept_running = command(
+        commands, "server", _server, "on macOS: how mono, its tunnel and its preview are running"
+    )
+    kept_running.set_defaults(needs_home=False)
+    services = kept_running.add_subparsers(metavar="ACTION")
+    again = command(
+        services,
+        "restart",
+        _server_restart,
+        "start them at login and now, or start them again; sets up what is missing",
+        "server restart",
+    )
+    again.add_argument(
+        "name", nargs="?", choices=server.ORDER, metavar="NAME", help="only this one"
+    )
+    again.add_argument(
+        "--if-running",
+        action="store_true",
+        help="only what is running now, and set nothing up: `mono update` ends with this",
+    )
+    command(
+        services,
+        "stop",
+        _server_stop,
+        "stop them, until a restart or the next login",
+        "server stop",
+    )
     kept = command(commands, "backup", _backup, "copy the store into backups/ in the data home")
     kept.add_argument(
         "--to",
