@@ -199,6 +199,8 @@ def test_the_installer_installs_main_whole_and_never_a_checkout(tmp_path, launch
     assert run(SH, "-n", launcher).returncode == 0
     helped = run(launcher, "--help")
     assert helped.returncode == 0 and "usage: mono" in helped.stdout
+    alone = run(launcher)  # `mono` with nothing after it shows the same, and is no mistake
+    assert alone.returncode == 0 and alone.stdout == helped.stdout
     assert run(launcher, "demo", tmp_path / "demo").returncode == 0
     assert run(launcher, "--home", tmp_path / "demo" / "home", "doctor").returncode == 0
 
