@@ -1,12 +1,10 @@
 """`mono dev check`: what a pull request is held to, run here.
 
-The lint, the format check, every test, `sh -n install.sh`, and shellcheck where there
-is one. It ends by saying plainly what was skipped and how to run it, and fails when
-anything failed. The tests run on invented data only, so all of its output is safe to
-paste.
+The lint, the format check and every test. It ends by saying plainly what was skipped,
+and fails when anything failed. The tests run on invented data only, so all of its
+output is safe to paste.
 """
 
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,12 +12,7 @@ from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree
 
-from tools.dev import checkout
-
-NO_SHELLCHECK = (
-    "shellcheck is not installed, so install.sh was only read by sh. With it installed: "
-    "shellcheck --shell=sh install.sh"
-)
+from mono.dev import checkout
 
 
 def ran(*asked: str) -> bool:
@@ -57,11 +50,6 @@ def main() -> int:
         "format": ran(python, "-m", "ruff", "format", "--check", "."),
     }
     done["tests"], counted, skipped = tests()
-    done["sh -n install.sh"] = ran("sh", "-n", "install.sh")
-    if shutil.which("shellcheck"):
-        done["shellcheck"] = ran("shellcheck", "--shell=sh", "install.sh")
-    else:
-        skipped[NO_SHELLCHECK] += 1
 
     print("\nmono dev check")
     for name, passed in done.items():

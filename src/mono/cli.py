@@ -4,6 +4,7 @@ import argparse
 import os
 import re
 import shutil
+import subprocess
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -12,6 +13,8 @@ from mono import demo, server
 from mono.core import clock, db, report, safe
 from mono.core import home as homes
 from mono.core.safe import SafeError
+from mono.dev import check, checkout
+from mono.dev import run as dev
 from mono.tasks import export, importer, store
 from mono.web import app as web
 
@@ -85,6 +88,40 @@ def _demo(args, home: None) -> int:
     print("  mono tasks import --apply")
     print("  mono serve")
     return 0
+
+
+def _update(args, home: None) -> int:
+    """`mono update`: uv installs the latest mono, and what launchd runs is started again."""
+    if not homes.installed():
+        raise SafeError("`mono update` is for an installed mono. A checkout is updated with git")
+    uv = shutil.which("uv")
+    if uv is None:
+        raise SafeError("uv was not found, and it is what installs mono")
+    # uv knows the repository mono was installed from, and takes its newest commit.
+    done = subprocess.run([uv, "tool", "upgrade", "mono"], check=False)
+    if done.returncode != 0:
+        return done.returncode
+    # What launchd keeps running is still the code from before. The new mono starts it again.
+    mono = str(server.installed_at() / "bin" / "mono")
+    return subprocess.run([mono, "server", "restart", "--if-running"], check=False).returncode
+
+
+def _dev(args, home: None) -> int:
+    """`mono dev` and `mono dev check`, for the checkout this is typed in."""
+    words = ["dev", *([args.word] if args.word else [])]
+    words += ["--port", str(args.port)] if args.port is not None else []
+    here = checkout.containing(Path.cwd().resolve())
+    if homes.installed() and here != checkout.ROOT:
+        # An installed mono holds no checkout. The one this was typed in runs its own code.
+        uv = shutil.which("uv")
+        if here is None:
+            raise SafeError("`mono dev` serves a checkout of mono, and this folder is not in one")
+        if uv is None:
+            raise SafeError("uv was not found, and it is what runs a checkout")
+        os.environ.pop("MONO_HOME", None)  # a checkout is never told where real data is
+        os.chdir(here)
+        os.execv(uv, [uv, "run", "mono", *words])
+    return check.main() if args.word == "check" else dev.serve(args.port)
 
 
 def _server(args, home: None) -> int:
@@ -211,9 +248,6 @@ def _parser() -> _Parser:
     parser = _Parser(
         prog="mono",
         description="One private place for my tasks. Local only.",
-        epilog="An installed mono also has `mono update` and `mono dev`, which its launcher "
-        "answers. `mono update` is the installer's: it fetches main and installs it. "
-        "`mono dev` is the development tool of a checkout, and serves invented data.",
     )
     parser.add_argument("--home", metavar="DIR", help="the data home; or set MONO_HOME")
     parser.add_argument("--debug", action="store_true", help="say where in the code an error was")
@@ -231,8 +265,16 @@ def _parser() -> _Parser:
     made.set_defaults(needs_home=False)
     serve = command(commands, "serve", _serve, "start the web app on 127.0.0.1")
     serve.add_argument("--port", type=int, default=web.DEFAULT_PORT)
+    update = command(commands, "update", _update, "install the latest mono, and start it again")
+    update.set_defaults(needs_home=False)
+    worked_on = command(
+        commands, "dev", _dev, "in a checkout: serve it on invented data, or `check` it"
+    )
+    worked_on.add_argument("word", nargs="?", choices=("check",), metavar="check")
+    worked_on.add_argument("--port", type=int, help="default: one of this checkout's own")
+    worked_on.set_defaults(needs_home=False)
     kept_running = command(
-        commands, "server", _server, "on macOS: how mono, its tunnel and its preview are running"
+        commands, "server", _server, "on macOS: how mono and its tunnel are running"
     )
     kept_running.set_defaults(needs_home=False)
     services = kept_running.add_subparsers(metavar="ACTION")

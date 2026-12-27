@@ -1,5 +1,5 @@
 // The development tool's part of a page: a strip along the bottom, and comments.
-// tools/dev adds this to mono's pages. mono's own script does not know it is here.
+// `mono dev` adds this to mono's pages. mono's own script does not know it is here.
 //
 // The strip says that the data is invented and which branch and revision are served. It
 // has a link to the audit log, a button that builds the data again, and the comment

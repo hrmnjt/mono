@@ -40,10 +40,6 @@ SETTINGS = """
 # on 127.0.0.1 only, and the tunnel connects to it there. Leave this empty
 # unless you run such a tunnel, and keep the tunnel behind a sign-in.
 host = {host}
-# The host name the preview is published under, if it is: `main` on invented
-# data, which `mono update preview` makes and `mono server` keeps running. It
-# is read when `mono server restart` is typed. Empty: this machine only.
-preview = ""
 """
 HEADERS = {
     # Nothing is loaded from, sent to, or framed by another host.

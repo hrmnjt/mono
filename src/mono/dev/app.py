@@ -16,7 +16,6 @@ and all: the data is invented, so nothing in it is anyone's.
 """
 
 import json
-import os
 import re
 import traceback
 from collections.abc import Callable
@@ -29,10 +28,9 @@ from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Re
 
 from mono import demo
 from mono.core import clock
-from mono.core import home as homes
 from mono.core.safe import SafeError
+from mono.dev import checkout
 from mono.web import app as web
-from tools.dev import checkout
 
 PREFIX = "/dev"  # every address of the tool's own starts with this
 FILE = "comments.jsonl"  # in the checkout's scratch folder
@@ -42,7 +40,6 @@ TAGS = (  # what every page of mono gets in its head
     '<link rel="stylesheet" href="/dev/static/dev.css">'
     '<script src="/dev/static/dev.js" defer></script>'
 )
-HOST = "MONO_DEV_HOST"  # set to a host name, the invented data is published under it
 BUILT = {
     "kept": "Invented data, as it was left",
     "built": "Invented data, built now",
@@ -139,31 +136,12 @@ def routes(kept: Path, rebuild: Callable[[], None]) -> APIRouter:
     return router
 
 
-def publish(home: Path, name: str | None) -> bool:
-    """Write the one name a tunnel may publish this invented data under, or none.
-
-    It becomes `tunnel.host` in the invented home's settings, and mono does the rest: it
-    answers to that name, and only to a request that carries the sign-in's token.
-    """
-    name = (name or "").strip().lower()
-    if name and not web.TUNNEL_HOST.fullmatch(name):
-        raise SafeError("MONO_DEV_HOST must be a bare host name such as preview.example.com")
-    config = home / homes.CONFIG_FILE
-    settings = config.read_text(encoding="utf-8")
-    written, found = re.subn(r"(?m)^host = .*$", f'host = "{name}"', settings)
-    if found != 1:
-        raise SafeError("the invented settings do not have the one tunnel host line")
-    config.write_text(written, encoding="utf-8")
-    return web.tunnel_host(home) is not None
-
-
-def invented(reset: bool = False) -> tuple[Path, str, bool]:
-    """This checkout's invented data home, what it took to have it, and whether it is published.
+def invented(reset: bool = False) -> tuple[Path, str]:
+    """This checkout's invented data home, and what it took to have it.
 
     It is built when it is not there, and built again when this code cannot open it.
     """
-    home, did = demo.ready(demo.scratch(), demo.SEED, clock.today(), reset)
-    return home, did, publish(home, os.environ.get(HOST))
+    return demo.ready(demo.scratch(), demo.SEED, clock.today(), reset)
 
 
 def shown(line: str) -> None:
@@ -191,7 +169,7 @@ def create_app(home: Path, kept: Path, rebuild: Callable[[], None]) -> web.Bound
 
 def create() -> web.Boundary:
     """The app as uvicorn asks for it, which it does again each time the code changes."""
-    home, did, _ = invented()
+    home, did = invented()
     if did != "kept":
         print(f"{BUILT[did]}: {home.parent}", flush=True)
 

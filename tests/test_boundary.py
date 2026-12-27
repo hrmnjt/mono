@@ -361,7 +361,8 @@ def test_the_stock_docs_pages_are_off(client):
 def test_mono_alone_shows_the_help_and_is_no_mistake(run):
     alone, helped = run(), run("--help")
     assert alone.code == 0 and alone.err == ""
-    assert alone.out == helped.out and "server" in alone.out and "mono update" in alone.out
+    assert alone.out == helped.out
+    assert all(f"\n    {word} " in alone.out for word in ("serve", "server", "update", "dev"))
     half = run("tasks")  # a command that is cut short is still a mistake
     assert half.code == 2 and "check the command line" in half.err
 

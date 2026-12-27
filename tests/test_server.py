@@ -1,4 +1,4 @@
-"""`mono server`: mono, its tunnel and its preview as services that launchd keeps running.
+"""`mono server`: mono and its tunnel as services that launchd keeps running.
 
 There is no launchd where these tests run. A stand-in launchctl (see conftest) notes
 what it was asked and keeps which services are loaded, so what is tested is what mono
@@ -13,26 +13,27 @@ from types import SimpleNamespace
 
 import pytest
 
-from mono import server
+from mono import cli, server
 from mono.core import home as homes
 from tests.conftest import A_LAUNCHCTL, asked_of
 
-MONO, TUNNEL, PREVIEW = (server.LABELS[name] for name in server.ORDER)
+MONO, TUNNEL = (server.LABELS[name] for name in server.ORDER)
+PREVIEW = server.LABELS["preview"]  # a service of an earlier mono
 
 
 @pytest.fixture
 def mac(tmp_path, monkeypatch, nobody_s_home, launchd) -> SimpleNamespace:
     """A machine with launchd and an installed mono, as far as mono can tell."""
     kept = launchd
-    app = tmp_path / "share" / "mono" / "app"
+    app = tmp_path / "share" / "uv" / "tools" / "mono"
     (app / "bin").mkdir(parents=True)
     (app / "bin" / "mono").write_text("never run here\n")
-    (app / "mono-revision").write_text("abc1234\n")
     programs: dict[str, str] = {}  # the programs this machine has, by name
     really = server.find
     monkeypatch.setattr(server, "installed_at", lambda: app)
     monkeypatch.setattr(server, "find", programs.get)
     monkeypatch.setattr(homes, "installed", lambda: True)
+    monkeypatch.setattr(homes, "source", lambda: ("https://example.com/mono", "abc1234" + "0" * 33))
     monkeypatch.setattr(server, "PATIENCE", 0)  # the stand-in answers at once
 
     def asked() -> list[str]:
@@ -54,14 +55,6 @@ def mac(tmp_path, monkeypatch, nobody_s_home, launchd) -> SimpleNamespace:
             config.symlink_to(kept_elsewhere)
         return config
 
-    def a_preview() -> Path:
-        """`mono update preview` has made its clone, and uv is on this machine."""
-        programs["uv"] = "/opt/homebrew/bin/uv"
-        clone = app.parent / "preview"
-        (clone / "tools" / "dev").mkdir(parents=True, exist_ok=True)
-        (clone / "tools" / "dev" / "__main__.py").write_text("")
-        return clone
-
     return SimpleNamespace(
         kept=kept,
         app=app,
@@ -71,7 +64,6 @@ def mac(tmp_path, monkeypatch, nobody_s_home, launchd) -> SimpleNamespace:
         asked=asked,
         file=file,
         a_tunnel=a_tunnel,
-        a_preview=a_preview,
         find=really,
         domain=f"gui/{os.getuid()}",
     )
@@ -96,25 +88,20 @@ def test_server_says_how_each_service_is_and_changes_nothing(run, mac):
     assert lines(shown.out) == {
         "mono": "not set up: `mono server restart` sets it up",
         "tunnel": "not set up: cloudflared was not found",
-        "preview": "not set up: `mono update preview` makes it",
     }
-    assert "Installed: main at abc1234" in shown.out
+    assert "Installed: revision abc1234\n" in shown.out
     assert "Logs: ~/.local/state/mono/" in shown.out
-    for typed in ("mono server restart", "mono server stop", "mono update", "mono update preview"):
+    for typed in ("mono server restart", "mono server stop", "mono update"):
         assert typed in shown.out
     assert mac.asked() == []  # it only looked
     assert not mac.home.exists() and not mac.agents.exists()  # and made nothing
 
     mac.programs["cloudflared"] = "/opt/homebrew/bin/cloudflared"
-    mac.programs["uv"] = "/opt/homebrew/bin/uv"
     said = lines(run("server").out)
     assert said["tunnel"] == "not set up: there is no ~/.cloudflared/config.yml"
-    assert said["preview"] == "not set up: `mono update preview` makes it"
-    mac.a_tunnel(), mac.a_preview()
-    del mac.programs["uv"]
+    mac.a_tunnel()
     said = lines(run("server").out)
     assert said["tunnel"] == "not set up: `mono server restart` sets it up"
-    assert said["preview"] == "not set up: uv was not found"
 
 
 def test_restart_writes_the_file_makes_the_data_home_and_starts_mono(run, mac, monkeypatch):
@@ -143,7 +130,6 @@ def test_restart_writes_the_file_makes_the_data_home_and_starts_mono(run, mac, m
     assert folders[0] == str(mac.app / "bin") and len(set(folders)) == len(folders)
     assert {"/opt/homebrew/bin", "/usr/bin", "/bin"} <= set(folders)
     assert "MONO_HOME" not in around  # the default data home needs no naming
-    assert "WorkingDirectory" not in job
     assert sorted(path.name for path in mac.agents.iterdir()) == [f"{MONO}.plist"]
     assert mac.asked() == [f"bootstrap {mac.domain} {mac.agents / f'{MONO}.plist'}"]
 
@@ -225,49 +211,24 @@ def test_the_tunnel_is_a_service_only_with_cloudflared_and_its_config(run, mac):
     assert shown.code == 0 and lines(shown.out)["tunnel"] == "not set up: cloudflared was not found"
 
 
-def test_the_preview_is_a_service_only_with_its_clone_and_is_named_in_the_settings(run, mac):
+def test_the_preview_an_earlier_mono_set_up_is_stopped_and_its_file_removed(run, mac):
     assert run("server", "restart").code == 0
-    assert not (mac.agents / f"{PREVIEW}.plist").exists()
-
-    clone = mac.a_preview()
-    done = run("server", "restart")
-    assert done.code == 0
-    assert lines(done.out)["preview"].endswith(", at http://127.0.0.1:8322/")
-    job = mac.file(PREVIEW)
-    assert job["ProgramArguments"] == [
-        "/opt/homebrew/bin/uv", "run", "--locked", "python", "-m", "tools.dev", "--port", "8322",
-    ]  # fmt: skip
-    assert job["WorkingDirectory"] == str(clone)  # the clone's own code, on invented data
-    around = job["EnvironmentVariables"]
-    assert "MONO_DEV_HOST" not in around and "MONO_HOME" not in around  # this machine only
-    assert {"/opt/homebrew/bin", "/usr/bin"} <= set(around["PATH"].split(os.pathsep))  # uv, git
-
-    # A name for it is a setting in the data home, read when restart is typed.
-    config = mac.home / "config.toml"
-    settings = config.read_text()
-    assert settings.count('preview = ""') == 1  # `mono init` leaves the preview unnamed
-    config.write_text(settings.replace('preview = ""', 'preview = "Preview.Example.com"'))
+    left = mac.agents / f"{PREVIEW}.plist"
+    left.write_bytes(plistlib.dumps({"Label": PREVIEW, "ProgramArguments": ["/bin/true"]}))
+    (mac.kept / "loaded" / PREVIEW).write_text("")  # and launchd still has it
     mac.asked()
-    done = run("server", "restart")
-    assert done.code == 0
-    assert mac.file(PREVIEW)["EnvironmentVariables"]["MONO_DEV_HOST"] == "preview.example.com"
-    assert mac.asked()[-2:] == [
-        f"bootout {mac.domain}/{PREVIEW}",
-        f"bootstrap {mac.domain} {mac.agents / f'{PREVIEW}.plist'}",
-    ]
-    assert "example.com" not in done.text + run("server").text  # the name is never printed
-    assert "MONO_DEV_HOST" not in mac.file(MONO)["EnvironmentVariables"]
 
-    # A name that is not one stops it before anything is touched, and is not printed either.
-    before = (mac.agents / f"{PREVIEW}.plist").read_bytes()
+    shown = run("server")  # looking changes nothing
+    assert shown.code == 0 and "preview" not in shown.out and left.is_file()
+    one = run("server", "restart", "mono", "--if-running")  # nor does an update
+    assert one.code == 0 and left.is_file()
     mac.asked()
-    for written in ('"https://mzqleakname.example.com/"', '"*.example.com"', '"localhost"', "7"):
-        config.write_text(settings.replace('preview = ""', f"preview = {written}"))
-        for words in (("server",), ("server", "restart"), ("server", "stop")):
-            refused = run(*words)
-            assert refused.code == 2 and "tunnel.preview must be" in refused.err, written
-            assert "mzqleakname" not in refused.text
-    assert mac.asked() == [] and (mac.agents / f"{PREVIEW}.plist").read_bytes() == before
+
+    done = run("server", "restart")
+    assert done.code == 0 and "preview  removed: mono no longer has a preview" in done.out
+    assert f"bootout {mac.domain}/{PREVIEW}" in mac.asked()
+    assert sorted(path.name for path in mac.agents.iterdir()) == [f"{MONO}.plist"]
+    assert "preview" not in run("server", "restart").out  # once
 
 
 def test_restart_takes_one_name(run, mac):
@@ -278,26 +239,28 @@ def test_restart_takes_one_name(run, mac):
     assert one.code == 0 and list(lines(one.out)) == ["tunnel"]
     assert mac.asked() == [f"kickstart -k {mac.domain}/{TUNNEL}"]
 
-    cannot = run("server", "restart", "preview")  # no clone of main has been made
+    del mac.programs["cloudflared"]
+    cannot = run("server", "restart", "tunnel")
     assert cannot.code == 2 and "cannot run on this machine yet" in cannot.err
     assert mac.asked() == []
-    unknown = run("server", "restart", "mzqleakword")
-    assert unknown.code == 2 and "NAME was not accepted" in unknown.err
-    assert "mzqleakword" not in unknown.text
+    for word in ("preview", "mzqleakword"):  # the preview is no service any more
+        unknown = run("server", "restart", word)
+        assert unknown.code == 2 and "NAME was not accepted" in unknown.err
+        assert word not in unknown.text
 
 
 def test_stop_stops_the_tunnel_first_and_keeps_the_files(run, mac):
-    mac.a_tunnel(), mac.a_preview()
+    mac.a_tunnel()
     assert run("server", "restart").code == 0
     files = sorted(path.name for path in mac.agents.iterdir())
-    assert files == sorted(f"{label}.plist" for label in (MONO, TUNNEL, PREVIEW))
+    assert files == sorted(f"{label}.plist" for label in (MONO, TUNNEL))
     mac.asked()
 
     stopped = run("server", "stop")
     assert stopped.code == 0
-    assert list(lines(stopped.out)) == ["tunnel", "mono", "preview"]  # the open door first
+    assert list(lines(stopped.out)) == ["tunnel", "mono"]  # the open door first
     assert set(lines(stopped.out).values()) == {"stopped"}
-    assert mac.asked() == [f"bootout {mac.domain}/{label}" for label in (TUNNEL, MONO, PREVIEW)]
+    assert mac.asked() == [f"bootout {mac.domain}/{label}" for label in (TUNNEL, MONO)]
     assert sorted(path.name for path in mac.agents.iterdir()) == files
 
     shown = run("server")
@@ -308,7 +271,7 @@ def test_stop_stops_the_tunnel_first_and_keeps_the_files(run, mac):
 
     back = run("server", "restart")  # and restart brings them back, from the files that stayed
     assert back.code == 0 and all(said.startswith("started: ") for said in lines(back.out).values())
-    assert [line.split()[0] for line in mac.asked()] == ["bootstrap"] * 3
+    assert [line.split()[0] for line in mac.asked()] == ["bootstrap"] * 2
 
 
 def test_with_if_running_nothing_is_set_up(run, mac, monkeypatch):
@@ -331,6 +294,34 @@ def test_with_if_running_nothing_is_set_up(run, mac, monkeypatch):
 
     monkeypatch.setenv("PATH", "/nowhere")  # a machine with no launchd: nothing to do or say
     assert run("server", "restart", "mono", "--if-running").text == ""
+
+
+def test_update_has_uv_upgrade_mono_and_then_the_new_mono_starts_what_runs_again(
+    run, mac, monkeypatch
+):
+    ran, codes = [], [0, 0]
+
+    def instead(words, check):
+        ran.append(words)
+        return SimpleNamespace(returncode=codes[len(ran) - 1])
+
+    monkeypatch.setattr(cli.subprocess, "run", instead)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/opt/homebrew/bin/{name}")
+    assert run("update").code == 0
+    upgrade = ["/opt/homebrew/bin/uv", "tool", "upgrade", "mono"]
+    assert ran == [upgrade, [str(mac.app / "bin" / "mono"), "server", "restart", "--if-running"]]
+    assert not mac.home.exists()  # it needs no data home, and makes none
+
+    ran.clear()
+    codes[0] = 2  # uv could not: nothing is started again, and its code is mono's
+    assert run("update").code == 2 and ran == [upgrade]
+
+    ran.clear()
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    assert "uv was not found" in run("update").err
+    monkeypatch.setattr(homes, "installed", lambda: False)
+    refused = run("update")
+    assert refused.code == 2 and "A checkout is updated with git" in refused.err and ran == []
 
 
 def test_server_is_refused_without_launchd_and_in_a_checkout(run, mac, monkeypatch):

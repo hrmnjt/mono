@@ -1,11 +1,10 @@
-"""`mono server`: mono, its tunnel and its preview, kept running by launchd on macOS.
+"""`mono server`: mono and its tunnel, kept running by launchd on macOS.
 
 launchd starts each of them when you log in, and starts one again when it fails. Each is
 one file in ~/Library/LaunchAgents, which `mono server restart` writes:
 
     mono      `mono serve`: this installed mono, on your own data, on port 8321
     tunnel    `cloudflared tunnel run`, when cloudflared and its config are on this machine
-    preview   `main` on invented data, on port 8322, once `mono update preview` has made it
 
 A file holds full paths, found when restart is typed, so a service depends on no shell's
 settings. This is the one module that starts another program, and that program is
@@ -29,21 +28,19 @@ from mono.core import home as homes
 from mono.core.safe import SafeError
 from mono.web import app as web
 
-ORDER = ("mono", "tunnel", "preview")  # the order they are started in; stopped, tunnel first
+ORDER = ("mono", "tunnel")  # the order they are started in; stopped, tunnel first
 LABELS = {
     "mono": "com.hrmnjt.mono",
     "tunnel": "com.hrmnjt.mono-tunnel",
-    "preview": "com.hrmnjt.mono-preview",
+    "preview": "com.hrmnjt.mono-preview",  # gone: only a file left from before is removed
 }
-PREVIEW_PORT = 8322  # the preview, beside the mono that serves real data on 8321
-PORTS = {"mono": web.DEFAULT_PORT, "preview": PREVIEW_PORT}
+PORTS = {"mono": web.DEFAULT_PORT}
 THROTTLE = 10  # seconds launchd waits before it starts a service that failed again
 PATIENCE = 10  # seconds a service is given to start, or to stop
 PAUSE = 0.2  # seconds between two looks at it
 WHERE_PROGRAMS_ARE = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin", "~/.cargo/bin")
 SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 LOGS = "~/.local/state/mono/"  # as it is printed: the folder, and never a path of this machine
-REVISION = re.compile(r"[0-9a-f]{7,40}")
 
 
 @dataclass(frozen=True)
@@ -81,13 +78,8 @@ def logs() -> Path:
 
 
 def installed_at() -> Path:
-    """The environment this mono runs from. An installed one is `app` in the install folder."""
+    """The environment this mono runs from: the one `uv tool install` made for it."""
     return Path(sys.prefix)
-
-
-def preview_clone() -> Path:
-    """Where `mono update preview` keeps its clone of main: beside the installed mono."""
-    return installed_at().parent / "preview"
 
 
 def cloudflared_config() -> Path:
@@ -109,32 +101,13 @@ def find(program: str) -> str | None:
     return None
 
 
-def preview_host(home: Path) -> str | None:
-    """The host name the preview is published under, from config.toml, or None."""
-    if not (home / homes.CONFIG_FILE).is_file():
-        return None
-    section = homes.read_config(home).get("tunnel", {})
-    host = section.get("preview", "") if isinstance(section, dict) else None
-    if not isinstance(host, str):
-        raise SafeError("config.toml: tunnel.preview must be a host name, or empty")
-    host = host.strip().lower()
-    last = host.split(".")[-1]
-    if host and (not web.TUNNEL_HOST.fullmatch(host) or last in ("localhost", "local")):
-        raise SafeError(
-            "config.toml: tunnel.preview must be a bare host name such as preview.example.com"
-        )
-    return host or None
-
-
-def job(
-    name: str, program: list[str], settings: dict[str, str], folder: Path | None = None
-) -> dict:
+def job(name: str, program: list[str], settings: dict[str, str]) -> dict:
     """What launchd is told about one service."""
     path = dict.fromkeys(
         [str(Path(program[0]).parent), *WHERE_PROGRAMS_ARE[:2], *SYSTEM_PATH]
     )  # each folder once, the program's own first
     log = str(logs() / f"{name}.log")
-    made = {
+    return {
         "Label": LABELS[name],
         "ProgramArguments": program,
         "EnvironmentVariables": {
@@ -148,13 +121,10 @@ def job(
         "StandardOutPath": log,
         "StandardErrorPath": log,
     }
-    if folder is not None:
-        made["WorkingDirectory"] = str(folder)
-    return made
 
 
 def services(home: Path) -> list[Service]:
-    """The three services as they would run on this machine now, or what each still needs."""
+    """The services as they would run on this machine now, or what each still needs."""
     app = installed_at() / "bin" / "mono"
     default = (Path.home() / homes.DEFAULT).resolve()
     # A data home that was named goes into the file, so the service opens the same one.
@@ -170,17 +140,7 @@ def services(home: Path) -> list[Service]:
         asked = [cloudflared, "tunnel", "--config", str(config), "run"]
         tunnel = Service("tunnel", job("tunnel", asked, {}), "")
 
-    uv, clone = find("uv"), preview_clone()
-    if not (clone / "tools" / "dev" / "__main__.py").is_file():
-        preview = Service("preview", None, "`mono update preview` makes it")
-    elif uv is None:
-        preview = Service("preview", None, "uv was not found")
-    else:
-        host = preview_host(home)
-        asked = [uv, "run", "--locked", "python", "-m", "tools.dev", "--port", str(PREVIEW_PORT)]
-        published = {"MONO_DEV_HOST": host} if host else {}
-        preview = Service("preview", job("preview", asked, published, clone), "")
-    return [mono, tunnel, preview]
+    return [mono, tunnel]
 
 
 def ready() -> None:
@@ -277,19 +237,15 @@ def status(home: Path) -> tuple[list[str], bool]:
         lines.append(f"{service.name:<8} {words(service, now)}")
         if service.name == "mono" or now.set_up or now.loaded:
             well = well and now.running
-    try:
-        revision = (installed_at() / "mono-revision").read_text(encoding="utf-8").strip()
-    except OSError:
-        revision = ""
+    source = homes.source()
     lines += [
         "",
-        f"Installed: main at {revision}" if REVISION.fullmatch(revision) else "Installed: unknown",
+        f"Installed: revision {source[1][:7]}" if source else "Installed: unknown",
         f"Logs: {LOGS}",
         "",
         "mono server restart    start these, or start them again; sets up what is missing",
         "mono server stop       stop them, until a restart or the next login",
-        "mono update            fetch main, install it, and start mono again",
-        "mono update preview    bring the preview to the latest main",
+        "mono update            install the latest mono, and start it again",
     ]
     return lines, well
 
@@ -323,6 +279,17 @@ def _load(service: Service) -> None:
         raise SafeError("launchctl could not load a service", code=done.returncode)
 
 
+def _retire() -> list[str]:
+    """Stop and remove the preview that an earlier mono set up. There is none any more."""
+    old = Service("preview", None, "")
+    if not old.file.is_file():
+        return []
+    if state(old).loaded:
+        _unload(old)
+    old.file.unlink()
+    return ["preview  removed: mono no longer has a preview"]
+
+
 def restart(
     home: Path, name: str | None = None, running_only: bool = False
 ) -> tuple[list[str], bool]:
@@ -332,7 +299,7 @@ def restart(
     nothing is set up, which is how `mono update` starts a running mono again. Returns
     what to print, and whether everything it touched is running.
     """
-    lines, well = [], True
+    lines, well = ([] if name or running_only else _retire()), True
     for service in services(home):
         if name not in (None, service.name):
             continue
@@ -369,7 +336,7 @@ def restart(
 
 def stop(home: Path) -> list[str]:
     """Stop every service that is loaded, the tunnel first. Their files stay."""
-    lines = []
+    lines = _retire()
     for service in sorted(services(home), key=lambda one: one.name != "tunnel"):
         if state(service).loaded:
             _unload(service)

@@ -1,7 +1,7 @@
 # Running mono
 
-How to keep mono running without a terminal, how to reach it from another
-device, and how to look at `main` before installing it.
+How to keep mono running without a terminal, and how to reach it from
+another device.
 
 ## Keeping it running on macOS
 
@@ -17,15 +17,14 @@ mono server stop       # until a restart, or the next login
 
 `mono server restart` writes one file for each service into
 `~/Library/LaunchAgents`. Type it again after something a service depends on
-has changed: a data home named in `MONO_HOME`, the preview's name, a program
-that moved. `mono server restart NAME` starts one of them again. To stop them
-for good, also remove the `com.hrmnjt.mono*.plist` files from that folder.
+has changed: a data home named in `MONO_HOME`, or a program that moved.
+`mono server restart NAME` starts one of them again. To stop them for good,
+also remove the `com.hrmnjt.mono*.plist` files from that folder.
 
 | Service | What it runs | When it is set up |
 | --- | --- | --- |
 | `mono` | `mono serve`, on your data, on port 8321 | Always. |
 | `tunnel` | `cloudflared tunnel run` | When `cloudflared` is installed and `~/.cloudflared/config.yml` is there. |
-| `preview` | `main` on invented data, on port 8322 | Once `mono update preview` has made it. |
 
 Each has a log in `~/.local/state/mono/`, and nothing trims those files. The
 tests try this against a stand-in for launchd, not the real one. On another
@@ -124,27 +123,6 @@ check.
 mono does not verify the sign-in's token: `cloudflared` does. mono only
 refuses a request under that name which carries no token at all, which
 catches a tunnel set up with no sign-in.
-
-## The preview
-
-The preview is `main` on invented data: a second mono beside the one that
-holds your tasks, to look at what has been merged before `mono update`
-installs it. It is `mono dev` running in a clone of `main`.
-
-```sh
-mono update preview    # make the clone, or bring it to the latest main
-mono server restart    # keep it running, at http://127.0.0.1:8322/
-```
-
-The clone is in `~/.local/share/mono/preview`. It follows `main` only when
-`mono update preview` is typed, and what is changed in it is thrown away
-then. To publish it behind a sign-in, give it an Access application and an
-ingress rule of its own, as in steps 1, 3 and 5 above with port 8322. Then
-name it in `config.toml`, in the `[tunnel]` section that is already there:
-
-```toml
-preview = "preview.example.com"
-```
 
 ## The line for each request
 

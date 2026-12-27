@@ -1,13 +1,26 @@
-"""What the tool knows of the checkout it runs from: where it is, its port, its branch."""
+"""What `mono dev` knows of the checkout it runs from: where it is, its port, its branch."""
 
 import hashlib
 import subprocess
+import tomllib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]  # the top of the checkout
-WATCHED = ("src/mono", "tools")  # the Python under these is the code that is served
+ROOT = Path(__file__).resolve().parents[3]  # the top of the checkout this code is in
+WATCHED = ("src/mono",)  # the Python under these is the code that is served
 SCRATCH = "scratch"  # at the top of the checkout, ignored by git: the comments are kept here
-PORTS = range(8400, 8900)  # clear of 8321, where a mono serves real data, and of 8322
+PORTS = range(8400, 8900)  # clear of 8321, where a mono serves real data
+
+
+def containing(folder: Path) -> Path | None:
+    """The checkout of mono that a folder is in, or None."""
+    for top in (folder, *folder.parents):
+        try:
+            project = tomllib.loads((top / "pyproject.toml").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if project.get("project", {}).get("name") == "mono" and (top / "src" / "mono").is_dir():
+            return top
+    return None
 
 
 def port(root: Path = ROOT) -> int:

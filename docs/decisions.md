@@ -148,16 +148,21 @@ keep private information away from models and out of version control.
   home's settings, and only for requests that carry the sign-in's token
   header. The tunnel checks the sign-in. The header is the one Cloudflare
   Access adds, so today only a Cloudflare tunnel passes: see `open.md`.
-- **`mono server` keeps mono, its tunnel and its preview running** under
-  launchd on macOS. Their logs are in `~/.local/state/mono/`.
-- **`install.sh` installs `main`** and writes the `mono` launcher. The
-  launcher answers `mono update`, `mono update preview`, and `mono dev` typed
-  in a checkout, and hands everything else to the app.
-- **`mono dev` is a development tool in `tools/dev`.** It serves a checkout
-  on invented data with uvicorn, which starts it again when the code changes.
-  It adds a strip with a reset button and comments to every page, through the
-  `head` that `web.create_app` takes. The comments go to `scratch/` in the
-  checkout, which git ignores.
+- **`mono server` keeps mono and its tunnel running** under launchd on macOS.
+  Their logs are in `~/.local/state/mono/`.
+- **mono is installed as any Python program is:**
+  `uv tool install git+https://github.com/hrmnjt/mono`. It has no installer
+  of its own. `mono update` is `uv tool upgrade mono`, which takes the newest
+  commit of `main`, and then starts again what launchd keeps running. The
+  installed copy gets the versions that `pyproject.toml` pins. `uv.lock` is
+  for a checkout and the tests.
+- **`mono dev` is a command of the app,** in `mono.dev`. It serves the
+  checkout it is typed in on invented data with uvicorn, which starts it
+  again when the code changes. It adds a strip with a reset button and
+  comments to every page, through the `head` that `web.create_app` takes. The
+  comments go to `scratch/` in the checkout, which git ignores. An installed
+  mono holds no checkout, so it hands `mono dev` to the one it is typed in,
+  with `uv run`, and does not pass on `MONO_HOME`.
 
 ## The code
 
@@ -186,6 +191,14 @@ keep private information away from models and out of version control.
 - **The Taskwarrior export,** the same day. It kept a door open that nothing
   went through. mono's own export is the way out.
 - **`mono dev real`,** which served a copy of real data from a checkout.
+- **`install.sh` and the shell launcher it wrote,** on 2026-12-28. They
+  cloned `main`, built an environment and answered `mono update` and
+  `mono dev`. uv does the first two for any Python program, and the app
+  answers the other two itself.
+- **The preview,** the same day: a clone of `main` kept running on invented
+  data beside the real mono, with a host name of its own. `mono dev` in a
+  checkout of `main` shows the same. `mono server restart` removes the
+  service that an earlier mono set up for it.
 
 ## Left out so far
 
