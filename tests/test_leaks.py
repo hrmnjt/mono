@@ -1,4 +1,4 @@
-"""Acceptance test 2: nothing of mine in anything I might paste.
+"""Nothing of the owner's in anything they might paste.
 
 Each test plants a marker where real data would be, forces a failure, and looks
 for the marker in everything the terminal, the error page, `mono report` and

@@ -1,4 +1,4 @@
-"""Acceptance test 3: importing from the notes."""
+"""Importing from the notes."""
 
 import hashlib
 import json
@@ -157,7 +157,7 @@ def test_one_undo_takes_a_whole_import_back(demo, run):
 # --- reading a line -----------------------------------------------------------------
 
 
-def test_the_shapes_in_the_spec():
+def test_the_shapes_of_a_task_line():
     lines, shapes = scan(
         "- [ ] Renew the car registration #personal 📅 2026-12-20\n"
         "- [x] Reply to the vendor about the contract #work 📅 2026-12-01 ✅ 2026-12-03\n"

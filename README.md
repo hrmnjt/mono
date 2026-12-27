@@ -21,9 +21,10 @@ task that has gone stale.
 - **One clock tracks time,** started and stopped from a task, with a Time page
   for this week and last.
 
-The starting spec is `docs/spec.md`. The decisions about tasks, and what was
-taken from Taskwarrior and Obsidian Tasks, are in `docs/tasks-design.md`. The
-calendar and time tracking are in `docs/calendar-and-time.md`.
+What has been decided, and why, is in `docs/decisions.md`. The decisions about
+tasks, and what was taken from Taskwarrior and Obsidian Tasks, are in
+`docs/tasks-design.md`. The calendar and time tracking are in
+`docs/calendar-and-time.md`.
 
 ## Your data stays with you
 
@@ -43,7 +44,7 @@ calendar and time tracking are in `docs/calendar-and-time.md`.
   `mono tasks list`, `mono time list`, `mono calendar` and the import report
   do contain your data, and are not.
 
-What holds each of these in place is in `AGENTS.md`.
+How each of these is done is in `docs/decisions.md`.
 
 ## Install
 
@@ -712,8 +713,9 @@ uv run mono time list               # empty until a clock has run: press c on a 
 
 ## Working on the code
 
-Read `AGENTS.md` first. It holds the rules that outrank everything else.
-What was noticed and not decided yet is in `docs/open.md`.
+Read `AGENTS.md` first. It holds the one rule: private information stays away
+from models and out of version control. What has been decided is in
+`docs/decisions.md`, and what has not is in `docs/open.md`.
 
 ```sh
 mono dev                            # this checkout, served on invented data

@@ -1,8 +1,8 @@
-"""Acceptance test 8: the web app, through its HTTP endpoints.
+"""The web app, through its HTTP endpoints.
 
-Each key in section 7 presses a control in the page. These tests check that the
-control is there for the key, and that its endpoint changes the task as the spec
-says. Moving the focus (j, k) and opening the help (?) happen in the browser.
+Each key presses a control in the page. These tests check that the control is
+there for the key, and that its endpoint changes the task as the key list says.
+Moving the focus (j, k) and opening the help (?) happen in the browser.
 """
 
 import gzip

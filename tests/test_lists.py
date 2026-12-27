@@ -1,4 +1,4 @@
-"""Acceptance test 4: every open task is in exactly one list."""
+"""Every open task is in exactly one list."""
 
 import random
 import sqlite3
@@ -23,7 +23,7 @@ def make(conn, text="A task", area="work", status="open", **given) -> str:
 
 
 def spec_lists(task: store.Task, today: date) -> list[str]:
-    """The table in section 5.2 of the spec, written out independently of the code."""
+    """The four lists as `docs/decisions.md` gives them, written out independently of the code."""
     found = []
     if (task.do_on is not None and task.do_on < today) or (task.do_on is None and not task.parked):
         found.append("comb")

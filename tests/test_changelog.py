@@ -1,4 +1,4 @@
-"""Acceptance test 5: the change log. Undo returns to the start; any past state can be rebuilt."""
+"""The change log. Undo returns to the start; any past state can be rebuilt."""
 
 import json
 import random

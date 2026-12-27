@@ -1,4 +1,4 @@
-"""Acceptance test 9, and backups: the store, its migrations and its copies."""
+"""The store, its migrations, its backups and its copies."""
 
 import os
 import sqlite3

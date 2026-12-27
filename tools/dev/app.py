@@ -6,7 +6,7 @@ button: press `!` or the button, click what the comment is about, and type. The 
 at /dev/comments is where to read the comments over, remove some, and copy the rest.
 
 mono's own templates are not touched, and nothing under `src/mono` knows this is here.
-What keeps it inside mono's rules (see AGENTS.md):
+What keeps it to the one rule in AGENTS.md, and out of mono's way:
 
 - mono's own boundary stays around it: loopback only, the host and site checks, the
   content policy. The script and its styles are served by the app itself.

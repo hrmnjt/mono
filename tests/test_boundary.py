@@ -1,4 +1,4 @@
-"""Acceptance test 1: the boundary. Section 3 of the spec outranks everything else."""
+"""The boundary: where a data home may be, and what the web app answers to."""
 
 import ast
 import contextlib
