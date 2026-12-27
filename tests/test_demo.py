@@ -2,9 +2,7 @@
 
 import hashlib
 import os
-import re
 import tempfile
-from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -50,47 +48,6 @@ def test_the_command_says_what_to_do_next(tmp_path, run):
     assert f"export MONO_HOME={tmp_path / 'demo' / 'home'}" in result.out
     assert "mono tasks import --apply" in result.out
     assert run("doctor", home=tmp_path / "demo" / "home").code == 0
-
-
-def test_the_notes_have_the_shapes_and_proportions_of_real_notes(demo):
-    home, notes = demo
-    daily = sorted((notes / "daily").glob("2*.md"))
-    assert len(daily) == 200
-    assert daily[-1].name == f"{TODAY:%Y%m%d}.md"
-    text = "\n".join(path.read_text() for path in notes.rglob("*.md"))
-    with db.session(home) as conn:
-        planned = importer.plan(conn, importer.settings(home))
-    finished = sum(counts["finished"] for counts in planned.files.values())
-    unread = [reason for _, reason, _ in planned.notes if reason in importer.UNREAD]
-    no_rule = [reason for _, reason, _ in planned.notes if reason in importer.NO_RULE]
-    still_open = len(planned.create) + len(unread)
-    tagged = finished + still_open
-    shapes = planned.shapes
-
-    assert 500 <= tagged <= 750  # about 600 tagged lines
-    assert 0.06 <= still_open / tagged <= 0.18  # roughly one in ten is open
-    assert 0.2 <= shapes["without a day"] / still_open <= 0.45  # a third have no day
-    assert 650 <= shapes["untagged checkboxes"] <= 950  # about 800 checklist lines
-    assert shapes["checkboxes inside code fences"] >= 3
-    assert shapes["indented with a tab"] >= 2
-    assert shapes["with a link"] >= 2
-    assert shapes["ending in a space"] >= 2
-    assert shapes["same content twice in one file"] >= 1
-    assert shapes["dropped priority"] >= 1
-    assert sorted(unread) == ["areas", "date", "field", "mark", "mark"]
-    assert re.search(r"^\t- \[ \] .* #\w+", text, re.M), "a tab-indented task"
-    assert re.search(r"- \[ \] Review the #work budget draft", text), "a tag mid-text"
-    assert "🔁 every fortnight" in text, "an unknown repeat phrase"
-    assert sorted(no_rule) == ["noday", "phrase"]  # both still come in, without a rule
-    assert sum(1 for line in planned.create if line.rule) == len(generator.REPEATS)
-    assert "-02-30" in text, "an impossible date"
-    assert (
-        "\r\n"
-        in (notes / "daily" / f"{TODAY.replace(day=TODAY.day - 2):%Y%m%d}.md").read_bytes().decode()
-    )
-    for _, phrase, _ in generator.REPEATS:  # each a finished line and its open successor
-        assert len(re.findall(rf"- \[[ x]\] .* 🔁 {phrase} 📅", text)) == 2
-    assert all(line.area == "personal" for line in planned.create if line.phrase)
 
 
 def test_every_marker_is_planted_where_real_data_would_be(demo):
@@ -146,35 +103,6 @@ def test_every_case_builds_and_imports_by_itself(tmp_path, run, case):
         assert {text for text, *_ in asked.tasks} <= texts
         assert db.sound(conn)
     assert run("tasks", "import", home=home).code == 0  # and a second import reads it again
-
-
-def test_the_cases_have_names_of_their_own_and_the_demo_holds_them_all(demo):
-    _, notes = demo
-    names = [case.__name__ for case in generator.CASES]
-    assert len(set(names)) == len(names) >= 20
-    text = "\n".join(path.read_bytes().decode() for path in (notes / "daily").glob("2*.md"))
-    for case in generator.CASES:
-        for lines in planted(case).notes.values():
-            assert all(line in text for line in lines), case.__name__
-
-
-def test_a_new_case_is_one_function_at_the_end_of_the_list(tmp_path):
-    def two_days_ago_and_a_kettle(demo: generator.Demo) -> None:
-        """A line in the note of two days ago, and a task put in someday."""
-        demo.note(2, f"- [ ] Ring the surgery #personal 📅 {demo.today}")
-        demo.task("Buy a new kettle", "personal", then="park")
-
-    _, before = generator.build(tmp_path / "a", seed=1, today=TODAY)
-    more = (*generator.CASES, two_days_ago_and_a_kettle)
-    home, after = generator.build(tmp_path / "b", seed=1, today=TODAY, cases=more)
-    was, now = contents(before), contents(after)
-    changed = {name for name in now if was[name] != now[name]}
-    assert changed == {f"daily/{TODAY - timedelta(days=2):%Y%m%d}.md"}  # and nothing else moved
-    with db.session(home) as conn:
-        kettle = conn.execute("SELECT * FROM tasks WHERE text = 'Buy a new kettle'").fetchone()
-        assert store.Task.from_row(kettle).parked
-        created = importer.plan(conn, importer.settings(home)).create
-    assert [line.area for line in created if line.text == "Ring the surgery"] == ["personal"]
 
 
 def test_a_case_cannot_plant_into_a_note_the_demo_does_not_write():

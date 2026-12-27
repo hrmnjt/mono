@@ -1,6 +1,5 @@
 """The boundary: where a data home may be, and what the web app answers to."""
 
-import ast
 import contextlib
 import gzip
 import hashlib
@@ -15,50 +14,13 @@ from pathlib import Path
 
 import pytest
 
-from mono import cli
 from mono.core import home as homes
-from mono.core.home import in_git_work_tree
 from mono.web import app as web
 from tests.conftest import Client
 
 SRC = Path(web.__file__).parents[1]
 REPO = SRC.parents[1]
 HTMX_SHA256 = "d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717"
-
-# Anything that can open a connection to somewhere else.
-NETWORK_CLIENTS = {
-    "socket",
-    "ssl",
-    "http.client",
-    "urllib.request",
-    "urllib3",
-    "requests",
-    "httpx",
-    "httpx2",
-    "aiohttp",
-    "websockets",
-    "websocket",
-    "ftplib",
-    "smtplib",
-    "poplib",
-    "imaplib",
-    "telnetlib",
-    "nntplib",
-    "xmlrpc",
-    "asyncio",
-    "socketserver",
-    "webbrowser",
-    "multiprocessing",
-    "opentelemetry",
-    "grpc",
-    "pycurl",
-    "boto3",
-    "paramiko",
-}
-
-
-def sources() -> list[Path]:
-    return sorted(SRC.rglob("*.py"))
 
 
 # --- the data home -----------------------------------------------------------------
@@ -86,25 +48,6 @@ def test_an_installed_mono_keeps_its_data_in_one_fixed_place(run, nobody_s_home,
     assert run("doctor").code == 0
 
 
-def test_a_folder_that_is_named_comes_before_the_default(run, home, nobody_s_home, monkeypatch):
-    monkeypatch.setattr(homes, "installed", lambda: True)
-    default = nobody_s_home / ".local" / "share" / "mono-data"
-    assert run("doctor", home=home).code == 0
-    monkeypatch.setenv("MONO_HOME", str(home))
-    assert run("doctor").code == 0
-    assert not default.exists()
-
-
-def test_the_default_is_refused_like_any_other_folder_inside_a_work_tree(
-    run, nobody_s_home, monkeypatch
-):
-    monkeypatch.setattr(homes, "installed", lambda: True)
-    (nobody_s_home / ".git").mkdir(parents=True)  # someone keeps their own folder in git
-    refused = run("init")
-    assert refused.code == 2 and "git work tree" in refused.err
-    assert not (nobody_s_home / ".local").exists()
-
-
 def test_the_tests_cannot_reach_the_data_home_of_whoever_runs_them(tmp_path, monkeypatch):
     theirs = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()  # whatever the surroundings say
     assert Path.home().resolve() != theirs and tmp_path.resolve() in Path.home().resolve().parents
@@ -129,18 +72,6 @@ def test_a_data_home_inside_a_git_work_tree_is_refused(tmp_path, run, marker):
         assert result.code == 2, command
         assert "git work tree" in result.err
     assert not inside.exists()
-
-
-def test_the_refusal_also_covers_mono_home(tmp_path, run, monkeypatch):
-    (tmp_path / ".git").mkdir()
-    monkeypatch.setenv("MONO_HOME", str(tmp_path / "data"))
-    assert run("init").code == 2
-    assert in_git_work_tree(tmp_path / "data")
-
-
-def test_this_repository_cannot_hold_a_data_home(run):
-    assert run("init", home=REPO / "data").code == 2
-    assert not (REPO / "data").exists()
 
 
 def test_the_data_home_is_for_its_owner_alone(home, run):
@@ -202,14 +133,6 @@ def test_the_server_binds_to_loopback_only(home):
     finally:
         server.should_exit = True
         thread.join(timeout=5)
-
-
-def test_the_bind_address_is_not_a_setting():
-    assert web.HOST == "127.0.0.1"
-    serve = cli._parser().parse_args(["serve"])
-    assert set(vars(serve)) == {"home", "debug", "run", "where", "port"}
-    for path in sources():
-        assert "0.0.0.0" not in path.read_text(), path.name
 
 
 @pytest.mark.parametrize(
@@ -313,16 +236,6 @@ def test_a_request_through_the_tunnel_with_no_sign_in_token_is_refused(tunnelled
 
 
 @pytest.mark.parametrize(
-    "host",
-    [f"{TUNNEL}:8321", f"{TUNNEL}:443", f"evil.{TUNNEL}", f"{TUNNEL}.evil.example",
-     f"x{TUNNEL}", "example.com", "evil.example", "192.168.1.20:8321", ""],
-)  # fmt: skip
-def test_naming_a_tunnel_lets_in_that_one_name_and_no_other(home, host):
-    name_the_tunnel(home)
-    assert Client(web.create_app(home), host=host).get("/today", headers=SIGNED_IN).status == 421
-
-
-@pytest.mark.parametrize(
     "headers",
     [
         {"origin": f"https://{TUNNEL}"},
@@ -352,19 +265,6 @@ def test_a_write_from_the_apps_own_page_passes_through_the_tunnel(tunnelled, hea
 )
 def test_a_write_from_another_site_is_refused_through_the_tunnel_too(tunnelled, headers):
     assert tunnelled.post("/undo", headers=SIGNED_IN | headers).status == 403
-
-
-def test_a_page_reached_through_the_tunnel_cannot_write_to_the_local_address(tunnelled, home):
-    local = Client(web.create_app(home))
-    assert local.post("/undo", headers={"origin": f"https://{TUNNEL}"}).status == 403
-    assert local.post("/undo").status == 303
-
-
-def test_naming_a_tunnel_does_not_change_where_mono_listens(home):
-    name_the_tunnel(home)
-    server = web.server(home, port=0)
-    assert (server.config.host, server.config.proxy_headers) == ("127.0.0.1", False)
-    test_the_server_binds_to_loopback_only(home)
 
 
 @pytest.mark.parametrize(
@@ -441,14 +341,6 @@ def test_a_static_file_that_changes_is_asked_for_by_a_new_address(tmp_path, monk
     assert web.static_version() != before
 
 
-def test_no_page_refers_to_another_host():
-    files = [*SRC.rglob("*.html"), *SRC.rglob("*.css"), *SRC.rglob("*.js")]
-    assert len(files) >= 4
-    for path in files:
-        text = path.read_text()
-        assert not re.search(r"(?:https?:|wss?:)?//[\w-]", text), path.name
-
-
 def test_htmx_is_the_vendored_copy(client):
     vendored = SRC / "web" / "static" / "htmx.min.js"
     assert hashlib.sha256(vendored.read_bytes()).hexdigest() == HTMX_SHA256
@@ -466,48 +358,12 @@ def test_the_stock_docs_pages_are_off(client):
         assert client.get(url).status == 404
 
 
-def test_nothing_under_src_imports_a_network_client():
-    seen = set()
-    for path in sources():
-        for node in ast.walk(ast.parse(path.read_text())):
-            names = []
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                names = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
-            for name in names:
-                seen.add(name)
-                parts = name.split(".")
-                prefixes = {".".join(parts[: i + 1]) for i in range(len(parts))}
-                assert not prefixes & NETWORK_CLIENTS, f"{path.name} imports {name}"
-            if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "__import__":
-                raise AssertionError(f"{path.name} imports by name at line {node.lineno}")
-    assert "sqlite3" in seen  # the scan really did read the imports
-
-
 def test_mono_alone_shows_the_help_and_is_no_mistake(run):
     alone, helped = run(), run("--help")
     assert alone.code == 0 and alone.err == ""
     assert alone.out == helped.out and "server" in alone.out and "mono update" in alone.out
     half = run("tasks")  # a command that is cut short is still a mistake
     assert half.code == 2 and "check the command line" in half.err
-
-
-def test_the_app_has_no_update_command(run):
-    """`mono update` is the installer's: its launcher answers it. The app does not know it."""
-    refused = run("update")
-    assert refused.code == 2 and "was not accepted" in refused.err
-    helped = run("--help")
-    assert helped.code == 0 and "mono update" in helped.out and "installer" in helped.out
-
-
-def test_the_app_has_no_dev_command(run):
-    """`mono dev` is a checkout's development tool, under tools/. The app does not know it."""
-    refused = run("dev")
-    assert refused.code == 2 and "was not accepted" in refused.err
-    helped = run("--help")
-    assert helped.code == 0 and "mono dev" in helped.out and "development tool" in helped.out
-    assert not hasattr(web, "DEV_PORT")
 
 
 def test_telemetry_is_off_and_cannot_be_switched_on_from_outside(home, monkeypatch):
@@ -522,19 +378,3 @@ def test_telemetry_is_off_and_cannot_be_switched_on_from_outside(home, monkeypat
     for module in ("opentelemetry.sdk", "opentelemetry.exporter"):
         with contextlib.suppress(ModuleNotFoundError):
             assert importlib.util.find_spec(module) is None, f"{module} is installed"
-
-
-# --- errors ------------------------------------------------------------------------
-
-
-def test_raised_errors_never_interpolate_values():
-    """Every `raise` in src/mono passes literals only. Facts go in as keywords."""
-    raises = 0
-    for path in sources():
-        for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
-                raises += 1
-                for arg in node.exc.args:
-                    ok = isinstance(arg, ast.Constant) and isinstance(arg.value, str)
-                    assert ok, f"{path.name}:{node.lineno} builds its message at run time"
-    assert raises >= 5

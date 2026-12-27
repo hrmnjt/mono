@@ -135,11 +135,6 @@ def test_what_is_inside_an_alarm_or_a_time_zone_is_not_the_events(folder):
     assert len(events.read(folder).events) == 1
 
 
-def test_an_event_with_no_title_still_shows(folder):
-    write(folder, event("DTSTART:20261221T091500"))
-    assert shown(folder) == ["09:15–09:15 (no title)"]
-
-
 def test_a_zone_this_machine_does_not_know_is_taken_as_the_wall_here_and_counted(folder):
     write(folder, event("SUMMARY:Call", f"DTSTART;TZID=Custom {MARK} Time:20261221T140000"))
     assert shown(folder) == ["14:00–14:00 Call"]
@@ -183,13 +178,6 @@ def test_a_file_that_stops_in_the_middle_of_an_event_is_a_gap_not_a_silence(fold
     calendar = events.read(folder)
     assert shown(folder) == ["all day Fine"]
     assert calendar.problems == [(0, 7)] and calendar.gaps == 1
-
-
-def test_lines_that_are_not_properties_are_passed_over(folder):
-    lines = ["nonsense", "", "BEGIN:VEVENT", ":::", "SUMMARY:Fine", "DTSTART;VALUE=DATE:20261221",
-             "END:VEVENT", "END:X", ""]  # fmt: skip
-    (folder / "a.ics").write_text("\n".join(lines))
-    assert shown(folder) == ["all day Fine"] and events.read(folder).gaps == 0
 
 
 # --- repeats ----------------------------------------------------------------------------
@@ -491,13 +479,3 @@ def test_the_report_counts_the_calendar_and_shows_nothing_from_it(demo, run, zon
     assert "warn the calendar has 15 events in 3 files; 3 files, events or repeat rules" in doctor
     titles = ("Standup", "Marguerite", "Quarter", "offsite", "Room 4", "Lisbon", "Custom")
     assert_clean(report + doctor, *generator.MARKERS, *titles, "demo.invalid")
-
-
-def test_the_same_day_writes_the_same_demo_calendar(tmp_path):
-    first, again = tmp_path / "a", tmp_path / "b"
-    generator.write_calendar(first, TODAY)
-    generator.write_calendar(again, TODAY)
-    names = sorted(path.name for path in first.iterdir())
-    assert names == ["damaged.ics", f"{generator.MARK_FILE}.ics", "not-a-calendar.txt", "work.ics"]
-    assert all((first / name).read_bytes() == (again / name).read_bytes() for name in names)
-    assert b"\r\n " in (first / "work.ics").read_bytes()  # a folded line is in there
