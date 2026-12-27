@@ -9,6 +9,7 @@ place, so that it always says what is true now. Git keeps what it said before.
 
 Two parts have a page of their own: `tasks-design.md` and
 `calendar-and-time.md`. What was noticed and not decided is in `open.md`.
+How to run mono is in `running.md`, and how to work on it in `development.md`.
 
 ## What mono is
 
@@ -122,7 +123,7 @@ Both are in `calendar-and-time.md`.
 - **A tunnel publishes it under one more name,** `tunnel.host` in the data
   home's settings, and only for requests that carry the sign-in's token
   header. The tunnel checks the sign-in. Any tunnel will do, and cloudflared
-  is the one the README walks through.
+  is the one `running.md` walks through.
 - **`mono server` keeps mono, its tunnel and its preview running** under
   launchd on macOS. Their logs are in `~/.local/state/mono/`.
 - **`install.sh` installs `main`** and writes the `mono` launcher. The

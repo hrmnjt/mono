@@ -61,5 +61,7 @@ uv run python -m tools.dev check     # `mono dev check`: what a pull request is 
   commit after each working step.
 - The pages are tried in a real browser by tests that are opt-in:
   `uv run --group browser pytest tests/test_browser.py tests/test_dev_browser.py`.
+- The owner comments on the pages that `mono dev` serves. The comments are in
+  `scratch/comments.jsonl` in the checkout. More is in `docs/development.md`.
 - No test has met a real launchd. After changing `mono.server` or
   `install.sh`, say so, so that the owner tries it on a Mac.
