@@ -1,7 +1,7 @@
 """Importing tasks from the notes: read-only, a dry run first, never the same line twice.
 
 The notes folder is outside mono's boundary. This module opens files there for
-reading and does nothing else to them. `docs/tasks-design.md` records how a
+reading and does nothing else to them. `docs/decisions.md` records how a
 line is recognised again and what happens when it changes after import.
 """
 
