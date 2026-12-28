@@ -111,8 +111,8 @@ def conn(home):
 
 
 @pytest.fixture
-def demo(tmp_path) -> tuple[Path, Path]:
-    """An invented data home and notes folder: (home, notes)."""
+def demo(tmp_path) -> Path:
+    """An invented data home."""
     from mono import demo as generator
 
     return generator.build(tmp_path / "demo", seed=1, today=TODAY)

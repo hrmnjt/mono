@@ -10,9 +10,8 @@ from models and out of version control. What has been decided, and why, is in
 uv run mono dev                     # or, with mono installed: mono dev
 ```
 
-That builds an invented notes folder of 200 daily notes and a data home,
-imports the notes, serves the result with the code that is checked out, and
-prints the address to open.
+That builds an invented data home, serves it with the code that is checked
+out, and prints the address to open.
 
 - **Each checkout has its own invented data and its own port,** the same
   every time, so two worktrees run side by side. The data is in a temp
@@ -29,16 +28,14 @@ prints the address to open.
 - **The terminal shows a line for each request,** as `mono serve` does, and
   a failure in full, traceback and values: the data is invented.
 
-`mono demo DIR` writes the same invented data into a new or empty folder
-outside every repository, to take the steps one at a time. From a checkout,
-`uv run mono` is that checkout's own app:
+`mono demo DIR` makes a new or empty folder outside every repository into the
+same invented data home. From a checkout, `uv run mono` is that checkout's
+own app:
 
 ```sh
 demo="$(mktemp -d)/demo"
 uv run mono demo "$demo"
-export MONO_HOME="$demo/home"
-uv run mono tasks import            # a dry run: it writes nothing
-uv run mono tasks import --apply    # creates exactly what the dry run listed
+export MONO_HOME="$demo"
 uv run mono serve                   # then open http://127.0.0.1:8321/
 ```
 
@@ -77,25 +74,25 @@ Each shape that must be there whatever the seed is a small function in
 `src/mono/demo.py`, listed in `CASES`:
 
 ```python
-def a_day_to_start_and_no_day_it_is_for(demo: Demo) -> None:
-    """A day to start on, with no day that it is for."""
-    demo.note(2, f"- [ ] Renew the passport #personal ⏳ {demo.day(30)}")
+def a_deadline_that_is_today(demo: Demo) -> None:
+    """For next week, with a deadline that is today."""
+    demo.task("Renew the passport", "personal", demo.day(7), deadline=demo.today)
 ```
 
-`demo.note(ago, line, …)` puts lines at the end of the daily note of that
-many days ago, and `demo.task(…)` makes a task in mono itself. A test builds
-and imports every case by its name.
+`demo.task(…)` makes a task the way the pages do. `demo.brought(…)` puts one
+in the backlog, which comes in all at once, as a bulk import would, and can
+have tags or no day. A test builds every case by its name.
 
 This is also how a bug seen on your own data is worked on. Nobody needs the
-data: `mono report` shows its shape, as counts and masked samples. A case
-with that shape, in invented words, makes the bug happen in a checkout.
+data: `mono report` shows its shape, as counts. A case with that shape, in
+invented words, makes the bug happen in a checkout.
 
 ## Where things are
 
 ```text
 src/mono/
   core/    data home, store and migrations, clock, safe errors, doctor and report
-  tasks/   store and lists, repeat, importer, export, routes, templates
+  tasks/   store and lists, repeat, export, routes, templates
   web/     the app, its guards, base template, static files
   dev/     `mono dev`: the strip, the comments, the checks
   cli.py   the commands

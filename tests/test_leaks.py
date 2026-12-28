@@ -11,7 +11,7 @@ import sqlite3
 import pytest
 
 from mono.core import db, safe
-from mono.core.safe import SafeError, mask
+from mono.core.safe import SafeError
 from mono.tasks import store
 from mono.web import app as web
 from mono.web.app import create_app
@@ -32,30 +32,6 @@ def safe_outputs(run, home) -> str:
     )
 
 
-# --- the mask ----------------------------------------------------------------------
-
-
-def test_mask_replaces_letters_and_digits_and_keeps_the_rest():
-    line = "- [ ] Renew the car registration #personal 📅 2026-12-20 "
-    assert mask(line) == "- [ ] xxxxx xxx xxx xxxxxxxxxxxx #xxxxxxxx 📅 9999-99-99 "
-    assert len(mask(line)) == len(line)
-
-
-@pytest.mark.parametrize(
-    "text",
-    ["Zoë's café №5", "សួស្តី ពិភពលោក ១២៣", "Καλημέρα κόσμε", "日本語のタスク 42", "Ⅷ ½ ②", "é ä"],
-)
-def test_mask_leaves_no_letter_digit_or_mark_in_any_script(text):
-    masked = mask(text)
-    assert len(masked) == len(text)
-    assert set(masked) <= set("x9 '") | {"№"}
-    assert not any(ch.isalpha() or ch.isdigit() for ch in masked.replace("x", "").replace("9", ""))
-
-
-def test_mask_keeps_emoji_whole():
-    assert mask("⏫ 🔁 ✅ ☎️ 👍🏽") == "⏫ 🔁 ✅ ☎️ 👍🏽"
-
-
 # --- errors we raise ---------------------------------------------------------------
 
 
@@ -72,8 +48,8 @@ def test_a_safe_error_drops_anything_that_is_not_a_number_or_an_id():
 @pytest.mark.parametrize(
     "broken",
     [
-        f'[notes]\nfolder = "/somewhere/{MARK}\n',  # unterminated string
-        f"[notes]\n{MARK} = = 3\n",
+        f'[tunnel]\nhost = "somewhere.{MARK}\n',  # unterminated string
+        f"[tunnel]\n{MARK} = = 3\n",
         f'folder = "{MARK}"\nfolder = "{MARK}"\n',  # duplicate key
         f"\x00{MARK}",
     ],
@@ -356,58 +332,17 @@ def test_the_server_prints_mono_s_own_line_and_never_the_request_line(home, caps
 from mono import demo as generator  # noqa: E402
 
 EVERY = generator.MARKERS
-NEVER_PRINTED = (generator.MARK_LINE, generator.MARK_TAG, generator.MARK_PHRASE)
 
 
 def test_the_markers_would_show_if_they_leaked(demo, run):
     # A positive control: the marker in task text does reach the owner's screen.
-    home, _ = demo
-    applied = run("tasks", "import", "--apply", home=home)
-    assert generator.MARK_TEXT in applied.out
-    assert generator.MARK_TEXT in run("tasks", "list", home=home).out
-    assert generator.MARK_FILE in applied.out  # a file name, in normal output
+    listed = run("tasks", "list", home=demo).out
+    assert generator.MARK_TEXT in listed
+    assert_clean(listed, generator.MARK_TAG)  # a tag is on the pages, and in no command's output
 
 
-def test_a_line_that_cannot_be_read_is_named_by_place_and_reason_only(demo, run):
-    home, _ = demo
-    for command in (["tasks", "import"], ["tasks", "import", "--apply"], ["tasks", "list"]):
-        result = run(*command, home=home)
-        assert result.code == 0
-        assert_clean(result.text, *NEVER_PRINTED)
-    dry = run("tasks", "import", home=home).out
-    assert "the date after 📅 does not exist" in dry
-    assert "the checkbox mark is neither [ ] nor [x]" in dry
-    report = run("report", home=home).out
-    assert ":14 date: - [ ] xxxxxxx xxx xxxxxx xxxxxxxxxxx #xxxxxxxx 📅 9999-99-99" in report
-    assert "mark (Po): - [/] xxxxxxx xxxxxxx xxx xxxxx xxxxxxxxxxx #xxxx 📅 9999-99-99" in report
-    assert "extra[0]" not in report  # no unread line in the extra file: its name never shows
-    assert_clean(safe_outputs(run, home), *EVERY)
-
-
-def test_the_report_names_an_extra_file_by_its_position(demo, run):
-    home, notes = demo
-    extra = notes / "lists" / f"{generator.MARK_FILE}.md"
-    extra.write_text(extra.read_text() + f"- [?] {generator.MARK_LINE} #work\n")
-    report = run("report", home=home).out
-    assert "extra[0]:7 mark (Po): - [?] xxxxxxxxxxx #xxxx" in report
-    assert_clean(report, *EVERY)
-
-
-def test_a_broken_config_that_names_real_things(demo, run):
-    home, _ = demo
-    run("tasks", "import", "--apply", home=home)
-    config = home / "config.toml"
-    config.write_text(config.read_text() + f'\nwork = ["{generator.MARK_TAG}" oops\n')
-    for command in (
-        ["tasks", "import"],
-        ["tasks", "import", "--apply"],
-        ["--debug", "tasks", "import"],
-    ):
-        result = run(*command, home=home)
-        assert result.code == 2
-        assert "config.toml is not valid TOML (line" in result.err
-        assert_clean(result.text, *EVERY)
-    assert_clean(safe_outputs(run, home), *EVERY)
+def test_what_is_safe_to_paste_holds_none_of_the_invented_data(demo, run):
+    assert_clean(safe_outputs(run, demo), *EVERY)
 
 
 @pytest.mark.parametrize(
@@ -419,20 +354,13 @@ def test_a_broken_config_that_names_real_things(demo, run):
     ],
 )
 def test_a_database_error_with_real_tasks_in_the_store(demo, run, damage):
-    home, _ = demo
-    run("tasks", "import", "--apply", home=home)
-    run("tasks", "undo", home=home)  # so the next import has rows to write
+    home = demo
     raw = sqlite3.connect(home / "mono.db")
     raw.executescript(damage)
     raw.close()
 
-    add = run("tasks", "add", "Call", generator.MARK_TEXT, "--area", "work", home=home)
-    failed = [
-        add,
-        run("tasks", "import", "--apply", home=home),
-        run("--debug", "tasks", "import", "--apply", home=home),
-    ]
-    for result in failed:
+    words = ("tasks", "add", "Call", generator.MARK_TEXT, "--area", "work")
+    for result in (run(*words, home=home), run("--debug", *words, home=home)):
         assert result.code == 1
         assert "mono: unexpected " in result.err and "detail.log" in result.err
         assert_clean(result.text, *EVERY)
@@ -442,6 +370,6 @@ def test_a_database_error_with_real_tasks_in_the_store(demo, run, damage):
     assert (home / "detail.log").is_file()
     assert_clean((home / "errors.log").read_text(), *EVERY)
     report = run("report", home=home).out
-    assert "cli tasks import: unexpected " in report
+    assert "cli tasks add: unexpected " in report
     assert "mono/tasks/" in report  # where in the code, which is enough to start from
     assert_clean(report, *EVERY)

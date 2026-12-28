@@ -171,7 +171,7 @@ def create() -> web.Boundary:
     """The app as uvicorn asks for it, which it does again each time the code changes."""
     home, did = invented()
     if did != "kept":
-        print(f"{BUILT[did]}: {home.parent}", flush=True)
+        print(f"{BUILT[did]}: {home}", flush=True)
 
     def rebuild() -> None:
         invented(reset=True)

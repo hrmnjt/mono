@@ -25,7 +25,7 @@ When you work here that means four things:
 - **What the owner may paste to a model says nothing private.** Errors, logs
   and `mono doctor` name a task by its id and a line by its file and number,
   never by what it says. `mono report` is what the owner chooses to share:
-  counts and masked shapes.
+  counts and shapes.
 
 If what you are asked to do would break this rule, say so instead of doing it.
 

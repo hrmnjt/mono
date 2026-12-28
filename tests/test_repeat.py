@@ -15,9 +15,8 @@ from dateutil import rrule
 
 from mono.core import clock
 from mono.core.safe import SafeError
-from mono.tasks import importer, repeat, store
+from mono.tasks import repeat, store
 from tests.conftest import TODAY
-from tests.test_import import CONFIG, block, imported
 from tests.test_lists import CLI, make
 
 EVERY_RULE = [
@@ -163,9 +162,8 @@ def series_of(conn, task_id: str) -> list[store.Task]:
 
 @pytest.mark.parametrize(("action", "status"), [("done", "done"), ("drop", "dropped")])
 def test_closing_an_occurrence_creates_exactly_one_successor(conn, action, status):
-    origin = '{"file": "a.md", "line": 3, "text": "t"}'
-    first = repeating(conn, do_on=date(2026, 12, 18), deadline=date(2026, 12, 19), source=origin,
-                      source_key="k1")  # fmt: skip
+    first = repeating(conn, do_on=date(2026, 12, 18), deadline=date(2026, 12, 19),
+                      source="import")  # fmt: skip
     assert store.act(conn, first, action, CLI) == date(2026, 12, 25)
 
     closed, successor = series_of(conn, first)
@@ -173,8 +171,7 @@ def test_closing_an_occurrence_creates_exactly_one_successor(conn, action, statu
     assert successor.status == "open" and successor.do_on == date(2026, 12, 25)
     assert (successor.text, successor.area, successor.tags) == (closed.text, "work", ("team",))
     assert (successor.repeat, successor.series) == (WEEKLY, closed.series)
-    assert successor.source == closed.source  # where the series came from
-    assert successor.source_key is None  # but it is not that line
+    assert successor.source == closed.source == "import"  # where the series came from
     assert successor.deadline is None and not successor.parked
 
     log = conn.execute("SELECT task_id, kind, source, grp FROM changes ORDER BY seq").fetchall()
@@ -285,11 +282,10 @@ def edit(conn, task_id: str, phrase: str | None) -> store.Task:
 
 
 def test_a_phrase_typed_into_the_form_becomes_a_rule_and_starts_a_series(conn):
-    plain = make(conn, "Water the plants", "personal", do_on=date(2026, 12, 23),
-                 repeat_phrase="every so often")  # fmt: skip
+    plain = make(conn, "Water the plants", "personal", do_on=date(2026, 12, 23))
     task = edit(conn, plain, " Every  week ")
     assert task.repeat == {"every": "week", "weekday": 2}  # Wednesday, from its day
-    assert task.series and task.repeat_phrase is None
+    assert task.series
     assert store.repeat_phrase(task) == "every week on Wednesday"
     assert store.act(conn, plain, "done", CLI) == date(2026, 12, 30)
 
@@ -339,128 +335,7 @@ def test_the_pages_show_and_change_the_repeat(client, conn):
     assert [row["source"] for row in log] == ["rule", "user:web"]
 
 
-def test_the_edit_form_shows_a_phrase_that_was_kept_from_the_notes(client, conn):
-    task = make(conn, "Rotate the drives", repeat_phrase="every fortnight")
-    form = client.get(f"/tasks/{task}/edit").text
-    assert "The notes say “every fortnight”, which mono does not know." in form
-    assert 'name="repeat" value=""' in form
-
-
 def test_the_command_line_says_when_the_next_one_is(home, run, conn):
     task = repeating(conn, do_on=TODAY)
     result = run("tasks", "done", task[:8], home=home)
     assert result.out.strip() == f"{task[:8]}: done. It repeats: the next one is for 2026-12-25."
-
-
-# --- from the notes --------------------------------------------------------------------
-
-NOTE = """\
-- [ ] Stretch #recurring 🔁 every day 📅 2026-12-21
-- [ ] Take out the bins #recurring 🔁 every week 📅 2026-12-23
-- [ ] Send the update #work #recurring 🔁 every week on Friday 📅 2026-12-21
-- [ ] Check the smoke alarm #recurring 🔁 every month 📅 2027-01-31
-- [ ] Pay the bill #recurring 🔁 every month on the 1st
-- [ ] Renew the permit #recurring 🔁 every year 📅 2028-02-29
-- [ ] Book the boiler service #recurring 🔁 every March 📅 2027-03-15
-- [ ] Rotate the drives #recurring 🔁 every fortnight 📅 2026-12-24
-- [ ] Water the plants #recurring 🔁 every week
-- [ ] Review the budget #work 🔁 every month then some words 📅 2026-12-24
-"""
-
-
-@pytest.fixture
-def notes(home, tmp_path):
-    folder = tmp_path / "notes"
-    (folder / "daily").mkdir(parents=True)
-    (folder / "daily" / "20261221.md").write_text(NOTE)
-    return importer.Settings(folder, "daily", (), CONFIG.areas, "recurring", "personal")
-
-
-def test_phrases_in_the_notes_become_rules_with_the_day_from_the_date(conn, notes):
-    planned = importer.plan(conn, notes)
-    assert importer.apply(conn, planned) == 10
-    rows = conn.execute("SELECT * FROM tasks ORDER BY rowid")
-    tasks = {task.text: task for task in map(store.Task.from_row, rows)}
-    assert {text: task.repeat for text, task in tasks.items()} == {
-        "Stretch": {"every": "day"},
-        "Take out the bins": {"every": "week", "weekday": 2},
-        "Send the update": {"every": "week", "weekday": 4},  # the phrase says Friday
-        "Check the smoke alarm": {"every": "month", "day": 31},
-        "Pay the bill": {"every": "month", "day": 1},  # no date needed: the phrase has the day
-        "Renew the permit": {"every": "year", "month": 2, "day": 29},
-        "Book the boiler service": {"every": "year", "month": 3, "day": 15},
-        "Rotate the drives": None,
-        "Water the plants": None,
-        "Review the budget": None,
-    }
-    with_rule = [task for task in tasks.values() if task.repeat]
-    assert len({task.series for task in with_rule}) == 7  # each its own series
-    assert all(task.repeat_phrase is None for task in with_rule)
-    assert tasks["Rotate the drives"].repeat_phrase == "every fortnight"
-    assert tasks["Water the plants"].repeat_phrase == "every week"
-    assert tasks["Review the budget"].repeat_phrase == "every month then some words"
-    assert all(tasks[t].series is None for t in ("Rotate the drives", "Water the plants"))
-    assert tasks["Send the update"].area == "work"
-
-
-def test_the_import_report_lists_lines_that_come_in_without_a_rule(conn, notes):
-    planned = importer.plan(conn, notes)
-    dry = "\n".join(importer.render(planned, applied=False))
-    assert block(dry, "Repeating lines that come in without a repeat rule (3)") == [
-        "  daily/20261221.md:8  a repeat phrase mono does not know; the phrase is kept beside "
-        "the task",
-        "  daily/20261221.md:9  it repeats, but neither the phrase nor a 📅 gives the day; the "
-        "phrase is kept",
-        "  daily/20261221.md:10  a repeat phrase mono does not know; the phrase is kept beside "
-        "the task",
-    ]
-    assert "fortnight" not in dry and "then some words" not in dry  # by place and reason only
-    assert "Would create 10 tasks" in dry and "Without a repeat rule: 3." in dry
-    assert block(dry, "Lines mono could not read (0)") == []
-
-    importer.apply(conn, planned)
-    again = importer.plan(conn, notes)
-    assert again.create == [] and again.notes == []  # reported once, when they come in
-
-
-def test_the_report_shows_only_the_shape_of_a_phrase_without_a_rule(home, notes, run):
-    (home / "config.toml").write_text(
-        importer.SETTINGS.format(folder=f'"{notes.folder}"', extra="[]")
-    )
-    report = run("report", home=home).out
-    assert "notes for the owner: noday 1, phrase 2" in report
-    assert "  20261221.md:8 phrase: xxxxx xxxxxxxxx" in report
-    assert "  20261221.md:9 noday: xxxxx xxxx" in report
-    assert "fortnight" not in report and "then some words" not in report
-
-    run("tasks", "import", "--apply", home=home)
-    [drives] = [task for task in imported(home) if task.repeat_phrase == "every fortnight"]
-    after = run("report", home=home).out
-    assert "with a repeat phrase kept: 3" in after
-    assert f"  task {drives.id[:8]}: xxxxx xxxxxxxxx" in after  # still there once imported
-    assert "fortnight" not in after and "then some words" not in after
-
-
-def test_a_finished_occurrence_in_the_notes_does_not_come_back(conn, notes):
-    importer.apply(conn, importer.plan(conn, notes))
-    [bins] = [task for task in imported_tasks(conn) if task.text == "Take out the bins"]
-    assert store.act(conn, bins.id, "done", CLI) == date(2026, 12, 30)
-    # The notes app, told the same, ticks the line and writes the next one above it.
-    page = notes.folder / "daily" / "20261221.md"
-    page.write_text(
-        page.read_text().replace(
-            "- [ ] Take out the bins #recurring 🔁 every week 📅 2026-12-23\n",
-            "- [ ] Take out the bins #recurring 🔁 every week 📅 2026-12-30\n"
-            "- [x] Take out the bins #recurring 🔁 every week 📅 2026-12-23 ✅ 2026-12-21\n",
-        )
-    )
-    planned = importer.plan(conn, notes)
-    assert planned.create == []
-    assert [(line.number, reason) for line, reason, _ in planned.notes] == [(2, "occurrence")]
-    open_bins = "SELECT COUNT(*) FROM tasks WHERE text = 'Take out the bins' AND status = 'open'"
-    assert conn.execute(open_bins).fetchone()[0] == 1
-
-
-def imported_tasks(conn) -> list[store.Task]:
-    rows = conn.execute("SELECT * FROM tasks WHERE source_key IS NOT NULL ORDER BY rowid")
-    return [store.Task.from_row(row) for row in rows]

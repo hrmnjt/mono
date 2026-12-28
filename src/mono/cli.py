@@ -15,12 +15,12 @@ from mono.core import home as homes
 from mono.core.safe import SafeError
 from mono.dev import check, checkout
 from mono.dev import run as dev
-from mono.tasks import export, importer, store
+from mono.tasks import export, store
 from mono.web import app as web
 
 CLI = "user:cli"  # how the change log names this entry point
-CHECKS = (store.checks, importer.checks, web.checks)
-SECTIONS = (("tasks", store.section), ("notes", importer.section))
+CHECKS = (store.checks, web.checks)
+SECTIONS = (("tasks", store.section),)
 
 
 class _Parser(argparse.ArgumentParser):
@@ -34,8 +34,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _init(args, home: Path) -> int:
-    settings = importer.SETTINGS.format(folder='""', extra="[]") + web.SETTINGS.format(host='""')
-    created = homes.create(home, settings)
+    created = homes.create(home, web.SETTINGS.format(host='""'))
     with db.session(home) as conn:
         version = db.version(conn)
     print(f"{'Created the' if created else 'Already a'} data home. Schema version {version}.")
@@ -81,11 +80,9 @@ def _serve(args, home: Path) -> int:
 
 
 def _demo(args, home: None) -> int:
-    made, notes = demo.build(Path(args.dir), args.seed, clock.today())
-    print("An invented data home and notes folder are ready. To try them:\n")
+    made = demo.build(Path(args.dir), args.seed, clock.today())
+    print("An invented data home is ready. To try it:\n")
     print(f"  export MONO_HOME={made}")
-    print("  mono tasks import            # the dry run: read it first")
-    print("  mono tasks import --apply")
     print("  mono serve")
     return 0
 
@@ -149,15 +146,6 @@ def _server_restart(args, home: None) -> int:
 def _server_stop(args, home: None) -> int:
     server.ready()
     print("\n".join(server.stop(homes.locate(args.home))))
-    return 0
-
-
-def _tasks_import(args, home: Path) -> int:
-    with db.session(homes.require(home)) as conn:
-        planned = importer.plan(conn, importer.settings(home))
-        if args.apply:
-            importer.apply(conn, planned)
-    print("\n".join(importer.render(planned, args.apply)))
     return 0
 
 
@@ -259,7 +247,7 @@ def _parser() -> _Parser:
         return sub
 
     command(commands, "init", _init, "create the data home, or bring one up to date")
-    made = command(commands, "demo", _demo, "write an invented data home and notes")
+    made = command(commands, "demo", _demo, "write an invented data home")
     made.add_argument("dir", metavar="DIR", help="a new or empty folder outside any repository")
     made.add_argument("--seed", type=int, default=demo.SEED)
     made.set_defaults(needs_home=False)
@@ -313,8 +301,6 @@ def _parser() -> _Parser:
         sub.set_defaults(**defaults)
         return sub
 
-    bring = task("import", _tasks_import, "read tasks from the notes; a dry run unless --apply")
-    bring.add_argument("--apply", action="store_true", help="create what the dry run listed")
     add = task("add", _tasks_add, "add a task; it is for today unless --on says otherwise")
     add.add_argument("text", nargs="+", metavar="TEXT")
     add.add_argument("--area", choices=store.AREAS, required=True)

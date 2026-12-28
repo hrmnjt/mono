@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 
 from mono.core import db
-from mono.tasks import importer, log, store
+from mono.tasks import log, store
 from mono.web import app as web
 from tests.conftest import TODAY, Client
 from tests.test_leaks import assert_clean
@@ -128,14 +128,14 @@ def test_an_edit_reached_from_the_log_returns_to_it(client, conn):
 
 
 def test_an_import_is_one_decision_shown_folded(demo, client):
-    home, _ = demo
-    with db.session(home) as conn:
-        made = importer.apply(conn, importer.plan(conn, importer.settings(home)))
-    page = Client(web.create_app(home)).get("/log").text
-    imported = groups(page)[0]
-    assert f"by an import from the notes {made} changes Show all {made}" in imported
+    with db.session(demo) as conn:
+        count = "SELECT count(*) FROM changes WHERE source = 'import'"
+        made = conn.execute(count).fetchone()[0]
+    page = Client(web.create_app(demo)).get("/log").text
+    imported = groups(page)[-1]  # the oldest decision in the invented data
+    assert f"by an import {made} changes Show all {made}" in imported
     assert made > log.FOLD and page.count("<details>") == 1  # nothing else on it is folded
-    assert re.search(r"came from: daily/\d{8}\.md:\d+", imported)
+    assert "came from: import" in imported
 
 
 def test_a_page_ends_between_two_decisions_and_the_next_goes_further_back(

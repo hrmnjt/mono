@@ -47,7 +47,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         ) STRICT
         """,
         "CREATE INDEX tasks_by_status ON tasks (status)",
-        # A line in the notes is imported once.
+        # From when tasks were read out of notes: a line came in once.
         """
         CREATE UNIQUE INDEX tasks_by_source_key ON tasks (source_key)
         WHERE source_key IS NOT NULL AND status != 'void'

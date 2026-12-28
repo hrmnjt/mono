@@ -33,14 +33,12 @@ keep private information away from models and out of version control.
 - **A data home inside a git work tree is refused,** and `.gitignore` refuses
   databases, backups and exports. That is how real data would get committed.
 - **Invented data comes from `mono.demo`.** It is seeded, and holds every
-  shape the importer and the pages have to cope with. A new shape is one
-  function in `CASES`.
+  shape the pages have to cope with. A new shape is one function in `CASES`.
 - **Errors carry no values.** `SafeError` takes a fixed message, and its
   facts are whole numbers and task ids. The command line and the web app
   catch everything and show that summary. The full detail goes to
   `detail.log` in the data home, which `mono report` never reads.
-- **`mono report` gives counts and masked shapes.** A mask turns every letter
-  into `x` and every digit into `9`.
+- **`mono report` gives counts and shapes,** and never what a task says.
 - **The line printed for each request is mono's own:** the route as the code
   wrote its pattern, the status and the time taken. uvicorn's access log is
   off, because a raw request line can carry task text.
@@ -91,33 +89,6 @@ keep private information away from models and out of version control.
   exactly.
 - **The date arithmetic is mono's own,** and is checked against `dateutil` in
   the tests.
-
-## Bringing tasks in from notes
-
-- **The importer reads the Obsidian Tasks emoji format** and never writes to
-  the notes. Like that plugin, it peels fields, tags and block links off the
-  end of a line.
-- **`mono tasks import` is a dry run,** and `--apply` creates what the dry run
-  showed. Running it twice changes nothing.
-- **`📅` becomes `do_on`, never `deadline`.** In these notes it only ever
-  meant "show me this that day".
-- **`[ ]` is imported and `[x]` is skipped.** Any other mark, a date that
-  does not exist, and a field followed by more text are listed as unread, by
-  file and line number. Priorities and the other dates are dropped and
-  counted.
-- **A line is recognised by its file and its content,** not by its line
-  number or its checkbox, so moving or ticking it does not change what it is.
-- **After import, mono is where a task changes.** A later import never
-  updates an imported task. It lists lines that were ticked, edited or
-  removed in the notes, and does nothing about them. A line whose text was
-  edited in place is matched when more than half its words are the same.
-  That errs towards importing: a rewritten line may come in as a second task,
-  which shows and can be dropped.
-- **A repeat phrase mono does not know does not block the import.** The task
-  comes in without a rule, the phrase is kept beside it, and the report lists
-  the line.
-- **A daily folder that is not there stops the import.** Reading nothing would
-  look as if every imported line had been deleted.
 
 ## The pages
 
@@ -191,6 +162,13 @@ keep private information away from models and out of version control.
 - **The Taskwarrior export,** the same day. It kept a door open that nothing
   went through. mono's own export is the way out.
 - **`mono dev real`,** which served a copy of real data from a checkout.
+- **The importer,** on 2026-12-28. It read tasks out of Markdown notes in the
+  Obsidian Tasks emoji format, with a dry run first, and recognised a line it
+  had brought in before. The owner will bring their tasks in once, in bulk,
+  and that needs nothing kept in the app. The last commit that had it is
+  `3ef226a`. The store still takes many tasks as one decision, which one
+  undo takes back. It also keeps the two columns only the importer filled,
+  `source_key` and `repeat_phrase`, because every change log names them.
 - **`install.sh` and the shell launcher it wrote,** on 2026-12-28. They
   cloned `main`, built an environment and answered `mono update` and
   `mono dev`. uv does the first two for any Python program, and the app

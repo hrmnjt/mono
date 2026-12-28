@@ -24,9 +24,8 @@ def table(conn, name: str) -> list[tuple]:
 
 @pytest.fixture
 def lived_in(demo, run, monkeypatch):
-    """The demo home after an import and a few weeks of every kind of decision."""
-    home, _ = demo
-    run("tasks", "import", "--apply", home=home)
+    """The demo home after a few weeks of every kind of decision."""
+    home = demo
     rng = random.Random(7)
     with db.session(home) as conn:
         store.add(conn, "Ring Zoë about the “flat” 🚲 [[lease]] <b>&amp;", "personal", WEB)
@@ -156,8 +155,7 @@ def damaged(data: dict, how: str) -> object:
      "a missing change", "no log at all"],
 )  # fmt: skip
 def test_a_damaged_export_restores_nothing_and_shows_no_data(demo, run, tmp_path, how):
-    home, _ = demo
-    run("tasks", "import", "--apply", home=home)
+    home = demo
     with db.session(home) as conn:
         file = tmp_path / "damaged.json"
         file.write_text(json.dumps(damaged(export.full(conn), how)))
@@ -172,8 +170,7 @@ def test_a_damaged_export_restores_nothing_and_shows_no_data(demo, run, tmp_path
 
 
 def test_an_export_from_when_mono_tracked_time_restores_without_the_time(demo, run, tmp_path):
-    home, _ = demo
-    run("tasks", "import", "--apply", home=home)
+    home = demo
     with db.session(home) as conn:
         data = export.full(conn) | {"version": 2, "time": [{"task_id": "x", "start": "y"}]}
     (tmp_path / "older.json").write_text(json.dumps(data))

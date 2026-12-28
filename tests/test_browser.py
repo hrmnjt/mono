@@ -23,7 +23,6 @@ from types import SimpleNamespace
 import pytest
 
 from mono.core import db
-from mono.tasks import importer
 from mono.web import app as web
 from tests.conftest import TODAY
 
@@ -78,10 +77,8 @@ class Late:
 
 @pytest.fixture
 def site(demo):
-    """The real server, on a free loopback port, with the demo's tasks imported."""
-    home, _ = demo
-    with db.session(home) as conn:
-        importer.apply(conn, importer.plan(conn, importer.settings(home)))
+    """The real server, on a free loopback port, on the invented data."""
+    home = demo
     server = web.server(home, port=0)
     late = server.config.app = Late(server.config.app)
     thread = threading.Thread(target=server.run, daemon=True)
@@ -441,15 +438,17 @@ def test_a_row_the_app_keeps_in_the_list_comes_back(page):
 
 
 def test_an_answer_that_is_not_done_is_shown_as_the_page_it_is(page, demo, errors):
-    with db.session(demo[0]) as conn:
+    done = "SELECT COUNT(*) FROM tasks WHERE status = 'done'"
+    with db.session(demo) as conn:
+        before = conn.execute(done).fetchone()[0]
         conn.execute("ALTER TABLE tasks RENAME COLUMN text TO body")  # every write now fails
     page.keyboard.press("d")
     page.keyboard.press("d")
     expect(page.locator("main.error")).to_contain_text("unexpected")
     expect(page.locator("main.error")).to_contain_text("mono report")
     caught_up(page)
-    with db.session(demo[0]) as conn:
-        assert conn.execute("SELECT COUNT(*) FROM tasks WHERE status = 'done'").fetchone()[0] == 1
+    with db.session(demo) as conn:
+        assert conn.execute(done).fetchone()[0] == before  # and nothing was closed
     assert errors and all(error.startswith(ITS_OWN_NOTE) for error in errors)  # the 500
     errors.clear()
 
@@ -623,7 +622,7 @@ def test_the_audit_log_shows_what_a_key_decided_and_leads_to_the_task(page):
     expect(latest.locator(".by")).to_have_text("in the pages")
     expect(latest.locator(".entries li").first).to_contain_text(f"done {text}")
     expect(latest.locator(".field").first).to_have_text("status: open → done")
-    folded = page.locator(".log details")  # the import that made the demo's tasks
+    folded = page.locator(".log details")  # the backlog, which came in as one decision
     expect(folded.locator(".entries")).to_be_hidden()
     folded.locator("summary").click()
     expect(folded.locator(".entries li").first).to_be_visible()

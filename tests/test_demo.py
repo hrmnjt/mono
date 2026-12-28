@@ -1,6 +1,5 @@
-"""The demo generator: seeded, complete, and shaped like the real notes are said to be."""
+"""The demo generator: seeded, and with a row for every page."""
 
-import hashlib
 import os
 import tempfile
 from pathlib import Path
@@ -11,24 +10,23 @@ from mono import demo as generator
 from mono.core import db
 from mono.core.home import in_git_work_tree
 from mono.core.safe import SafeError
-from mono.tasks import importer, store
+from mono.tasks import store
 from tests.conftest import TODAY
 
 
-def contents(folder: Path) -> dict[str, str]:
-    return {
-        str(path.relative_to(folder)): hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in sorted(folder.rglob("*.md"))
-    }
+def tasks(home: Path) -> list[tuple]:
+    """What every task says, without the ids, which are new each time."""
+    with db.session(home) as conn:
+        rows = conn.execute("SELECT text, area, status, do_on, tags FROM tasks ORDER BY rowid")
+        return [tuple(row) for row in rows]
 
 
-def test_the_same_seed_and_day_write_the_same_notes(tmp_path):
-    _, first = generator.build(tmp_path / "a", seed=7, today=TODAY)
-    _, again = generator.build(tmp_path / "b", seed=7, today=TODAY)
-    _, other = generator.build(tmp_path / "c", seed=8, today=TODAY)
-    assert contents(first) == contents(again)
-    assert contents(first) != contents(other)
-    assert len(contents(first)) == generator.DAYS + 2
+def test_the_same_seed_and_day_make_the_same_tasks(tmp_path):
+    first = generator.build(tmp_path / "a", seed=7, today=TODAY)
+    again = generator.build(tmp_path / "b", seed=7, today=TODAY)
+    other = generator.build(tmp_path / "c", seed=8, today=TODAY)
+    assert tasks(first) == tasks(again)
+    assert tasks(first) != tasks(other)
 
 
 def test_demo_data_is_refused_inside_a_work_tree_and_in_a_used_folder(tmp_path, run):
@@ -40,30 +38,26 @@ def test_demo_data_is_refused_inside_a_work_tree_and_in_a_used_folder(tmp_path, 
     (tmp_path / "used").mkdir()
     (tmp_path / "used" / "something").write_text("x")
     assert run("demo", tmp_path / "used").code == 2
+    assert run("demo", tmp_path / "home").code == 0
+    assert run("demo", tmp_path / "home").code == 2  # nor into a data home that is there
 
 
 def test_the_command_says_what_to_do_next(tmp_path, run):
     result = run("demo", tmp_path / "demo", "--seed", "3")
     assert result.code == 0
-    assert f"export MONO_HOME={tmp_path / 'demo' / 'home'}" in result.out
-    assert "mono tasks import --apply" in result.out
-    assert run("doctor", home=tmp_path / "demo" / "home").code == 0
+    assert f"export MONO_HOME={tmp_path / 'demo'}" in result.out and "mono serve" in result.out
+    assert run("doctor", home=tmp_path / "demo").code == 0
 
 
 def test_every_marker_is_planted_where_real_data_would_be(demo):
-    home, notes = demo
-    text = "\n".join(path.read_text() for path in notes.rglob("*.md"))
-    for marker in (generator.MARK_TEXT, generator.MARK_LINE, generator.MARK_TAG,
-                   generator.MARK_PHRASE):  # fmt: skip
-        assert marker in text
-    assert generator.MARK_FILE in (home / "config.toml").read_text()
-    assert (notes / "lists" / f"{generator.MARK_FILE}.md").is_file()
+    with db.session(demo) as conn:
+        texts = " ".join(row["text"] for row in conn.execute("SELECT text FROM tasks"))
+        tags = " ".join(row["tags"] for row in conn.execute("SELECT tags FROM tasks"))
+    assert generator.MARK_TEXT in texts and generator.MARK_TAG in tags
 
 
-def test_every_page_has_something_on_it_after_the_import(demo, run):
-    home, _ = demo
-    run("tasks", "import", "--apply", home=home)
-    with db.session(home) as conn:
+def test_every_page_has_something_on_it(demo, run):
+    with db.session(demo) as conn:
         found = store.lists(conn, TODAY)
         assert all(found[name] for name in store.LISTS)
         assert {task.status for task in store.closed(conn, TODAY)} == {"done", "dropped"}
@@ -74,46 +68,33 @@ def test_every_page_has_something_on_it_after_the_import(demo, run):
             if store.deadline_in(t, TODAY) is not None
         ]
         assert len(soon) == 2
-    assert run("doctor", home=home).code == 0
+        repeating = [t for name in store.LISTS for t in found[name] if t.repeat]
+        assert len(repeating) == len(generator.REPEATS) + 1  # one open task for each series
+        backlog = "SELECT count(*) FROM changes WHERE source = 'import'"
+        assert conn.execute(backlog).fetchone()[0] > 40  # it came in as one decision
+        groups = "SELECT count(DISTINCT grp) FROM changes WHERE source = 'import'"
+        assert conn.execute(groups).fetchone()[0] == 1
+    assert run("doctor", home=demo).code == 0
 
 
 # --- the cases: each shape that is there whatever the seed, by name ----------------------
 
 
-def planted(case) -> generator.Demo:
-    """What one case plants."""
-    demo = generator.Demo(TODAY)
-    case(demo)
-    return demo
-
-
 @pytest.mark.parametrize("case", generator.CASES, ids=lambda case: case.__name__)
-def test_every_case_builds_and_imports_by_itself(tmp_path, run, case):
-    asked = planted(case)
-    assert asked.notes or asked.tasks, "a case plants a line in the notes or a task in mono"
+def test_every_case_builds_by_itself(tmp_path, run, case):
+    asked = generator.Demo(TODAY)
+    case(asked)
+    assert asked.backlog or asked.tasks, "a case plants a task in the backlog or in mono itself"
     assert (case.__doc__ or "").strip(), "a case says in its docstring what the shape is"
-    home, notes = generator.build(tmp_path / "demo", seed=1, today=TODAY, cases=(case,))
-    for ago, lines in asked.notes.items():  # each line is in the note for its day, as written
-        note = notes / "daily" / f"{asked.day(-ago):%Y%m%d}.md"
-        assert note.read_bytes().decode().splitlines()[-len(lines) :] == lines
-    assert run("tasks", "import", "--apply", home=home).code == 0
+    home = generator.build(tmp_path / "demo", seed=1, today=TODAY, cases=(case,))
     assert run("doctor", home=home).code == 0
     with db.session(home) as conn:
         texts = {row["text"] for row in conn.execute("SELECT text FROM tasks")}
-        assert {text for text, *_ in asked.tasks} <= texts
+        assert {new["text"] for new in asked.backlog} | {text for text, *_ in asked.tasks} <= texts
         assert db.sound(conn)
-    assert run("tasks", "import", home=home).code == 0  # and a second import reads it again
 
 
-def test_a_case_cannot_plant_into_a_note_the_demo_does_not_write():
-    demo = generator.Demo(TODAY)
-    for ago in (-1, generator.DAYS):
-        with pytest.raises(SafeError, match="does not write"):
-            demo.note(ago, "- [ ] Too far away #work")
-    demo.note(generator.DAYS - 1, "- [ ] The oldest note #work")
-
-
-# --- kept ready for the development tool: the same data, in a temp folder, imported -------
+# --- kept ready for the development tool: the same data, in a temp folder ---------------
 
 
 def open_tasks(home: Path) -> int:
@@ -121,14 +102,12 @@ def open_tasks(home: Path) -> int:
         return sum(len(found) for found in store.lists(conn, TODAY).values())
 
 
-def test_ready_builds_and_imports_in_one_step(tmp_path, run):
+def test_ready_builds_the_folder_as_a_data_home(tmp_path, run):
     folder = tmp_path / "scratch"
-    home, did = generator.ready(folder, generator.SEED, TODAY)
-    assert (home, did) == (folder / "home", "built")
-    with db.session(home) as conn:  # the notes are in: every list has a row
-        assert all(store.lists(conn, TODAY).values())
-        assert conn.execute("SELECT count(*) FROM changes WHERE source = 'import'").fetchone()[0]
-    assert run("doctor", home=home).code == 0
+    assert generator.ready(folder, generator.SEED, TODAY) == (folder, "built")
+    with db.session(folder) as conn:
+        assert all(store.lists(conn, TODAY).values())  # every list has a row
+    assert run("doctor", home=folder).code == 0
 
 
 def test_what_was_changed_is_kept_until_it_is_reset(tmp_path, run):
@@ -163,10 +142,10 @@ def test_a_folder_that_is_not_its_owners_is_left_alone(tmp_path, monkeypatch):
 
 
 def test_a_build_that_stops_part_way_leaves_nothing_behind(tmp_path, monkeypatch):
-    def stop(conn, planned):
+    def stop(*asked, **how):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(importer, "apply", stop)
+    monkeypatch.setattr(store, "add", stop)
     with pytest.raises(KeyboardInterrupt):
         generator.ready(tmp_path / "scratch", generator.SEED, TODAY)
     assert not (tmp_path / "scratch").exists()
