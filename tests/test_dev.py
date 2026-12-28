@@ -247,14 +247,14 @@ def test_one_run_builds_the_data_says_where_it_is_and_serves_this_checkout(
     assert (how["host"], how["port"]) == ("127.0.0.1", 8456)
     assert how["reload_dirs"] == [str(checkout.ROOT / "src/mono")]
     assert (checkout.ROOT / "src/mono/dev/app.py").is_file()  # the code this test is run from
-    with db.session(scratch / "home") as conn:
-        assert all(store.lists(conn, TODAY).values())  # the notes are in: every list has a row
+    with db.session(scratch) as conn:
+        assert all(store.lists(conn, TODAY).values())  # every list has a row
         make(conn, "Sharpen the pencils")
-    before = open_tasks(scratch / "home")
+    before = open_tasks(scratch)
 
     # What uvicorn then asks for, each time the code changes: the data as it was left.
-    assert dev.create().home == scratch / "home"
-    assert open_tasks(scratch / "home") == before and capsys.readouterr().out == ""
+    assert dev.create().home == scratch
+    assert open_tasks(scratch) == before and capsys.readouterr().out == ""
 
 
 def test_data_this_code_cannot_open_is_built_again_with_a_line_saying_so(made, capsys):
@@ -275,7 +275,7 @@ def test_it_never_reads_a_data_home_that_is_named_or_the_default_one(
     monkeypatch.setenv("MONO_HOME", str(home))
     assert run("dev", "--port", "8456").code == 0
     assert run("dev", "--port", "8456", home=home).code == 0  # --home is not listened to
-    assert dev.create().home == scratch / "home"
+    assert dev.create().home == scratch
     assert kept == {path.name: path.read_bytes() for path in home.iterdir() if path.is_file()}
     assert not (nobody_s_home / ".local").exists()
 

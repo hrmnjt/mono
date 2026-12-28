@@ -56,7 +56,7 @@ def serve(asked: int | None) -> int:
     """Serve this checkout until Ctrl+C."""
     port = choose(asked)
     home, did = app.invented()
-    print(f"{app.BUILT[did]}: {home.parent}")
+    print(f"{app.BUILT[did]}: {home}")
     print(f"Comments made on the pages are kept in {checkout.ROOT / checkout.SCRATCH / app.FILE}")
     print(f"This checkout, with Ctrl+C to stop it: http://{web.HOST}:{port}/", flush=True)
     uvicorn.run(

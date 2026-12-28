@@ -44,11 +44,11 @@ Suggested: keep the focus in the add box after every task, and with the
 switch on all start the box on the area that was chosen last. Adding a task
 as done, and a key for tomorrow, when they are missed.
 
-## Whether the import still earns its size
+## The one bulk import
 
-Recognising a line that was imported before, after it was moved, ticked or
-edited in the notes, is the largest part of the importer and of its tests.
-It matters only if tasks are imported from the notes more than once.
+The importer was removed on 2026-12-28. The owner will bring their tasks in
+from their notes once, and has not said when.
 
-Suggested: keep it until the owner has imported their notes. If that turns
-out to be done once, cut it down to "skip what was imported before".
+Suggested: when they ask, a script for that one run, started from the parser
+in commit `3ef226a` and tried on invented notes. It writes the tasks as one
+decision, so one undo takes them back. It is not kept in the app afterwards.

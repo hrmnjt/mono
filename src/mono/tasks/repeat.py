@@ -1,4 +1,4 @@
-"""Repeating tasks: the phrases the notes use, a small rule, and the date after a date.
+"""Repeating tasks: the phrases a rule is typed in, a small rule, and the date after a date.
 
 A rule is one of
     {"every": "day"}

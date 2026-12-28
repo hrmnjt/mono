@@ -11,8 +11,6 @@ decide about every task that has gone stale.
 - **Repeating tasks never pile up.** Closing one creates the next.
 - **Every change is logged and can be undone.** Nothing is ever deleted, and
   the Audit log page shows every change.
-- **Tasks come in from Markdown notes.** mono reads them and never writes to
-  them.
 
 Your data stays in one folder on your machine. The app listens on `127.0.0.1`
 only, sends nothing anywhere, and loads nothing from another host.
@@ -55,23 +53,6 @@ the repeat box of its open task, then drop the task.
 
 `mono` alone lists every command.
 
-## Bring tasks in from notes
-
-mono reads task lines written in the Obsidian Tasks emoji format.
-
-1. **Say where the notes are,** in `config.toml` in the data home. Every
-   setting there has a comment.
-2. **Check:** `mono doctor`.
-3. **Do the dry run:** `mono tasks import`. It writes nothing. It lists every
-   task it would create, and every line it could not read, by file and line
-   number with the reason.
-4. **Import:** `mono tasks import --apply` creates what the dry run showed.
-   `mono tasks undo` straight afterwards takes all of it back.
-
-From then on mono is where tasks change. Running the import again creates
-only lines it has not seen. `📅` becomes the day a task comes up, never a
-deadline.
-
 ## Backups
 
 `mono backup` makes a copy of the store in `backups/` in the data home and
@@ -105,7 +86,7 @@ goes to `detail.log` in the data home, which can contain your data and is for
 you alone.
 
 To ask for help, run these and paste what they print. They hold counts and
-masked shapes, never what a task says:
+shapes, never what a task says:
 
 ```sh
 mono doctor

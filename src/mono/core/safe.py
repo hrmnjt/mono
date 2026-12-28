@@ -9,7 +9,6 @@ nowhere else.
 import json
 import re
 import traceback
-import unicodedata
 from pathlib import Path
 
 from mono.core import clock
@@ -45,24 +44,6 @@ class SafeError(Exception):
         if not self.facts:
             return self.message
         return f"{self.message} ({', '.join(f'{k} {v}' for k, v in self.facts.items())})"
-
-
-def mask(text: str) -> str:
-    """A masked sample: every letter becomes x and every digit 9.
-
-    Punctuation, emoji, spacing and length are kept. Combining marks count as
-    letters, because in many scripts they carry the vowels.
-    """
-    out = []
-    for char in text:
-        kind = unicodedata.category(char)[0]
-        if kind == "L" or (kind == "M" and not 0xFE00 <= ord(char) <= 0xFE0F):
-            out.append("x")
-        elif kind == "N":
-            out.append("9")
-        else:
-            out.append(char)
-    return "".join(out)
 
 
 def frames(exc: BaseException) -> list[str]:

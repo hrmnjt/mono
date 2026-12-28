@@ -13,7 +13,7 @@ from mono.core import clock
 from mono.tasks import repeat as repeats
 from mono.tasks import store
 
-FOLD = 12  # a decision that changed more tasks than this is shown folded: an import
+FOLD = 12  # a decision that changed more tasks than this is shown folded: a bulk import
 DID = {  # a change's kind, in words
     "create": "added",
     "edit": "changed",
@@ -29,7 +29,7 @@ DID = {  # a change's kind, in words
 BY = {  # where a change came from, in words
     "user:web": "in the pages",
     "user:cli": "on the command line",
-    "import": "by an import from the notes",
+    "import": "by an import",
     "rule": "by a repeat rule",
 }
 NAMES = {  # a task's fields, as a reader would name them
@@ -91,9 +91,6 @@ def shown(field: str, value) -> str:
             return repeats.phrase(json.loads(value))
         if field == "tags":
             return ", ".join(json.loads(value)) or "none"
-        if field == "source":  # a line in the notes, for a task that an import made
-            origin = json.loads(value)
-            return f"{origin['file']}:{origin['line']}"
     except (ValueError, TypeError, KeyError, AttributeError):
         pass  # a log put back from an export can hold what this mono did not write
     return str(value)[:8] if field == "series" else str(value)

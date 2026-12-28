@@ -9,13 +9,15 @@ from datetime import date, timedelta
 from typing import NamedTuple
 
 from mono.core import clock, db
-from mono.core.safe import SafeError, mask
+from mono.core.safe import SafeError
 from mono.tasks import repeat as repeats
 
 AREAS = ("work", "personal")
 LISTS = ("comb", "today", "later", "someday")
 DEADLINE_SOON = 7  # a deadline this many days away, or past, is shown everywhere
 CLOSED_FOR = 14  # days a closed task stays on the Recently closed page
+# `repeat_phrase` and `source_key` are from when tasks were read out of notes. Nothing
+# writes them now. They stay because every store's change log names them.
 FIELDS = (
     "text", "area", "status", "do_on", "parked", "deadline", "repeat", "repeat_phrase",
     "series", "tags", "source", "source_key", "closed_on",
@@ -337,7 +339,7 @@ def edit(
     if repeat is not None and typed.lower() != repeat_phrase(task).lower():
         if typed:  # a new rule; a phrase that leaves the day open takes it from do_on
             rule = repeats.parse(typed, task.do_on)
-            changed |= {"repeat": rule, "repeat_phrase": None, "series": task.series or new_id()}
+            changed |= {"repeat": rule, "series": task.series or new_id()}
         else:  # the way to end a series: remove the rule, then drop the task
             changed |= {"repeat": None}
     write(conn, [(task.id, "edit", changed)], source)
@@ -522,22 +524,16 @@ def section(home, conn) -> list[str]:
     lengths = sorted(row[0] for row in conn.execute("SELECT length(text) FROM tasks"))
     shape = f"{lengths[0]}/{lengths[len(lengths) // 2]}/{lengths[-1]}" if lengths else "none"
     still_open = "WHERE status = 'open'"
-    kept = conn.execute(
-        f"SELECT id, repeat_phrase FROM tasks {still_open} AND repeat_phrase IS NOT NULL"
-    )
     return [
         f"by status: {grouped('tasks', 'status')}",
         f"open by area: {grouped('tasks', 'area', still_open)}",
         "open by list: " + ", ".join(f"{name} {len(in_lists[name])}" for name in LISTS),
         f"open with a deadline: {count('deadline', where=still_open)}, "
-        f"with a repeat rule: {count('repeat', where=still_open)}, "
-        f"with a repeat phrase kept: {count('repeat_phrase', where=still_open)}",
+        f"with a repeat rule: {count('repeat', where=still_open)}",
         f"text length min/median/max: {shape}",
         f"changes by kind: {grouped('changes', 'kind')}",
         f"changes by source: {grouped('changes', 'source')}",
         f"groups: {count('DISTINCT grp', 'changes')}, "
         f"undone: {count('DISTINCT undoes', 'changes', "WHERE kind = 'undo'")}, "
         f"put back by redo: {count('DISTINCT undoes', 'changes', "WHERE kind = 'redo'")}",
-        "repeat phrases kept without a rule, masked:",
-        *(f"  task {row['id'][:8]}: {mask(row['repeat_phrase'])}" for row in kept),
     ]
