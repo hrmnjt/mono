@@ -1,22 +1,22 @@
-<div class="sheet{% if query %} finding{% endif %}">
+<div class="daybook{% if query %} finding{% endif %}">
   {% if query %}
   <p class="found">
-    Showing only <b>{{ query }}</b>: {{ total_shown|plural('line') }}.
-    <button type="button" data-do="clear"><kbd>Esc</kbd> show everything</button>
+    <span>Showing only <b>{{ query }}</b> · {{ total_shown|plural('line') }}</span>
+    <button type="button" class="btn" data-variant="ghost" data-size="xs" data-do="clear"><kbd class="kbd">Esc</kbd> show everything</button>
   </p>
   {% endif %}
 
   {% if pick %}
-  <section class="place today" id="day">
+  <section class="place place-today" id="day">
     <h2 class="dayhead">
       <span class="d">{{ pick|say_long }}</span>
       <span class="rel">{{ pick|say_in(today) }}</span>
       <span class="n">{% if total_shown %}{{ total_shown|plural('line') }}{% endif %}</span>
     </h2>
     <p class="found">
-      One day, from the map on the right.
-      <a class="plain-link" href="/" data-do="home"><kbd>g</kbd> back to today</a>
-      <span class="quiet"><kbd>[</kbd> <kbd>]</kbd> the day before, the day after</span>
+      <span>One day, from the map on the right.</span>
+      <a class="btn" data-variant="ghost" data-size="xs" href="/" data-do="home"><kbd class="kbd">g</kbd> back to today</a>
+      <span class="quiet"><kbd class="kbd">[</kbd> <kbd class="kbd">]</kbd> previous / next day</span>
     </p>
     {% if not total_shown %}
     <p class="quiet-note">Nothing on this day.</p>
@@ -45,7 +45,7 @@
   {% set done_count = sections.done_today|length %}
   {% set all_today = open_count + done_count %}
   {% set much = open_count > settings.full %}
-  <section class="place today" id="today">
+  <section class="place place-today" id="today">
     <h2 class="dayhead">
       <span class="d">Today</span>
       <span class="rel">{{ today|say_long }}</span>
@@ -93,7 +93,7 @@
   <section class="place maybe" id="maybe">
     <h3 class="dayhead">
       <span class="d">Maybe</span>
-      <span class="rel">everything else. What is passed over for {{ settings.life|plural('day') }} comes here by itself</span>
+      <span class="rel">everything else · passed over for {{ settings.life|plural('day') }} comes here</span>
       <span class="n">{% if sections.maybe %}{{ sections.maybe|length|plural('line') }}{% endif %}</span>
     </h3>
     {% if sections.maybe %}

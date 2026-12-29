@@ -9,128 +9,132 @@
   </div>
   <div id="say" class="say">
     <form id="say-form" method="post" action="/tasks">
-      <input id="say-box" name="line" type="text" value="{{ query }}" placeholder="/ find    n new line" autocomplete="off" spellcheck="false" aria-label="Find, or write a line">
-      <button type="submit" class="no-js-only">Add</button>
+      <input id="say-box" class="input" name="line" type="text" value="{{ query }}" placeholder="Find or add a task…" autocomplete="off" spellcheck="false" aria-label="Find, or write a line">
+      <span class="say-hints" aria-hidden="true"><kbd class="kbd">/</kbd> find <kbd class="kbd">n</kbd> new</span>
+      <button type="submit" class="btn no-js-only" data-size="sm">Add</button>
     </form>
-    <div id="say-panel" hidden>
+    <div id="say-panel" class="card" hidden>
       <div id="say-head"></div>
       <div id="say-reads" role="status"></div>
     </div>
   </div>
   <div class="tools">
-    <button type="button" class="plain" data-do="keys"><kbd>?</kbd> keys</button>
-    <button type="button" class="plain" data-do="settings"><kbd>,</kbd> settings</button>
-    <a class="plain" href="/log" data-do="log"><kbd>L</kbd> log</a>
+    <button type="button" class="btn" data-variant="ghost" data-size="sm" data-do="keys"><kbd class="kbd">?</kbd> keys</button>
+    <button type="button" class="btn" data-variant="ghost" data-size="sm" data-do="settings"><kbd class="kbd">,</kbd> settings</button>
+    <a class="btn" data-variant="ghost" data-size="sm" href="/log" data-do="log"><kbd class="kbd">L</kbd> log</a>
   </div>
 </header>
 
 {% include "_desk.html" %}
 
-<p id="unanswered" class="banner" role="alert" hidden>mono did not answer. Reload the page.</p>
+<p id="unanswered" class="alert banner" data-variant="destructive" role="alert" hidden>mono did not answer. Reload the page.</p>
 
-<dialog id="keys" aria-labelledby="keys-title">
-  <div class="dlg">
-    <header>
-      <h2 id="keys-title">Keys</h2>
-      <button type="button" class="plain" data-close><kbd>Esc</kbd> back to the page</button>
+<dialog id="keys" class="dialog mono-dialog mono-dialog-wide" aria-labelledby="keys-title">
+  <div>
+    <header class="dlg-head">
+      <h2 id="keys-title">Keyboard shortcuts</h2>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" data-close><kbd class="kbd">Esc</kbd> close</button>
     </header>
-    <div class="cols">
-      <section>
-        <h3>Move</h3>
-        <dl>
-          <div><dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>down, up</dd></div>
-          <div><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>the place before, the place after. With a day open: the day before, the day after</dd></div>
-          <div><dt><kbd>g</kbd></dt><dd>to today</dd></div>
-          <div><dt><kbd>m</kbd></dt><dd>to maybe</dd></div>
-          <div><dt><kbd>l</kbd> <kbd>h</kbd></dt><dd>open a task's steps, close them</dd></div>
-        </dl>
-      </section>
-      <section>
-        <h3>Decide</h3>
-        <dl>
-          <div><dt><kbd>t</kbd></dt><dd>today. On a line that has risen: still today, and it is fresh again</dd></div>
-          <div><dt><kbd>p</kbd></dt><dd>due: type the day it comes up, or <code>maybe</code></dd></div>
-          <div><dt><kbd>d</kbd></dt><dd>done. On a done line: reopen. On a step: tick</dd></div>
-          <div><dt><kbd>T</kbd></dt><dd>now: the one line boxed at the top</dd></div>
-        </dl>
-      </section>
-      <section>
-        <h3>Write</h3>
-        <dl>
-          <div><dt><kbd>n</kbd></dt><dd>a new line, in the bar at the top. Enter adds it and waits for the next</dd></div>
-          <div><dt><kbd>s</kbd></dt><dd>a step for this task</dd></div>
-          <div><dt><kbd>i</kbd></dt><dd>edit the line. Empty it to remove the task</dd></div>
-          <div><dt><kbd>u</kbd> <kbd>U</kbd></dt><dd>undo, and put back what undo took</dd></div>
-        </dl>
-      </section>
-      <section>
-        <h3>See</h3>
-        <dl>
-          <div><dt><kbd>/</kbd></dt><dd>find, in the same bar: words, <code>#tags</code>, or the number of a line. Enter keeps it</dd></div>
-          <div><dt><kbd>Tab</kbd></dt><dd>in the bar: from a new line to find, and back</dd></div>
-          <div><dt><kbd>Esc</kbd></dt><dd>leaves the bar. On the page: leaves a day, then shows everything again</dd></div>
-          <div><dt><kbd>?</kbd></dt><dd>these keys</dd></div>
-          <div><dt><kbd>,</kbd></dt><dd>the settings: the numbers of days, and feature flags</dd></div>
-          <div><dt><kbd>L</kbd></dt><dd>the audit log</dd></div>
-        </dl>
-      </section>
-    </div>
-    <h3>What a line can say</h3>
-    <dl class="says">
-      <div><dt>Book the flights &gt;fri</dt><dd>It comes up on Friday. Until then it is in later this week, or in maybe when Friday is past this week.</dd></div>
-      <div><dt>Renew the passport !12 mar</dt><dd>A hard date. It is named on the left as it comes near, rises to the top of today when it is close, and never leaves for maybe.</dd></div>
-      <div><dt>Water the plants &gt;sat every week</dt><dd>Done once, it comes back the next week with its steps unticked.</dd></div>
-      <div><dt>Learn to sail &gt;maybe</dt><dd>No day. It goes straight to maybe.</dd></div>
-      <div><dt>Call the bank #personal</dt><dd>A tag. A line can carry several, and find narrows by them.</dd></div>
-      <div><dt>- Find the old statement</dt><dd>A step of the task just added (or focused).</dd></div>
-      <div><dt>x Posted the notes</dt><dd>Something already done, logged for today.</dd></div>
-      <div><dt>today, tomorrow, fri, +3, 2w, 12 jan, mar, next week, weekend, eom</dt><dd>Days you can type after <code>&gt;</code>, after <code>!</code> and for <kbd>p</kbd>.</dd></div>
-    </dl>
+    <section class="dlg-body">
+      <div class="cols">
+        <section>
+          <h3>Move</h3>
+          <dl>
+            <div><dt><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd></dt><dd>down, up</dd></div>
+            <div><dt><kbd class="kbd">[</kbd> <kbd class="kbd">]</kbd></dt><dd>previous / next place (or day)</dd></div>
+            <div><dt><kbd class="kbd">g</kbd></dt><dd>to today</dd></div>
+            <div><dt><kbd class="kbd">m</kbd></dt><dd>to maybe</dd></div>
+            <div><dt><kbd class="kbd">l</kbd> <kbd class="kbd">h</kbd></dt><dd>open / close a task's steps</dd></div>
+          </dl>
+        </section>
+        <section>
+          <h3>Decide</h3>
+          <dl>
+            <div><dt><kbd class="kbd">t</kbd></dt><dd>today; on an aged line: still today, fresh again</dd></div>
+            <div><dt><kbd class="kbd">p</kbd></dt><dd>due: type a day or <code>maybe</code></dd></div>
+            <div><dt><kbd class="kbd">d</kbd></dt><dd>done, reopen, or tick a step</dd></div>
+            <div><dt><kbd class="kbd">T</kbd></dt><dd>now: pin to the top card</dd></div>
+          </dl>
+        </section>
+        <section>
+          <h3>Write</h3>
+          <dl>
+            <div><dt><kbd class="kbd">n</kbd></dt><dd>new line; Enter adds and waits for the next</dd></div>
+            <div><dt><kbd class="kbd">s</kbd></dt><dd>add a step to this task</dd></div>
+            <div><dt><kbd class="kbd">i</kbd></dt><dd>edit line; empty it to remove</dd></div>
+            <div><dt><kbd class="kbd">u</kbd> <kbd class="kbd">U</kbd></dt><dd>undo, redo</dd></div>
+          </dl>
+        </section>
+        <section>
+          <h3>See</h3>
+          <dl>
+            <div><dt><kbd class="kbd">/</kbd></dt><dd>find by words, <code>#tags</code>, or task number</dd></div>
+            <div><dt><kbd class="kbd">Tab</kbd></dt><dd>in bar: swap new line and find</dd></div>
+            <div><dt><kbd class="kbd">Esc</kbd></dt><dd>leave bar, day view, or filter</dd></div>
+            <div><dt><kbd class="kbd">?</kbd></dt><dd>these shortcuts</dd></div>
+            <div><dt><kbd class="kbd">,</kbd></dt><dd>settings and feature flags</dd></div>
+            <div><dt><kbd class="kbd">L</kbd></dt><dd>the audit log</dd></div>
+          </dl>
+        </section>
+      </div>
+      <h3>What a line can say</h3>
+      <dl class="says">
+        <div><dt>Book the flights &gt;fri</dt><dd>Comes up on Friday (Later this week, or Maybe when past this week).</dd></div>
+        <div><dt>Renew the passport !12 mar</dt><dd>A hard date. Named on the left as it nears, rises to the top, and never drifts to Maybe.</dd></div>
+        <div><dt>Water the plants &gt;sat every week</dt><dd>Repeats on completion with its steps unticked.</dd></div>
+        <div><dt>Learn to sail &gt;maybe</dt><dd>No day — goes straight to Maybe.</dd></div>
+        <div><dt>Call the bank #personal</dt><dd>Free-word tags; find narrows by them.</dd></div>
+        <div><dt>- Find the old statement</dt><dd>Adds a step to the task just added (or focused).</dd></div>
+        <div><dt>x Posted the notes</dt><dd>Logs something already done today.</dd></div>
+        <div><dt>today, tomorrow, fri, +3, 2w, 12 jan, mar, next week, weekend, eom</dt><dd>Natural days accepted after <code>&gt;</code>, <code>!</code>, and <kbd class="kbd">p</kbd>.</dd></div>
+      </dl>
+    </section>
   </div>
 </dialog>
 
-<dialog id="settings" aria-labelledby="settings-title">
-  <div class="dlg">
-    <header>
+<dialog id="settings" class="dialog mono-dialog" aria-labelledby="settings-title">
+  <div>
+    <header class="dlg-head">
       <h2 id="settings-title">Settings</h2>
-      <button type="button" class="plain" data-close><kbd>Esc</kbd> back to the page</button>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" data-close><kbd class="kbd">Esc</kbd> close</button>
     </header>
-    <h3>Days and numbers</h3>
-    <div id="set-list" class="sets">
-      {% for item in settings_spec %}
-      <label class="set">
-        <span>{{ item.name }}</span>
-        {% if item.choices %}
-        <select data-set="{{ item.key }}" name="{{ item.key }}">
-          {% for choice in item.choices %}
-          <option value="{{ loop.index0 }}"{% if settings[item.key] == loop.index0 %} selected{% endif %}>{{ choice }}</option>
-          {% endfor %}
-        </select>
-        {% else %}
-        <input type="number" inputmode="numeric" data-set="{{ item.key }}" name="{{ item.key }}" min="{{ item.min }}" max="{{ item.max }}" value="{{ settings[item.key] }}">
-        {% endif %}
-        <span>{% if item.unit %}{{ item.unit }} {% endif %}<span class="quiet">starts at {% if item.choices %}{{ item.choices[item.default] }}{% else %}{{ item.default }}{% endif %}</span></span>
-      </label>
-      {% endfor %}
-    </div>
-    <h3>Feature flags</h3>
-    <div id="flag-list" class="sets">
-      {% for item in flags_spec %}
-      <label class="set flag">
-        <input type="checkbox" data-flag="{{ item.key }}"{% if flags[item.key] %} checked{% endif %}>
-        <span>{{ item.name }}</span>
-        <span class="quiet">{{ item.says }}</span>
-      </label>
-      {% endfor %}
-    </div>
-    <p class="small">A flag turns a part of the page on or off without removing it. Adding one is one entry in <code>mono.tasks.settings.FLAGS</code>.</p>
-    <h3>Defaults</h3>
-    <div class="again">
-      <form method="post" action="/settings" class="inline-form">
-        <input type="hidden" name="reset" value="1">
-        <button type="submit" data-do="defaults">Put settings back to defaults</button>
-      </form>
-    </div>
+    <section class="dlg-body">
+      <h3>Days, numbers &amp; appearance</h3>
+      <div id="set-list" class="sets">
+        {% for item in settings_spec %}
+        <label class="set">
+          <span>{{ item.name }}</span>
+          {% if item.choices %}
+          <select class="select" data-set="{{ item.key }}" name="{{ item.key }}">
+            {% for choice in item.choices %}
+            <option value="{{ loop.index0 }}"{% if settings[item.key] == loop.index0 %} selected{% endif %}>{{ choice }}</option>
+            {% endfor %}
+          </select>
+          {% else %}
+          <input class="input" type="number" inputmode="numeric" data-set="{{ item.key }}" name="{{ item.key }}" min="{{ item.min }}" max="{{ item.max }}" value="{{ settings[item.key] }}">
+          {% endif %}
+          <span class="set-meta">{% if item.unit %}{{ item.unit }} · {% endif %}<span class="quiet">default {% if item.choices %}{{ item.choices[item.default] }}{% else %}{{ item.default }}{% endif %}</span></span>
+        </label>
+        {% endfor %}
+      </div>
+      <h3>Feature flags</h3>
+      <div id="flag-list" class="sets">
+        {% for item in flags_spec %}
+        <label class="set flag">
+          <input class="input" type="checkbox" role="switch" data-flag="{{ item.key }}"{% if flags[item.key] %} checked{% endif %}>
+          <span class="flag-name">{{ item.name }}</span>
+          <span class="quiet">{{ item.says }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <p class="small">Adding a feature flag is one entry in <code>mono.tasks.settings.FLAGS</code>.</p>
+      <div class="again">
+        <form method="post" action="/settings" class="inline-form">
+          <input type="hidden" name="reset" value="1">
+          <button type="submit" class="btn" data-variant="outline" data-size="sm" data-do="defaults">Put settings back to defaults</button>
+        </form>
+      </div>
+    </section>
   </div>
 </dialog>
 {% endblock %}

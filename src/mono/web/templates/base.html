@@ -1,11 +1,14 @@
 <!doctype html>
-<html lang="en" class="no-js{% if flags is defined %}{% for k, on in flags.items() %}{% if not on %} off-{{ k }}{% endif %}{% endfor %}{% endif %}">
+<html lang="en"
+  class="no-js{% if theme is defined and theme == 'dark' %} dark{% endif %}{% if flags is defined %}{% for k, on in flags.items() %}{% if not on %} off-{{ k }}{% endif %}{% endfor %}{% endif %}"
+  {% if theme is defined and theme %}data-theme="{{ theme }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="htmx-config" content='{"historyCacheSize": 0, "refreshOnHistoryMiss": true, "includeIndicatorStyles": false, "allowEval": false, "selfRequestsOnly": true, "scrollIntoViewOnBoost": false, "defaultSettleDelay": 0, "responseHandling": [{"code": "204", "swap": false}, {"code": ".*", "swap": true}]}'>
   <title>{% block title %}mono{% endblock %}</title>
   {% set v = static_version() %}
+  <link rel="stylesheet" href="/static/basecoat.min.css?v={{ v }}">
   <link rel="stylesheet" href="/static/app.css?v={{ v }}">
   <script src="/static/htmx.min.js?v={{ v }}" defer></script>
   <script src="/static/app.js?v={{ v }}" defer></script>

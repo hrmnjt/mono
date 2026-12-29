@@ -21,6 +21,7 @@ from tests.conftest import Client
 SRC = Path(web.__file__).parents[1]
 REPO = SRC.parents[1]
 HTMX_SHA256 = "d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717"
+BASECOAT_SHA256 = "9a833021fbf975c646535497515c0eb5d20fb0fefd957c7bd99720017a967cac"
 
 
 # --- the data home -----------------------------------------------------------------
@@ -314,7 +315,7 @@ def test_only_the_script_and_the_styles_are_kept_and_only_by_the_browser(client)
     page = client.get("/")
     assert page.headers["cache-control"] == "no-store"
     files = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
-    assert len(files) == 3
+    assert len(files) == 4
     for address in files:
         assert re.fullmatch(r"/static/[\w.]+\?v=[0-9a-f]+", address)
         kept = client.get(address)
@@ -350,6 +351,14 @@ def test_htmx_is_the_vendored_copy(client):
     packed = client.get(asked[1], headers={"accept-encoding": "gzip"})
     assert packed.headers["content-encoding"] == "gzip"
     assert hashlib.sha256(gzip.decompress(packed.body)).hexdigest() == HTMX_SHA256
+
+
+def test_basecoat_is_the_vendored_copy(client):
+    vendored = SRC / "web" / "static" / "basecoat.min.css"
+    assert hashlib.sha256(vendored.read_bytes()).hexdigest() == BASECOAT_SHA256
+    asked = re.search(r'href="(/static/basecoat\.min\.css\?v=[0-9a-f]+)"', client.get("/").text)
+    served = client.get(asked[1])
+    assert served.status == 200 and hashlib.sha256(served.body).hexdigest() == BASECOAT_SHA256
 
 
 def test_the_stock_docs_pages_are_off(client):

@@ -6,6 +6,23 @@
 
   document.documentElement.classList.remove("no-js");
 
+  // Sync Basecoat's `.dark` class from data-theme + OS preference across all pages.
+  const darkMedia = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+  function applyTheme(choice) {
+    const html = document.documentElement;
+    if (choice !== undefined) {
+      if (choice) html.setAttribute("data-theme", choice);
+      else html.removeAttribute("data-theme");
+    }
+    const mode = html.getAttribute("data-theme") || "";
+    const isDark = mode === "dark" || (!mode && Boolean(darkMedia && darkMedia.matches));
+    html.classList.toggle("dark", isDark);
+  }
+  applyTheme();
+  if (darkMedia && darkMedia.addEventListener) {
+    darkMedia.addEventListener("change", () => applyTheme());
+  }
+
   // ------------------------------------------------------------------ line parser
 
   const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -280,7 +297,7 @@
   const unansweredBox = $("unanswered");
 
   const PATIENCE = 20000;
-  const IDLE = "/ find    n new line";
+  const IDLE = "Find or add a task…";
   const TITLE = { edit: "Edit", due: "Due", step: "A step of" };
   const PLACEHOLDER = {
     new: "A line for today, or: Book the flights >fri #work",
@@ -398,7 +415,7 @@
     const at = box.scrollTop;
     const most = box.scrollHeight - high;
     const edge = pageScroll ? 0 : st.getBoundingClientRect().top;
-    for (const place of st.querySelectorAll(".sheet > .place:not(.today)")) {
+    for (const place of st.querySelectorAll(".daybook > .place:not(.place-today)")) {
       const top = place.getBoundingClientRect().top - edge + at;
       const from = Math.max(0, top - 0.85 * high);
       const to = Math.min(Math.max(top - 0.3 * high, from + 0.25 * high), most);
@@ -410,11 +427,15 @@
 
   function paintCal() {
     const c = cal();
-    if (!c) return;
-    for (const bar of c.querySelectorAll(".fill i[data-grow]")) {
-      bar.style.flexGrow = bar.dataset.grow || "0";
+    if (c) {
+      for (const bar of c.querySelectorAll(".fill i[data-grow]")) {
+        bar.style.flexGrow = bar.dataset.grow || "0";
+      }
+      markCal();
     }
-    markCal();
+    for (const fillEl of document.querySelectorAll(".mini-progress > span[data-pct]")) {
+      fillEl.style.width = `${fillEl.dataset.pct || 0}%`;
+    }
   }
 
   function markCal() {
@@ -535,7 +556,12 @@
       return;
     }
     const undoBtn = canUndo
-      ? el("button", { type: "button", "data-do": "undo" }, el("kbd", { text: "u" }), " undo")
+      ? el(
+          "button",
+          { type: "button", class: "btn", "data-variant": "ghost", "data-size": "xs", "data-do": "undo" },
+          el("kbd", { class: "kbd", text: "u" }),
+          " undo"
+        )
       : null;
     fill(box, el("span", { text }), undoBtn);
     box.hidden = false;
@@ -585,6 +611,7 @@
 
     pick = freshDesk.dataset.pick || "";
     span = Number(freshDesk.dataset.span || 0);
+    applyTheme(freshDesk.dataset.theme || "");
     applyFlags();
     applyOpenSteps();
     paintCal();
@@ -721,7 +748,7 @@
     const st = stream();
     if (!st) return 0;
     const active = Boolean(ask.words.length || ask.tags.length);
-    const sheetEl = st.querySelector(".sheet");
+    const sheetEl = st.querySelector(".daybook");
     if (sheetEl) sheetEl.classList.toggle("finding", active);
     let shown = 0;
     for (const li of st.querySelectorAll("li.task")) {
@@ -729,7 +756,7 @@
       li.hidden = !ok;
       if (ok) shown++;
     }
-    for (const b of document.querySelectorAll(".bubble")) {
+    for (const b of document.querySelectorAll(".up-item")) {
       const li = b.closest("li");
       if (li) li.hidden = active && !matchesNode(b, ask);
     }
@@ -871,17 +898,35 @@
   function drawSay(reading) {
     if (!mode) return;
     const tab = (kind, key, word) =>
-      el("button", { type: "button", "data-say": kind, "aria-pressed": String(mode.kind === kind) },
-        el("kbd", { text: key }), " " + word);
+      el(
+        "button",
+        {
+          type: "button",
+          class: "btn",
+          "data-variant": mode.kind === kind ? "primary" : "ghost",
+          "data-size": "xs",
+          "data-say": kind,
+          "aria-pressed": String(mode.kind === kind),
+        },
+        el("kbd", { class: "kbd", text: key }),
+        " " + word
+      );
     fill(
       sayHead,
       mode.taskId
         ? el("span", { class: "about", text: `${mode.stepId ? "Edit a step of" : TITLE[mode.kind]} \u00b7 ${mode.label}` })
-        : [tab("new", "n", "new line"), tab("find", "/", "find"), el("span", { class: "quiet", text: "Tab changes between them" })],
+        : [tab("new", "n", "new line"), tab("find", "/", "find"), el("span", { class: "quiet", text: "Tab switches" })],
       el("span", { class: "gap" }),
-      el("span", { class: "quiet" }, el("kbd", { text: "Esc" }), " back")
+      el("span", { class: "quiet" }, el("kbd", { class: "kbd", text: "Esc" }), " back")
     );
-    fill(sayReads, (reading || []).map(([text, kind]) => el("span", { class: kind || "quiet", text })));
+    fill(
+      sayReads,
+      (reading || []).map(([text, kind]) => {
+        if (kind === "chip red") return el("span", { class: "badge", "data-variant": "destructive", text });
+        if (kind === "chip") return el("span", { class: "badge", "data-variant": "secondary", text });
+        return el("span", { class: kind || "quiet", text });
+      })
+    );
   }
 
   function startBar(kind, value) {
@@ -1061,7 +1106,7 @@
         c.row.dataset.done = nextDone ? "1" : "0";
         c.row.classList.toggle("done", nextDone);
         const tickBtn = c.row.querySelector(".tick");
-        if (tickBtn) tickBtn.textContent = nextDone ? "[x]" : "[ ]";
+        if (tickBtn) tickBtn.setAttribute("aria-pressed", String(nextDone));
         enqueue(`/tasks/${c.taskId}/steps/${c.stepId}/toggle`, {}, { stay: false });
         return;
       }
@@ -1237,6 +1282,9 @@
       document.documentElement.classList.toggle(`off-${on.dataset.flag}`, !on.checked);
       enqueue("/settings", { flag: on.dataset.flag, on: on.checked ? "1" : "0" }, { stay: true });
     } else if (on.dataset.set) {
+      if (on.dataset.set === "theme") {
+        applyTheme(["", "light", "dark"][Number(on.value)] || "");
+      }
       enqueue("/settings", { key: on.dataset.set, value: on.value }, { stay: true });
     }
   });

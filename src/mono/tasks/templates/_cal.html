@@ -1,9 +1,9 @@
 <div id="cal">
   <div class="cal-head">
     <span class="mon">Days</span>
-    <a class="cal-nav" href="/?span={{ cal.span - 1 }}{% if pick_iso %}&day={{ pick_iso }}{% endif %}" data-do="earlier" aria-label="A week earlier">‹</a>
-    <a class="cal-nav" href="/" data-do="home">today</a>
-    <a class="cal-nav" href="/?span={{ cal.span + 1 }}{% if pick_iso %}&day={{ pick_iso }}{% endif %}" data-do="later" aria-label="A week later">›</a>
+    <a class="btn cal-nav" data-variant="ghost" data-size="xs" href="/?span={{ cal.span - 1 }}{% if pick_iso %}&day={{ pick_iso }}{% endif %}" data-do="earlier" aria-label="A week earlier">‹</a>
+    <a class="btn cal-nav" data-variant="outline" data-size="xs" href="/" data-do="home">today</a>
+    <a class="btn cal-nav" data-variant="ghost" data-size="xs" href="/?span={{ cal.span + 1 }}{% if pick_iso %}&day={{ pick_iso }}{% endif %}" data-do="later" aria-label="A week later">›</a>
   </div>
   <div class="days names">
     {% for letter in cal.weekday_letters %}<span class="wd">{{ letter }}</span>{% endfor %}
@@ -50,5 +50,9 @@
     {% endfor %}
   </div>
 
-  <p class="legend">Tall week: strong shade done, faint open. Thin rows: stronger for more. ◆ hard date. Outlined: today.</p>
+  <p class="legend">
+    <span><i class="swatch done"></i>done</span>
+    <span><i class="swatch open"></i>open</span>
+    <span><i class="swatch-mark">◆</i>hard</span>
+  </p>
 </div>
