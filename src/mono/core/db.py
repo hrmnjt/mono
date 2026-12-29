@@ -107,6 +107,176 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     (  # 5: time tracking is gone. What was tracked is in the backup made before this update
         "DROP TABLE spans",
     ),
+    (  # 6: one page, three places — short numbers, tags replacing area, steps, ageing and seen days
+        """
+        CREATE TABLE tasks_new (
+            id            TEXT PRIMARY KEY,
+            num           INTEGER NOT NULL UNIQUE,
+            text          TEXT NOT NULL CHECK (length(text) > 0),
+            area          TEXT,
+            status        TEXT NOT NULL CHECK (status IN ('open', 'done', 'dropped', 'void')),
+            do_on         TEXT,
+            parked        INTEGER NOT NULL DEFAULT 0 CHECK (parked IN (0, 1)),
+            deadline      TEXT,
+            repeat        TEXT,
+            repeat_phrase TEXT,
+            series        TEXT,
+            tags          TEXT NOT NULL DEFAULT '[]',
+            steps         TEXT NOT NULL DEFAULT '[]',
+            touched_on    TEXT,
+            pinned        INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
+            parked_by     TEXT CHECK (parked_by IS NULL OR parked_by IN ('hand', 'itself')),
+            parked_on     TEXT,
+            source        TEXT NOT NULL DEFAULT 'manual',
+            source_key    TEXT,
+            closed_on     TEXT,
+            CHECK (parked = 0 OR do_on IS NULL),
+            CHECK ((status IN ('done', 'dropped')) = (closed_on IS NOT NULL))
+        ) STRICT
+        """,
+        """
+        INSERT INTO tasks_new (
+            id, num, text, area, status, do_on, parked, deadline, repeat, repeat_phrase,
+            series, tags, steps, touched_on, pinned, parked_by, parked_on,
+            source, source_key, closed_on
+        )
+        SELECT
+            t.id,
+            ROW_NUMBER() OVER (ORDER BY t.rowid),
+            t.text,
+            t.area,
+            t.status,
+            t.do_on,
+            t.parked,
+            t.deadline,
+            t.repeat,
+            t.repeat_phrase,
+            t.series,
+            CASE
+                WHEN t.area IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM json_each(t.tags) WHERE value = t.area
+                )
+                THEN json_insert(t.tags, '$[#]', t.area)
+                ELSE t.tags
+            END,
+            '[]',
+            COALESCE(
+                t.do_on,
+                (SELECT substr(MAX(c.at), 1, 10) FROM changes AS c WHERE c.task_id = t.id)
+            ),
+            0,
+            CASE WHEN t.parked = 1 THEN 'hand' ELSE NULL END,
+            CASE
+                WHEN t.parked = 1 THEN
+                    (SELECT substr(MAX(c.at), 1, 10) FROM changes AS c WHERE c.task_id = t.id)
+                ELSE NULL
+            END,
+            t.source,
+            t.source_key,
+            t.closed_on
+        FROM tasks AS t
+        """,
+        """
+        CREATE TABLE changes_tmp (
+            seq     INTEGER PRIMARY KEY AUTOINCREMENT,
+            at      TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            kind    TEXT NOT NULL,
+            before  TEXT,
+            after   TEXT NOT NULL,
+            source  TEXT NOT NULL,
+            grp     TEXT NOT NULL,
+            undoes  TEXT
+        ) STRICT
+        """,
+        """
+        INSERT INTO changes_tmp (seq, at, task_id, kind, before, after, source, grp, undoes)
+        SELECT seq, at, task_id, kind, before, after, source, grp, undoes FROM changes
+        """,
+        """
+        INSERT INTO changes_tmp (at, task_id, kind, before, after, source, grp, undoes)
+        SELECT
+            COALESCE(
+                (SELECT MAX(c.at) FROM changes AS c WHERE c.task_id = n.id),
+                strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')
+            ),
+            n.id,
+            'migrate',
+            json_object('tags', old.tags),
+            json_object(
+                'num', n.num,
+                'tags', n.tags,
+                'steps', n.steps,
+                'touched_on', n.touched_on,
+                'pinned', n.pinned,
+                'parked_by', n.parked_by,
+                'parked_on', n.parked_on
+            ),
+            'auto',
+            'migration-6',
+            NULL
+        FROM tasks_new AS n
+        JOIN tasks AS old ON old.id = n.id
+        ORDER BY n.num
+        """,
+        """
+        INSERT OR IGNORE INTO settings (key, value)
+        SELECT 'settle_comb', '1' WHERE EXISTS (SELECT 1 FROM tasks_new)
+        """,
+        "DELETE FROM settings WHERE key = 'area'",
+        "DROP TABLE changes",
+        "DROP TABLE tasks",
+        "ALTER TABLE tasks_new RENAME TO tasks",
+        "CREATE INDEX tasks_by_status ON tasks (status)",
+        """
+        CREATE UNIQUE INDEX tasks_by_source_key ON tasks (source_key)
+        WHERE source_key IS NOT NULL AND status != 'void'
+        """,
+        """
+        CREATE UNIQUE INDEX one_open_task_per_series ON tasks (series)
+        WHERE series IS NOT NULL AND status = 'open'
+        """,
+        """
+        CREATE UNIQUE INDEX one_pinned_task ON tasks ((pinned = 1))
+        WHERE pinned = 1 AND status = 'open'
+        """,
+        """
+        CREATE TRIGGER tasks_are_never_deleted BEFORE DELETE ON tasks
+        BEGIN SELECT RAISE(ABORT, 'tasks are never deleted'); END
+        """,
+        """
+        CREATE TABLE changes (
+            seq     INTEGER PRIMARY KEY AUTOINCREMENT,
+            at      TEXT NOT NULL,
+            task_id TEXT NOT NULL REFERENCES tasks (id),
+            kind    TEXT NOT NULL,
+            before  TEXT,
+            after   TEXT NOT NULL,
+            source  TEXT NOT NULL CHECK (
+                source IN ('user:web', 'user:cli', 'import', 'rule', 'auto')
+            ),
+            grp     TEXT NOT NULL,
+            undoes  TEXT
+        ) STRICT
+        """,
+        """
+        INSERT INTO changes (seq, at, task_id, kind, before, after, source, grp, undoes)
+        SELECT seq, at, task_id, kind, before, after, source, grp, undoes FROM changes_tmp
+        """,
+        "DROP TABLE changes_tmp",
+        "CREATE INDEX changes_by_task ON changes (task_id)",
+        "CREATE INDEX changes_by_group ON changes (grp)",
+        "CREATE INDEX changes_by_undoes ON changes (undoes) WHERE undoes IS NOT NULL",
+        """
+        CREATE TRIGGER changes_are_never_rewritten BEFORE UPDATE ON changes
+        BEGIN SELECT RAISE(ABORT, 'the change log is append-only'); END
+        """,
+        """
+        CREATE TRIGGER changes_are_never_removed BEFORE DELETE ON changes
+        BEGIN SELECT RAISE(ABORT, 'the change log is append-only'); END
+        """,
+        "CREATE TABLE seen_days (day TEXT PRIMARY KEY) STRICT",
+    ),
 )
 
 
