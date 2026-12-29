@@ -326,14 +326,21 @@ def test_settings_dialog_changes_numbers_and_feature_flags(page):
     page.reload()
     expect(page.locator("#left")).to_be_hidden()
 
-    # Turn it back on, and verify Recently closed & Audit log are reachable from Settings.
+    # Turn it back on, and verify Settings holds only settings/flags (no Audit log or Closed links).
     page.keyboard.press(",")
     dlg.locator('input[data-flag="bubbled"]').check()
     caught_up(page)
     expect(page.locator("#left")).to_be_visible()
-    expect(dlg.locator('a[href="/closed"]')).to_be_visible()
-    expect(dlg.locator('a[href="/log"]')).to_be_visible()
+    expect(dlg.locator('a[href="/log"]')).to_have_count(0)
+    expect(dlg.locator('a[href="/closed"]')).to_have_count(0)
     page.keyboard.press("Escape")
+
+    # `L` opens the standalone Audit log page directly, and `Esc` returns to the main page.
+    page.keyboard.press("L")
+    expect(page).to_have_url("/log")
+    expect(page.locator("main.log")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page).to_have_url("/")
 
 
 # --- bubbled up & calendar day view --------------------------------------------------

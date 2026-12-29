@@ -37,22 +37,6 @@
         {% endfor %}
       </p>
       {% endif %}
-      <div class="row-actions">
-        {% if not is_done %}
-        <form method="post" action="/tasks/{{ t.id }}/act" class="inline-form">
-          <button type="submit" name="action" value="today" data-do="today"><kbd>t</kbd> {% if row.place == 'today' and row.age > 0 %}still today{% else %}today{% endif %}</button>
-          <button type="button" data-do="due"><kbd>p</kbd> due</button>
-          <button type="submit" name="action" value="now" data-do="now"><kbd>T</kbd> now</button>
-          <button type="button" data-do="step"><kbd>s</kbd> step</button>
-          <a href="/tasks/{{ t.id }}/edit" data-do="edit"><kbd>i</kbd> edit</a>
-        </form>
-        {% else %}
-        <form method="post" action="/tasks/{{ t.id }}/act" class="inline-form">
-          <button type="submit" name="action" value="reopen" data-do="reopen"><kbd>r</kbd> reopen</button>
-          <a href="/tasks/{{ t.id }}/edit" data-do="edit"><kbd>i</kbd> edit</a>
-        </form>
-        {% endif %}
-      </div>
     </div>
     {% if not hero %}
     <p class="meta">
@@ -78,12 +62,7 @@
       <form method="post" action="/tasks/{{ t.id }}/steps/{{ s.id }}/toggle" class="tick-form">
         <button class="tick" type="submit" data-do="done" aria-label="{{ 'Untick' if s.done else 'Tick' }}">{% if s.done %}[x]{% else %}[ ]{% endif %}</button>
       </form>
-      <div class="body">
-        <p class="text"><span class="ink">{{ s.text }}</span></p>
-        <div class="row-actions">
-          <button type="button" data-do="edit"><kbd>i</kbd> edit step</button>
-        </div>
-      </div>
+      <p class="text"><span class="ink">{{ s.text }}</span></p>
     </li>
     {% endfor %}
   </ol>

@@ -1,4 +1,4 @@
-"""The web routes for mono: one page with three places, plus Recently closed and Audit log.
+"""The web routes for mono: one page with three places, plus the Audit log page.
 
 Every write is a form POST. Plain HTML forms get a 303 redirect; the page script
 asks for `Prefer: return=minimal` (204) while more writes are queued, or
@@ -22,7 +22,6 @@ from mono.tasks import settings as cfg
 
 WEB = "user:web"
 SAID_WITHIN = timedelta(minutes=1)
-SUBPAGES = {"closed", "log"}
 
 
 def _day(value) -> date | None:
@@ -47,10 +46,7 @@ def _before(value) -> int | None:
 
 
 def _safe_next(value: object) -> str:
-    s = str(value or "").strip()
-    if s in ("closed", "log"):
-        return f"/{s}"
-    return "/"
+    return "/log" if str(value or "").strip() == "log" else "/"
 
 
 def router(home: Path, templates: Jinja2Templates) -> APIRouter:
@@ -180,10 +176,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 )
                 resp.headers["content-location"] = "/"
                 return resp
-            if dest == "/closed":
-                resp = render_closed(request)
-                resp.headers["content-location"] = "/closed"
-                return resp
             resp = render_log(request, None)
             resp.headers["content-location"] = "/log"
             return resp
@@ -191,10 +183,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             if dest == "/":
                 resp = render_main(request, pick=pick, span=span, query=query, touch_day=False)
                 resp.headers["hx-push-url"] = "/"
-                return resp
-            if dest == "/closed":
-                resp = render_closed(request)
-                resp.headers["hx-push-url"] = "/closed"
                 return resp
             resp = render_log(request, None)
             resp.headers["hx-push-url"] = "/log"
@@ -208,19 +196,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 params.append(f"span={span}")
             url = f"/?{'&'.join(params)}"
         return RedirectResponse(url, 303)
-
-    def render_closed(request: Request) -> Response:
-        with db.session(home) as conn:
-            keep_a_copy(conn)
-            today = clock.today()
-            ctx = {
-                "today": today,
-                "rows": store.rows_for(conn, store.closed(conn, today), today),
-                "flags": cfg.flags(conn),
-                "flash": said(),
-                "redo": store.redoable(conn) is not None,
-            }
-            return templates.TemplateResponse(request, "closed.html", ctx)
 
     def render_log(request: Request, before: int | None) -> Response:
         with db.session(home) as conn:
@@ -265,10 +240,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         return render_main(
             request, pick=pick, span=span, query=query, fragment=fragment, touch_day=False
         )
-
-    @routes.get("/closed")
-    async def show_closed(request: Request) -> Response:
-        return render_closed(request)
 
     @routes.get("/log")
     async def show_log(request: Request) -> Response:

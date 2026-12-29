@@ -219,10 +219,6 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         JOIN tasks AS old ON old.id = n.id
         ORDER BY n.num
         """,
-        """
-        INSERT OR IGNORE INTO settings (key, value)
-        SELECT 'settle_comb', '1' WHERE EXISTS (SELECT 1 FROM tasks_new)
-        """,
         "DELETE FROM settings WHERE key = 'area'",
         "DROP TABLE changes",
         "DROP TABLE tasks",

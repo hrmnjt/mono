@@ -302,7 +302,7 @@ def test_other_methods_are_refused(client, method):
 
 
 def test_every_response_forbids_other_hosts(client):
-    for url in ("/", "/closed", "/log", "/static/app.css", "/nothing-here"):
+    for url in ("/", "/log", "/static/app.css", "/nothing-here"):
         policy = client.get(url).headers["content-security-policy"]
         assert "default-src 'self'" in policy
         assert "http" not in policy
@@ -323,7 +323,7 @@ def test_only_the_script_and_the_styles_are_kept_and_only_by_the_browser(client)
         assert "default-src 'self'" in kept.headers["content-security-policy"]
         # Asked for without its version, a file is not kept: an old copy never passes for new.
         assert client.get(address.partition("?")[0]).headers["cache-control"] == "no-store"
-    for address in ("/?v=1", "/closed?v=1", "/static/nothing.js?v=1", "/static/../log?v=1"):
+    for address in ("/?v=1", "/log?v=1", "/static/nothing.js?v=1", "/static/../log?v=1"):
         assert client.get(address).headers["cache-control"] == "no-store"
     wrote = client.post("/undo?v=1", {}, headers={"prefer": "return=minimal"})
     assert wrote.headers["cache-control"] == "no-store"

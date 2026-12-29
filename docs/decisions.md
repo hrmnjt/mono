@@ -133,8 +133,10 @@ keep private information away from models and out of version control.
 - **Keys and Settings are dialogs** (`?` and `,`, closed with `Esc`). Undo
   leaves the header and appears in the toast after changes (and via `u`/`U`).
   Settings hold tunable day counts and feature flags (adding a flag is one
-  entry in `mono.tasks.settings.FLAGS`). Recently closed (`/closed`) and Audit
-  log (`/log`) are reachable from Settings rather than tabs.
+  entry in `mono.tasks.settings.FLAGS`). The Audit log (`/log`) is a page of
+  its own, reached from the top-right bar (`L` log). The Recently closed page
+  is gone: earlier done tasks are found via `/` search (`Done earlier`), the
+  calendar, and the Audit log.
 - **The server renders the pages,** with htmx and one script, no build step
   and no JavaScript framework. Every key press acts immediately and queues
   writes sequentially so it never waits for the server. The page works on a
@@ -146,9 +148,9 @@ keep private information away from models and out of version control.
 - **Migrations are numbered and only go forward.** A pending one is tried on a
   copy of the store first, and the store is copied to `backups/` before it is
   changed. Upgrading a pre-rebuild store merges each task's `area` into its
-  `tags`, assigns running short numbers, records the upgrade in the change log
-  so replay matches, and settles stale comb tasks (older than `life` days with
-  no hard date) calmly into Maybe on first open.
+  `tags`, assigns running short numbers, and records the upgrade in the change
+  log so replay matches. Undated tasks land in Maybe automatically, and dated
+  tasks age normally over opened days.
 - **`mono backup` keeps the last 30 copies,** and the app makes one a day
   without being asked. Backing up off the machine is the owner's job.
 - **The data home is readable by its owner alone.** `mono doctor` checks that,
@@ -188,9 +190,10 @@ keep private information away from models and out of version control.
 
 ## Built and removed
 
-- **The comb, the four-list tabs, and the area switch,** replaced by the one
-  page with three places (Today, Later this week, Maybe), free `#tags`,
-  automatic ageing/drift, steps, short numbers, one centred bar, and Settings.
+- **The comb, the four-list tabs, Recently closed, and the area switch,**
+  replaced by the one page with three places (Today, Later this week, Maybe),
+  free `#tags`, automatic ageing/drift, steps, short numbers, one centred bar,
+  Settings, and the standalone Audit log page (`L`).
 - **Time tracking and the calendar,** on 2026-12-27.
 - **The Taskwarrior export,** the same day.
 - **`mono dev real`,** which served a copy of real data from a checkout.

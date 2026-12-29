@@ -20,6 +20,7 @@
   <div class="tools">
     <button type="button" class="plain" data-do="keys"><kbd>?</kbd> keys</button>
     <button type="button" class="plain" data-do="settings"><kbd>,</kbd> settings</button>
+    <a class="plain" href="/log" data-do="log"><kbd>L</kbd> log</a>
   </div>
 </header>
 
@@ -70,6 +71,7 @@
           <div><dt><kbd>Esc</kbd></dt><dd>leaves the bar. On the page: leaves a day, then shows everything again</dd></div>
           <div><dt><kbd>?</kbd></dt><dd>these keys</dd></div>
           <div><dt><kbd>,</kbd></dt><dd>the settings: the numbers of days, and feature flags</dd></div>
+          <div><dt><kbd>L</kbd></dt><dd>the audit log</dd></div>
         </dl>
       </section>
     </div>
@@ -122,14 +124,12 @@
       {% endfor %}
     </div>
     <p class="small">A flag turns a part of the page on or off without removing it. Adding one is one entry in <code>mono.tasks.settings.FLAGS</code>.</p>
-    <h3>Pages and defaults</h3>
+    <h3>Defaults</h3>
     <div class="again">
       <form method="post" action="/settings" class="inline-form">
         <input type="hidden" name="reset" value="1">
         <button type="submit" data-do="defaults">Put settings back to defaults</button>
       </form>
-      <a class="btn-link" href="/closed">Recently closed</a>
-      <a class="btn-link" href="/log">Audit log</a>
     </div>
   </div>
 </dialog>
