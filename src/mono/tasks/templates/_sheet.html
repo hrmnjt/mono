@@ -1,0 +1,123 @@
+<div class="sheet{% if query %} finding{% endif %}">
+  {% if query %}
+  <p class="found">
+    Showing only <b>{{ query }}</b>: {{ total_shown|plural('line') }}.
+    <button type="button" data-do="clear"><kbd>Esc</kbd> show everything</button>
+  </p>
+  {% endif %}
+
+  {% if pick %}
+  <section class="place today" id="day">
+    <h2 class="dayhead">
+      <span class="d">{{ pick|say_long }}</span>
+      <span class="rel">{{ pick|say_in(today) }}</span>
+      <span class="n">{% if total_shown %}{{ total_shown|plural('line') }}{% endif %}</span>
+    </h2>
+    <p class="found">
+      One day, from the map on the right.
+      <a class="plain-link" href="/" data-do="home"><kbd>g</kbd> back to today</a>
+      <span class="quiet"><kbd>[</kbd> <kbd>]</kbd> the day before, the day after</span>
+    </p>
+    {% if not total_shown %}
+    <p class="quiet-note">Nothing on this day.</p>
+    {% endif %}
+    {% if day_rows.open %}
+    <ol class="rows">
+      {% for row in day_rows.open %}{% set hero = false %}{% include "_task.html" %}{% endfor %}
+    </ol>
+    {% endif %}
+    {% if day_rows.hard %}
+    <h3 class="subhead">Hard dates on this day</h3>
+    <ol class="rows">
+      {% for row in day_rows.hard %}{% set hero = false %}{% include "_task.html" %}{% endfor %}
+    </ol>
+    {% endif %}
+    {% if day_rows.done %}
+    <h3 class="subhead">Done</h3>
+    <ol class="rows">
+      {% for row in day_rows.done %}{% set hero = false %}{% include "_task.html" %}{% endfor %}
+    </ol>
+    {% endif %}
+  </section>
+  {% else %}
+
+  {% set open_count = sections.today|length %}
+  {% set done_count = sections.done_today|length %}
+  {% set all_today = open_count + done_count %}
+  {% set much = open_count > settings.full %}
+  <section class="place today" id="today">
+    <h2 class="dayhead">
+      <span class="d">Today</span>
+      <span class="rel">{{ today|say_long }}</span>
+      <span class="n{% if much %} much{% endif %}">{% if much %}{{ open_count }} open is a lot for one day{% elif all_today %}{{ done_count }} of {{ all_today }} done{% endif %}</span>
+    </h2>
+    {% if sections.today %}
+    <ol class="rows">
+      {% for row in sections.today %}
+        {% set hero = loop.first %}
+        {% include "_task.html" %}
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="clear">{% if query %}Nothing for today fits.{% else %}Nothing left for today.{% endif %}</p>
+    {% endif %}
+    {% if sections.done_today %}
+    <h3 class="subhead">Done today</h3>
+    <ol class="rows">
+      {% for row in sections.done_today %}
+        {% set hero = false %}
+        {% include "_task.html" %}
+      {% endfor %}
+    </ol>
+    {% endif %}
+  </section>
+
+  {% if not query or sections.week %}
+  <section class="place week" id="week">
+    <h3 class="dayhead">
+      <span class="d">Later this week</span>
+      <span class="rel">{% if until == today %}the week starts over tomorrow{% else %}until {{ until|say_long }}{% endif %}</span>
+      <span class="n">{% if sections.week %}{{ sections.week|length|plural('line') }}{% endif %}</span>
+    </h3>
+    {% if sections.week %}
+    <ol class="rows">
+      {% for row in sections.week %}{% set hero = false %}{% include "_task.html" %}{% endfor %}
+    </ol>
+    {% else %}
+    <p class="quiet-note">Nothing for the rest of the week.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if not query or sections.maybe %}
+  <section class="place maybe" id="maybe">
+    <h3 class="dayhead">
+      <span class="d">Maybe</span>
+      <span class="rel">everything else. What is passed over for {{ settings.life|plural('day') }} comes here by itself</span>
+      <span class="n">{% if sections.maybe %}{{ sections.maybe|length|plural('line') }}{% endif %}</span>
+    </h3>
+    {% if sections.maybe %}
+    <ol class="rows">
+      {% for row in sections.maybe %}{% set hero = false %}{% include "_task.html" %}{% endfor %}
+    </ol>
+    {% else %}
+    <p class="quiet-note">Nothing is waiting here.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if sections.past %}
+  <section class="place past" id="past">
+    <h3 class="dayhead">
+      <span class="d">Done earlier</span>
+      <span class="rel">shown because it was found</span>
+      <span class="n">{{ sections.past|length|plural('line') }}</span>
+    </h3>
+    <ol class="rows">
+      {% for row in sections.past %}{% set hero = false %}{% include "_task.html" %}{% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  {% endif %}
+</div>

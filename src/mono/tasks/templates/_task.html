@@ -1,0 +1,91 @@
+{% set t = row.task %}
+{% set is_done = t.status != 'open' %}
+{% set left_steps = t.steps|rejectattr('done')|list %}
+{% set done_steps = t.steps|length - left_steps|length %}
+{% set row_remarks = row|remarks(today, settings, pick) %}
+<li class="task{% if hero %} first{% endif %}" data-task-id="{{ t.id }}" data-num="{{ t.num }}" data-tags="{{ t.tags|join(' ') }}" data-search="{{ t.text|lower }} {{ t.steps|map(attribute='text')|join(' ')|lower }}">
+  {% if hero %}<p class="eyebrow">Now</p>{% endif %}
+  <div class="row{% if hero %} hero{% endif %}{% if is_done %} done{% endif %}"
+    data-row
+    data-id="{{ t.id }}"
+    data-key="t:{{ t.id }}"
+    data-num="{{ t.num }}"
+    data-text="{{ t.text }}"
+    data-line="{{ row.line_text }}"
+    data-done="{{ '1' if is_done else '0' }}"
+    data-place="{{ row.place }}"
+    data-age="{{ row.age }}"
+    data-due="{{ t.do_on.isoformat() if t.do_on else '' }}"
+    tabindex="0">
+    <span class="num" title="Task {{ t.num }}">{{ t.num }}</span>
+    <form method="post" action="/tasks/{{ t.id }}/act" class="tick-form">
+      <input type="hidden" name="action" value="{{ 'reopen' if is_done else 'done' }}">
+      <button class="tick" type="submit" data-do="done" aria-label="{{ 'Reopen' if is_done else 'Mark done' }}">{% if is_done %}[x]{% else %}[ ]{% endif %}</button>
+    </form>
+    <div class="body">
+      <p class="text"><span class="ink">{{ t.text }}</span></p>
+      {% if hero %}
+      <p class="meta">
+        {% if t.steps %}
+        <span>{{ done_steps }}/{{ t.steps|length }} steps</span>
+        {% endif %}
+        {% for cls, txt in row_remarks %}
+        <span class="{{ cls }}">{{ txt }}</span>
+        {% endfor %}
+        {% for tag in t.tags %}
+        <button class="tag" type="button" data-tag="{{ tag }}">#{{ tag }}</button>
+        {% endfor %}
+      </p>
+      {% endif %}
+      <div class="row-actions">
+        {% if not is_done %}
+        <form method="post" action="/tasks/{{ t.id }}/act" class="inline-form">
+          <button type="submit" name="action" value="today" data-do="today"><kbd>t</kbd> {% if row.place == 'today' and row.age > 0 %}still today{% else %}today{% endif %}</button>
+          <button type="button" data-do="due"><kbd>p</kbd> due</button>
+          <button type="submit" name="action" value="now" data-do="now"><kbd>T</kbd> now</button>
+          <button type="button" data-do="step"><kbd>s</kbd> step</button>
+          <a href="/tasks/{{ t.id }}/edit" data-do="edit"><kbd>i</kbd> edit</a>
+        </form>
+        {% else %}
+        <form method="post" action="/tasks/{{ t.id }}/act" class="inline-form">
+          <button type="submit" name="action" value="reopen" data-do="reopen"><kbd>r</kbd> reopen</button>
+          <a href="/tasks/{{ t.id }}/edit" data-do="edit"><kbd>i</kbd> edit</a>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% if not hero %}
+    <p class="meta">
+      {% if t.steps %}
+      <button class="fold" type="button" data-do="fold" aria-expanded="false">{{ done_steps }}/{{ t.steps|length }} steps</button>
+      {% if left_steps and not is_done %}
+      <span class="next">next: {{ left_steps[0].text }}</span>
+      {% endif %}
+      {% endif %}
+      {% for cls, txt in row_remarks %}
+      <span class="{{ cls }}">{{ txt }}</span>
+      {% endfor %}
+      {% for tag in t.tags %}
+      <button class="tag" type="button" data-tag="{{ tag }}">#{{ tag }}</button>
+      {% endfor %}
+    </p>
+    {% endif %}
+  </div>
+  {% if t.steps %}
+  <ol class="steps"{% if not hero %} hidden{% endif %}>
+    {% for s in t.steps %}
+    <li class="row step{% if s.done %} done{% endif %}" data-key="s:{{ t.id }}:{{ s.id }}" data-task-id="{{ t.id }}" data-step-id="{{ s.id }}" data-text="{{ s.text }}" data-done="{{ '1' if s.done else '0' }}" tabindex="0">
+      <form method="post" action="/tasks/{{ t.id }}/steps/{{ s.id }}/toggle" class="tick-form">
+        <button class="tick" type="submit" data-do="done" aria-label="{{ 'Untick' if s.done else 'Tick' }}">{% if s.done %}[x]{% else %}[ ]{% endif %}</button>
+      </form>
+      <div class="body">
+        <p class="text"><span class="ink">{{ s.text }}</span></p>
+        <div class="row-actions">
+          <button type="button" data-do="edit"><kbd>i</kbd> edit step</button>
+        </div>
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+</li>

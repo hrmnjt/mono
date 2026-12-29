@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Recently closed · mono{% endblock %}
+{% block body_class %}subpage{% endblock %}
+{% block body %}
+<header class="subbar">
+  <div class="subbar-inner">
+    <a class="name" href="/">← mono</a>
+    <h1>Recently closed</h1>
+    <nav class="sublinks">
+      <a href="/log">Audit log</a>
+    </nav>
+  </div>
+</header>
+<main class="submain">
+  {% for msg, can_undo in flash %}
+  <p class="flash" role="status">{{ msg }}</p>
+  {% endfor %}
+  {% if rows %}
+  <p class="quiet">Done or removed in the last 14 days.</p>
+  <ol class="rows subrows">
+    {% for row in rows %}
+    {% set t = row.task %}
+    <li class="row" data-row data-id="{{ t.id }}" data-key="t:{{ t.id }}" tabindex="0">
+      <span class="num">{{ t.num }}</span>
+      <div class="body">
+        <p class="text"><span class="ink">{{ t.text }}</span></p>
+        <p class="meta">
+          <span class="when">{{ t.status }} {{ t.closed_on }}</span>
+          {% for tag in t.tags %}<span class="tag">#{{ tag }}</span>{% endfor %}
+        </p>
+      </div>
+      <form method="post" action="/tasks/{{ t.id }}/act" class="inline-form">
+        <input type="hidden" name="next" value="closed">
+        <button type="submit" name="action" value="reopen" data-key="r"><kbd>r</kbd> reopen</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="quiet">Nothing closed in the last 14 days.</p>
+  {% endif %}
+</main>
+{% endblock %}
