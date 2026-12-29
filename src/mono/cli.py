@@ -16,9 +16,11 @@ from mono.core.safe import SafeError
 from mono.dev import check, checkout
 from mono.dev import run as dev
 from mono.tasks import export, store
+from mono.tasks import line as lines
+from mono.tasks import settings as cfg
 from mono.web import app as web
 
-CLI = "user:cli"  # how the change log names this entry point
+CLI = "user:cli"
 CHECKS = (store.checks, web.checks)
 SECTIONS = (("tasks", store.section),)
 
@@ -63,15 +65,15 @@ def _report(args, home: Path) -> int:
 
 
 def _serve(args, home: Path) -> int:
-    with db.session(homes.require(home)) as conn:  # brought up to date now: a failure shows here
+    with db.session(homes.require(home)) as conn:
         copied = db.backup_if_due(home, conn)
-    tunnel = web.tunnel_host(home)  # a setting that cannot be used stops it here
+    tunnel = web.tunnel_host(home)
     if copied:
         print(f"Made today's backup in {homes.BACKUP_DIR}/ in the data home.")
     print(f"mono is at http://{web.HOST}:{args.port}/ (Ctrl+C stops it)")
     if tunnel:
         print("It also answers to the tunnel host name in config.toml.")
-    sys.stdout.flush()  # into a log file, these lines would otherwise wait until it stops
+    sys.stdout.flush()
     try:
         web.server(home, args.port).run()
     except SystemExit as exc:
@@ -94,11 +96,9 @@ def _update(args, home: None) -> int:
     uv = shutil.which("uv")
     if uv is None:
         raise SafeError("uv was not found, and it is what installs mono")
-    # uv knows the repository mono was installed from, and takes its newest commit.
     done = subprocess.run([uv, "tool", "upgrade", "mono"], check=False)
     if done.returncode != 0:
         return done.returncode
-    # What launchd keeps running is still the code from before. The new mono starts it again.
     mono = str(server.installed_at() / "bin" / "mono")
     return subprocess.run([mono, "server", "restart", "--if-running"], check=False).returncode
 
@@ -109,37 +109,34 @@ def _dev(args, home: None) -> int:
     words += ["--port", str(args.port)] if args.port is not None else []
     here = checkout.containing(Path.cwd().resolve())
     if homes.installed() and here != checkout.ROOT:
-        # An installed mono holds no checkout. The one this was typed in runs its own code.
         uv = shutil.which("uv")
         if here is None:
             raise SafeError("`mono dev` serves a checkout of mono, and this folder is not in one")
         if uv is None:
             raise SafeError("uv was not found, and it is what runs a checkout")
-        os.environ.pop("MONO_HOME", None)  # a checkout is never told where real data is
+        os.environ.pop("MONO_HOME", None)
         os.chdir(here)
         os.execv(uv, [uv, "run", "mono", *words])
     return check.main() if args.word == "check" else dev.serve(args.port)
 
 
 def _server(args, home: None) -> int:
-    """`mono server`: how the services are. 0 when mono runs, and all else that is set up."""
     server.ready()
-    lines, well = server.status(homes.locate(args.home))
-    print("\n".join(lines))
+    lines_out, well = server.status(homes.locate(args.home))
+    print("\n".join(lines_out))
     return 0 if well else 1
 
 
 def _server_restart(args, home: None) -> int:
-    """`mono server restart [NAME]`: 0 when everything it started is running."""
     if args.if_running and shutil.which("launchctl") is None:
-        return 0  # nothing is kept running by launchd where there is none
+        return 0
     server.ready()
     home = homes.locate(args.home)
     if not args.if_running and not (home / homes.CONFIG_FILE).is_file():
         _init(args, home)
-    lines, well = server.restart(home, args.name, args.if_running)
-    if lines:
-        print("\n".join(lines))
+    lines_out, well = server.restart(home, args.name, args.if_running)
+    if lines_out:
+        print("\n".join(lines_out))
     return 0 if well else 1
 
 
@@ -150,47 +147,103 @@ def _server_stop(args, home: None) -> int:
 
 
 def _tasks_add(args, home: Path) -> int:
+    raw = " ".join(args.text)
+    parsed = lines.read_line(raw, clock.today())
+    if not parsed.text:
+        raise SafeError("a task needs some text")
+    tags = list(parsed.tags)
+    for t in args.tag or ():
+        clean = t.strip().lstrip("#").lower()
+        if clean and clean not in tags:
+            tags.append(clean)
+    day = args.on or (None if parsed.maybe else parsed.day)
+    parked = parsed.maybe and args.on is None
+    deadline = args.deadline or parsed.deadline
     with db.session(homes.require(home)) as conn:
-        task_id = store.add(conn, " ".join(args.text), args.area, CLI, args.on, args.deadline)
-    print(f"Added {task_id[:8]}.")
+        task_id = store.add(
+            conn,
+            parsed.text,
+            CLI,
+            do_on=day,
+            deadline=deadline,
+            tags=tags,
+            parked=parked,
+            repeat_rule=parsed.repeat,
+        )
+        task = store.get(conn, task_id)
+    print(f"Added #{task.num} ({task.id[:8]}).")
     return 0
 
 
 def _tasks_list(args, home: Path) -> int:
-    today, area = clock.today(), None if args.area == "all" else args.area
+    today = clock.today()
+    query = f"#{args.tag.lstrip('#')}" if args.tag else ""
     with db.session(homes.require(home)) as conn:
-        found = store.lists(conn, today, area) | {"closed": store.closed(conn, today, area)}
-        for name in [args.list] if args.list else store.LISTS:
-            rows = store.rows(conn, found[name], today)
+        s = cfg.values(conn)
+        found = store.places(conn, today, query)
+        if args.place == "closed":
+            closed = store.closed(conn, today)
+            if query:
+                closed = [t for t in closed if store.matches_query(t, query)]
+            rows = store.rows_for(conn, closed, today)
+            print(f"closed ({len(rows)})")
+            for row in rows:
+                print(f"  {_line(row, s['life'])}")
+            return 0
+        for name in [args.place] if args.place else store.PLACES:
+            rows = store.rows_for(conn, found[name], today)
             print(f"{name} ({len(rows)})")
             for row in rows:
-                print(f"  {_line(row)}")
+                print(f"  {_line(row, s['life'])}")
     return 0
 
 
-def _line(row: store.Row) -> str:
+def _line(row: store.Row, life: int) -> str:
     task, notes = row.task, []
-    if row.moved:
+    if row.age >= 2 and task.deadline is None:
+        notes.append(f"passed over {row.age}/{life}")
+    if task.steps:
+        done = sum(1 for st in task.steps if st.done)
+        notes.append(f"{done}/{len(task.steps)} steps")
+    if row.moved > 1:
         notes.append(f"moved {row.moved}x")
     if task.deadline:
-        notes.append(f"deadline {task.deadline}{'!' if row.deadline_in is not None else ''}")
+        notes.append(f"hard {task.deadline}")
     if task.closed_on:
         notes.append(f"{task.status} {task.closed_on}")
-    when = task.do_on.isoformat() if task.do_on else "no day"
+    if task.tags:
+        notes.append(" ".join(f"#{t}" for t in task.tags))
+    when = task.do_on.isoformat() if task.do_on else "maybe"
     tail = f"  [{', '.join(notes)}]" if notes else ""
-    return f"{task.id[:8]}  {task.area:<8}  {when:<10}  {task.text}{tail}"
+    return f"#{task.num:<4} {task.id[:8]}  {when:<10}  {task.text}{tail}"
 
 
 def _tasks_act(args, home: Path) -> int:
     with db.session(homes.require(home)) as conn:
         task = store.find(conn, args.id)
-        if args.action == "pick":
-            on = args.to or clock.today() + timedelta(days=args.days)
-            following = store.act(conn, task.id, "pick", CLI, on)
+        if args.action == "due":
+            if args.maybe:
+                following = store.act(conn, task.id, "park", CLI)
+            elif args.when:
+                store.due_text(conn, task.id, args.when, CLI)
+                following = None
+            else:
+                on = args.to or clock.today() + timedelta(days=args.days)
+                following = store.act(conn, task.id, "due", CLI, on)
         else:
             following = store.act(conn, task.id, args.action, CLI)
     repeats = f"It repeats: the next one is for {following}." if following else ""
-    print(" ".join(filter(None, [f"{task.id[:8]}: {args.where.split()[-1]}.", repeats])))
+    print(
+        " ".join(filter(None, [f"#{task.num} ({task.id[:8]}): {args.where.split()[-1]}.", repeats]))
+    )
+    return 0
+
+
+def _tasks_step(args, home: Path) -> int:
+    with db.session(homes.require(home)) as conn:
+        task = store.find(conn, args.id)
+        store.add_step(conn, task.id, " ".join(args.text), CLI)
+    print(f"#{task.num}: step added.")
     return 0
 
 
@@ -212,7 +265,6 @@ def _tasks_restore(args, home: Path) -> int:
 
 
 def _tasks_undo(args, home: Path) -> int:
-    """`mono tasks undo` and `mono tasks redo`."""
     with db.session(homes.require(home)) as conn:
         step = store.undo if args.verb == "undo" else store.redo
         print(store.told(conn, args.verb, step(conn, CLI), by_text=False))
@@ -301,24 +353,36 @@ def _parser() -> _Parser:
         sub.set_defaults(**defaults)
         return sub
 
-    add = task("add", _tasks_add, "add a task; it is for today unless --on says otherwise")
+    add = task("add", _tasks_add, "add a task; understands >day, !hard date, and #tags")
     add.add_argument("text", nargs="+", metavar="TEXT")
-    add.add_argument("--area", choices=store.AREAS, required=True)
+    add.add_argument("--tag", action="append", metavar="TAG")
     add.add_argument("--on", type=date.fromisoformat, metavar="YYYY-MM-DD")
     add.add_argument("--deadline", type=date.fromisoformat, metavar="YYYY-MM-DD")
-    listing = task("list", _tasks_list, "show the lists; this prints your tasks")
-    listing.add_argument("--area", choices=("all", *store.AREAS), default="all")
-    listing.add_argument("--list", choices=(*store.LISTS, "closed"))
+
+    listing = task("list", _tasks_list, "show the places; this prints your tasks")
+    listing.add_argument("--tag", metavar="TAG")
+    listing.add_argument("--place", choices=(*store.PLACES, "closed"))
+
     for name, action, text in (
         ("done", "done", "mark a task done"),
         ("drop", "drop", "drop a task"),
-        ("postpone", "pick", "move a task's day; tomorrow unless --to or --days says otherwise"),
+        ("today", "today", "bring a task to today, or keep it fresh"),
+        ("now", "now", "pin a task as now at the top of today"),
+        ("due", "due", "set a task's day (or --maybe)"),
     ):
         sub = task(name, _tasks_act, text, action=action)
-        sub.add_argument("id", metavar="ID", help="a task id, or any unique start of one")
-    sub.add_argument("--to", type=date.fromisoformat, metavar="YYYY-MM-DD")
-    sub.add_argument("--days", type=int, default=1)
-    task("undo", _tasks_undo, "reverse the latest change that has not been undone", verb="undo")
+        sub.add_argument("id", metavar="ID", help="a task number (e.g. 7) or UUID prefix")
+        if name == "due":
+            sub.add_argument("--to", type=date.fromisoformat, metavar="YYYY-MM-DD")
+            sub.add_argument("--days", type=int, default=1)
+            sub.add_argument("--when", metavar="WORDS", help="natural day like fri, +3, maybe")
+            sub.add_argument("--maybe", action="store_true")
+
+    step = task("step", _tasks_step, "add a step to a task")
+    step.add_argument("id", metavar="ID", help="a task number or UUID prefix")
+    step.add_argument("text", nargs="+", metavar="TEXT")
+
+    task("undo", _tasks_undo, "reverse the latest decision not yet undone", verb="undo")
     task(
         "redo", _tasks_undo, "take back the latest undo, if nothing was changed since", verb="redo"
     )
@@ -331,10 +395,10 @@ def _parser() -> _Parser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    os.umask(0o077)  # whatever mono creates is for its owner alone
+    os.umask(0o077)
     parser = _parser()
     if not (sys.argv[1:] if argv is None else argv):
-        parser.print_help()  # `mono` alone asks what there is to type, and is no mistake
+        parser.print_help()
         return 0
     args = parser.parse_args(argv)
     home = None

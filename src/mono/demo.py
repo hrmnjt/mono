@@ -1,25 +1,7 @@
-"""`mono demo DIR`: an invented data home.
+"""`mono demo DIR`: an invented data home for the one-page, three-places app.
 
 Seeded: the same seed on the same day makes the same tasks. Nothing in this file
 comes from anyone's real tasks.
-
-Two kinds of task are in it. The backlog is what a bulk import would bring: open
-tasks left over from the last months, written into the store as one decision. The
-rest are added one at a time, the way the pages and the command line add them.
-
-The shapes that must be there whatever the seed are the cases in `CASES`. To add
-one, write a function that takes a `Demo` and plants what it needs, with `brought`
-for a task in the backlog and `task` for one made in mono itself. Say in its
-docstring what the shape is, and add it to the end of `CASES`. A test builds every
-case by name.
-
-That is also how a bug seen on real data is worked on. Nobody sends their data:
-`mono report` shows the shape of it, as counts. A case with that shape, in
-invented words, makes the bug happen here, and it stays as the test that the bug
-is gone.
-
-The development tool keeps one of these in a temp folder of its own: see
-`scratch` and `ready`.
 """
 
 import hashlib
@@ -32,174 +14,340 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
 
-from mono.core import db
+from mono.core import clock, db
 from mono.core import home as homes
 from mono.core.safe import SafeError
+from mono.tasks import repeat as repeats
 from mono.tasks import store
 from mono.web import app as web
 
-MARK_TEXT = "mzqleaktext"  # in ordinary task text: fine on screen, never in safe output
-MARK_TAG = "mzqleaktag"  # a tag: on the pages, and never printed by a command
-MARKERS = (MARK_TEXT, MARK_TAG)
-DAYS = 200  # how far back the backlog goes
+MARK_TEXT = "mzqleaktext"
+MARK_TAG = "mzqleaktag"
+MARK_STEP = "mzqleakstep"
+MARKERS = (MARK_TEXT, MARK_TAG, MARK_STEP)
 SEED = 1
 CLI = "user:cli"
-IMPORT = "import"  # what the store calls many tasks that came in at once
+IMPORT = "import"
 
-VERBS = ("Renew", "Book", "Call about", "Order", "Return", "Review", "Draft", "Send", "Fix",
-         "Plan", "Check", "Update")  # fmt: skip
-THINGS = {
-    "work": ("the vendor contract", "the quarterly summary", "the budget sheet",
-             "the meeting room", "the onboarding guide", "the expense report",
-             "the review slides", "the open ticket", "the team offsite", "the release notes"),
-    "personal": ("the car registration", "the dentist visit", "the leaking tap",
-                 "the printer ink", "the library books", "the gutters", "the birthday card",
-                 "the passport", "the bike tyre", "the recycling"),
-}  # fmt: skip
-LINKS = (" from the [[onboarding guide]]", " with [the form](https://example.com/form)")
-REPEATS = (  # text, area, the rule as it is typed
-    ("Stretch for ten minutes", "personal", "every day"),
-    ("Take out the bins", "personal", "every week"),
-    ("Send the weekly update", "work", "every week on Friday"),
-    ("Check the smoke alarm", "personal", "every month"),
-    ("Pay the electricity bill", "personal", "every month on the 1st"),
-    ("Renew the travel card", "personal", "every year"),
-    ("Book the boiler service", "personal", "every March"),
+VERBS = (
+    "Renew",
+    "Book",
+    "Call about",
+    "Order",
+    "Return",
+    "Review",
+    "Draft",
+    "Send",
+    "Fix",
+    "Plan",
+    "Check",
+    "Update",
+)
+THINGS = (
+    ("the vendor contract", ("work",)),
+    ("the quarterly summary", ("work",)),
+    ("the budget sheet", ("work", "money")),
+    ("the meeting room", ("work",)),
+    ("the onboarding guide", ("work",)),
+    ("the expense report", ("work", "money")),
+    ("the review slides", ("work",)),
+    ("the open ticket", ("work",)),
+    ("the car registration", ("personal",)),
+    ("the dentist visit", ("personal",)),
+    ("the leaking tap", ("personal",)),
+    ("the printer ink", ("personal",)),
+    ("the library books", ("personal",)),
+    ("the gutters", ("personal",)),
+    ("the birthday card", ("personal",)),
+    ("the passport", ("personal",)),
+)
+REPEATS = (
+    ("Stretch for ten minutes", ("personal",), "every day"),
+    ("Take out the bins", ("personal",), "every week"),
+    ("Send the weekly update", ("work",), "every week on Friday"),
+    ("Check the smoke alarm", ("personal",), "every month"),
+    ("Pay the electricity bill", ("personal", "money"), "every month on the 1st"),
+    ("Renew the travel card", ("personal",), "every year"),
+    ("Book the boiler service", ("personal",), "every March"),
 )
 
 
+def _steps(*items: str) -> list[dict]:
+    out = []
+    for raw in items:
+        done = raw.startswith("+ ")
+        text = raw[2:] if done else raw
+        out.append({"id": store.new_step_id(), "text": text, "done": done})
+    return out
+
+
 class Demo:
-    """What a case plants into: the backlog, and the tasks made in mono itself."""
+    """What a case plants into: the bulk-imported backlog and individual tasks."""
 
     def __init__(self, today: date) -> None:
         self.today = today
-        self.backlog: list[dict] = []  # the fields of each task
-        self.tasks: list[tuple] = []
+        self.backlog: list[dict] = []
+        self.tasks: list[dict] = []
 
     def day(self, ahead: int = 0) -> date:
-        """The day that many days from today. A negative number is that many days ago."""
         return self.today + timedelta(days=ahead)
 
-    def brought(self, text: str, area: str, on: date | None = None, tags: tuple = ()) -> None:
-        """A task in the backlog. With no `on` it has no day at all."""
-        self.backlog.append(store.fields(text, area, do_on=on, tags=list(tags), source=IMPORT))
+    def brought(
+        self,
+        text: str,
+        tags: tuple[str, ...] = (),
+        on: date | None = None,
+        parked: bool = True,
+        parked_by: str | None = "itself",
+        parked_on: date | None = None,
+    ) -> None:
+        """A task in the bulk-imported backlog. Defaults calmly to Maybe."""
+        extra: dict = {
+            "do_on": None if parked else on,
+            "parked": parked,
+            "tags": list(tags),
+            "source": IMPORT,
+            "touched_on": on or self.day(-10),
+        }
+        if parked:
+            extra["parked_by"] = parked_by
+            extra["parked_on"] = parked_on or self.day(-10)
+        self.backlog.append(store.fields(text, **extra))
 
-    def task(self, text: str, area: str, on: date | None = None, deadline: date | None = None,
-             repeat: str | None = None, then: str | None = None) -> None:  # fmt: skip
-        """A task added in mono itself, for today unless `on` says otherwise.
-
-        `repeat` is a rule in words, as it is typed on the edit page. `then` is one
-        decision taken on the task afterwards: park, done or drop.
-        """
-        self.tasks.append((text, area, on, deadline, repeat, then))
-
-
-# --- the cases: in the backlog ----------------------------------------------------------
-
-
-def ordinary_for_today(demo: Demo) -> None:
-    """An open task for today, with nothing unusual about it."""
-    demo.brought(f"Draft the {MARK_TEXT} proposal", "work", demo.today)
-
-
-def tags_and_long_overdue(demo: Demo) -> None:
-    """Two tags, and a day seven weeks back."""
-    demo.brought("Sort out the backlog", "work", demo.day(-49), tags=("cleaning", MARK_TAG))
-
-
-def links_and_no_day(demo: Demo) -> None:
-    """A wiki link and a web link in its text, and no day."""
-    demo.brought("Read the [[onboarding guide]] and [the form](https://example.com/form)", "work")
-
-
-def same_text_twice(demo: Demo) -> None:
-    """Two tasks that say the same."""
-    demo.brought("Chase the missing invoice", "work")
-    demo.brought("Chase the missing invoice", "work")
-
-
-def a_few_days_ahead(demo: Demo) -> None:
-    """For a day later this week."""
-    demo.brought("Book the venue", "personal", demo.day(3))
+    def task(
+        self,
+        text: str,
+        tags: tuple[str, ...] = (),
+        on: date | None = None,
+        *,
+        deadline: date | None = None,
+        repeat: str | None = None,
+        steps: tuple[str, ...] = (),
+        touched: date | None = None,
+        pinned: bool = False,
+        parked: bool = False,
+        parked_by: str | None = None,
+        parked_on: date | None = None,
+        done_on: date | None = None,
+        then: str | None = None,
+    ) -> None:
+        self.tasks.append(
+            {
+                "text": text,
+                "tags": tags,
+                "on": on,
+                "deadline": deadline,
+                "repeat": repeat,
+                "steps": steps,
+                "touched": touched,
+                "pinned": pinned,
+                "parked": parked,
+                "parked_by": parked_by,
+                "parked_on": parked_on,
+                "done_on": done_on,
+                "then": then,
+            }
+        )
 
 
-# --- the cases: made in mono itself, so every page has a row ----------------------------
+# --- the cases: every shape the pages have to cope with ------------------------------
 
 
-def a_handful_for_today(demo: Demo) -> None:
-    """Enough for today, in both areas, for the Today page to be worth looking at."""
-    demo.task("Send the agenda", "work")
-    demo.task("Reply to the landlord", "personal")
-    demo.task("Review the budget draft", "work")
-    demo.task("Pick up the dry cleaning", "personal")
+def pinned_now_with_steps(demo: Demo) -> None:
+    """The pinned 'Now' task at the top of Today with ticked and unticked steps."""
+    demo.task(
+        f"Write the Q1 plan for the {MARK_TEXT} team",
+        ("work",),
+        demo.today,
+        pinned=True,
+        steps=(
+            "+ Pull last quarter’s numbers",
+            f"+ List what slipped ({MARK_STEP})",
+            "Draft the three bets",
+            "Cost each bet in weeks",
+            "Send it to Odile for a read",
+        ),
+    )
+
+
+def aged_and_leaving_for_maybe(demo: Demo) -> None:
+    """Passed over for 6 days (leaving tomorrow), 5 days, and 3 days."""
+    demo.task("Book the dentist", ("personal",), demo.day(-6), touched=demo.day(-6))
+    demo.task(
+        "Send the signed lease back to the agency",
+        ("personal",),
+        demo.day(-5),
+        touched=demo.day(-5),
+    )
+    demo.task(
+        "Read Imogen’s draft of the onboarding guide",
+        ("work",),
+        demo.day(-3),
+        touched=demo.day(-3),
+    )
+
+
+def hard_dates_near_and_passed(demo: Demo) -> None:
+    """A near hard date that rises in Today, an upcoming one, and one that passed."""
+    demo.task(
+        "Cancel the gym trial before it bills",
+        ("personal", "money"),
+        demo.day(-4),
+        deadline=demo.day(2),
+        touched=demo.day(-4),
+    )
+    demo.task(
+        "Prepare the board pack",
+        ("work",),
+        demo.day(-2),
+        deadline=demo.day(-1),
+        touched=demo.day(-2),
+    )
+    demo.task(
+        "Claim the conference tickets on expenses",
+        ("work", "money"),
+        demo.day(2),
+        deadline=demo.day(3),
+    )
+    demo.task("Renew the car insurance", ("personal", "money"), demo.day(3), deadline=demo.day(3))
+    demo.task(
+        "Pay the quarterly tax estimate", ("personal", "money"), demo.day(7), deadline=demo.day(7)
+    )
+
+
+def came_up_today_and_steps(demo: Demo) -> None:
+    """A task whose scheduled day arrived today, and one with collapsible steps."""
+    demo.task(
+        "Water the balcony plants",
+        ("personal",),
+        demo.today,
+        repeat="every week",
+        touched=demo.day(-7),
+    )
+    demo.task(
+        "Fix the checkout test that fails one run in ten",
+        ("work",),
+        demo.today,
+        steps=("Make it fail on my machine", "Find the commit that started it"),
+    )
+
+
+def later_this_week_and_beyond(demo: Demo) -> None:
+    """Tasks for later this week and tasks dated past this week (waiting in Maybe)."""
+    demo.task("Call the bank about the card limit", ("personal",), demo.day(1))
+    demo.task(
+        "Prepare the slides for the design review",
+        ("work",),
+        demo.day(1),
+        steps=("+ Outline", "Screenshots of the new flow", "A dry run with Tobias"),
+    )
+    demo.task("Reply to the landlord about the boiler", ("personal",), demo.day(1))
+    demo.task("One-to-one with Tobias: bring the hiring plan", ("work", "hiring"), demo.day(4))
+    demo.task("Book flights for the March offsite", ("work",), demo.day(12))
+    demo.task("Get passport photos taken", ("personal",), demo.day(18))
+    demo.task("Renew the domain name", ("work",), demo.day(45), deadline=demo.day(45))
 
 
 def repeats_with_a_finished_occurrence(demo: Demo) -> None:
-    """Each rule mono knows: an occurrence that was finished, and the open one after it."""
-    for text, area, rule in REPEATS:
-        demo.task(text, area, demo.day(-1), repeat=rule, then="done")
+    """Each repeat rule mono knows: one finished occurrence and the open successor."""
+    for text, tags, rule in REPEATS:
+        demo.task(text, tags, demo.day(-1), repeat=rule, then="done")
 
 
-def repeats_and_is_for_today(demo: Demo) -> None:
-    """A repeating task that is open today."""
-    demo.task("Water the balcony plants", "personal", repeat="every week")
+def maybe_by_itself_and_by_hand(demo: Demo) -> None:
+    """Tasks in Maybe: one drifted today, one drifted earlier, and one parked by hand."""
+    demo.task(
+        "Sort the photo backlog",
+        ("personal", MARK_TAG),
+        parked=True,
+        parked_by="itself",
+        parked_on=demo.today,
+    )
+    demo.task(
+        "Decide on the standing desk",
+        ("personal",),
+        parked=True,
+        parked_by="itself",
+        parked_on=demo.day(-9),
+    )
+    demo.task(
+        "Learn window functions well enough to stop looking them up",
+        ("work",),
+        parked=True,
+        parked_by="hand",
+        parked_on=demo.day(-20),
+    )
 
 
-def deadline_before_its_day(demo: Demo) -> None:
-    """For a day ahead, with a deadline that comes sooner."""
-    demo.task("Submit the tax return", "personal", demo.day(10), deadline=demo.day(5))
+def done_today_and_earlier_days(demo: Demo) -> None:
+    """Closed tasks across today and the last 12 days so the calendar and search shine."""
+    demo.task("Post the stand-up notes", ("work",), done_on=demo.today)
+    demo.task("Order printer ink", ("personal",), done_on=demo.today)
+    demo.task("Alphabetise the spice rack", ("personal",), then="drop")
+    earlier = (
+        ("Ship the copy for the pricing page", ("work",), 1),
+        ("Take the bike in for a service", ("personal",), 1),
+        ("Send the November invoice", ("work",), 1),
+        ("Buy a birthday card for Wren", ("personal",), 1),
+        ("Merge the logging clean-up", ("work",), 2),
+        ("Return the library books", ("personal",), 2),
+        ("Answer the security questionnaire", ("work",), 2),
+        ("Debrief on the designer interview", ("work", "hiring"), 3),
+        ("Defrost the freezer", ("personal",), 3),
+        ("Close out the December budget", ("work", "money"), 4),
+        ("Pick up the dry cleaning", ("personal",), 4),
+        ("Rotate the API keys", ("work",), 4),
+        ("Fix the dripping tap", ("personal",), 6),
+        ("Plan the week", ("work",), 7),
+        ("Book the train to the coast", ("personal",), 7),
+        ("Archive last year’s projects", ("work",), 10),
+        ("Renew the parking permit", ("personal",), 12),
+    )
+    for text, tags, ago in earlier:
+        demo.task(text, tags, done_on=demo.day(-ago))
 
 
-def deadline_that_has_passed(demo: Demo) -> None:
-    """Overdue, and its deadline has passed as well."""
-    demo.task("Prepare the board pack", "work", demo.day(-3), deadline=demo.day(-1))
+def links_and_duplicates_in_backlog(demo: Demo) -> None:
+    """Wiki/web links and duplicate text in the bulk-imported backlog."""
+    demo.brought(
+        "Read the [[onboarding guide]] and [the form](https://example.com/form)", ("work",)
+    )
+    demo.brought("Chase the missing invoice", ("work",))
+    demo.brought("Chase the missing invoice", ("work",))
 
 
-def parked(demo: Demo) -> None:
-    """Put in someday."""
-    demo.task("Learn to bake sourdough", "personal", then="park")
-
-
-def done_today(demo: Demo) -> None:
-    """Closed as done today, so Recently closed has a row."""
-    demo.task("Confirm the hotel booking", "work", then="done")
-
-
-def dropped_today(demo: Demo) -> None:
-    """Closed as dropped today."""
-    demo.task("Alphabetise the spice rack", "personal", then="drop")
-
-
-# Every shape that must be there whatever the seed. A new case goes at the end.
 CASES: tuple[Callable[[Demo], None], ...] = (
-    ordinary_for_today,
-    tags_and_long_overdue,
-    links_and_no_day,
-    same_text_twice,
-    a_few_days_ahead,
-    a_handful_for_today,
+    pinned_now_with_steps,
+    aged_and_leaving_for_maybe,
+    hard_dates_near_and_passed,
+    came_up_today_and_steps,
+    later_this_week_and_beyond,
     repeats_with_a_finished_occurrence,
-    repeats_and_is_for_today,
-    deadline_before_its_day,
-    deadline_that_has_passed,
-    parked,
-    done_today,
-    dropped_today,
+    maybe_by_itself_and_by_hand,
+    done_today_and_earlier_days,
+    links_and_duplicates_in_backlog,
 )
 
 
 def backlog(rng: random.Random, today: date) -> list[dict]:
-    """Open tasks left from the last DAYS days, oldest first. One in three has no day."""
+    """A bulk-imported backlog that lands calmly in Maybe as one undoable decision."""
     found = []
-    for ago in range(DAYS - 1, -1, -1):
-        if rng.random() < 0.3:
-            area = rng.choice(store.AREAS)
-            text = f"{rng.choice(VERBS)} {rng.choice(THINGS[area])}"
-            text += rng.choice(LINKS) if rng.random() < 0.1 else ""
-            tags = ["cleaning"] if rng.random() < 0.1 else []
-            on = today - timedelta(days=ago) + timedelta(days=rng.randint(-2, 9))
-            on = None if rng.random() < 1 / 3 else on
-            found.append(store.fields(text, area, do_on=on, tags=tags, source=IMPORT))
+    for _n in range(18):
+        thing, tags = rng.choice(THINGS)
+        text = f"{rng.choice(VERBS)} {thing}"
+        ago = rng.randint(12, 90)
+        found.append(
+            store.fields(
+                text,
+                do_on=None,
+                parked=True,
+                parked_by="itself",
+                parked_on=today - timedelta(days=ago),
+                touched_on=today - timedelta(days=ago),
+                tags=list(tags),
+                source=IMPORT,
+            )
+        )
     return found
 
 
@@ -212,44 +360,85 @@ def build(
         raise SafeError("demo data does not go inside a git work tree; use a temp folder")
     if home.exists() and any(home.iterdir()):
         raise SafeError("that folder is not empty")
+
     demo = Demo(today)
     for case in cases:
         case(demo)
     homes.create(home, web.SETTINGS.format(host='""'))
-    with db.session(home) as conn:
-        # The backlog comes in as one decision, so one undo takes all of it back.
-        brought = backlog(random.Random(seed), today) + demo.backlog
-        store.write(conn, [(store.new_id(), "create", new) for new in brought], IMPORT)
-        for text, area, on, deadline, repeat, then in demo.tasks:
-            made = store.add(conn, text, area, CLI, on, deadline=deadline)
-            if repeat:
-                store.edit(conn, made, CLI, text=text, area=area, deadline=deadline, repeat=repeat)
-            if then:
-                store.act(conn, made, then, CLI)
+
+    orig_today = clock.today
+    clock.today = lambda: today  # type: ignore[assignment]
+    try:
+        with db.session(home) as conn:
+            # Record 14 seen days up to today so ageing shows immediately.
+            with db.transaction(conn):
+                for offset in range(-13, 1):
+                    conn.execute(
+                        "INSERT OR IGNORE INTO seen_days (day) VALUES (?)",
+                        ((today + timedelta(days=offset)).isoformat(),),
+                    )
+            brought = backlog(random.Random(seed), today) + demo.backlog
+            if brought:
+                store.write(conn, [(store.new_id(), "create", new) for new in brought], IMPORT)
+
+            for spec in demo.tasks:
+                on = spec["on"]
+                rule = repeats.parse(spec["repeat"], on or today) if spec["repeat"] else None
+                steps = _steps(*spec["steps"]) if spec["steps"] else []
+                if spec["done_on"] is not None:
+                    d = spec["done_on"]
+                    tid = store.new_id()
+                    f = store.fields(
+                        spec["text"],
+                        status="done",
+                        do_on=d,
+                        closed_on=d,
+                        touched_on=d,
+                        tags=list(spec["tags"]),
+                        steps=steps,
+                    )
+                    store.write(conn, [(tid, "create", f)], CLI)
+                    continue
+
+                if spec["parked"]:
+                    tid = store.new_id()
+                    f = store.fields(
+                        spec["text"],
+                        parked=True,
+                        parked_by=spec["parked_by"] or "hand",
+                        parked_on=spec["parked_on"] or today,
+                        touched_on=spec["parked_on"] or today,
+                        tags=list(spec["tags"]),
+                        steps=steps,
+                    )
+                    store.write(conn, [(tid, "create", f)], CLI)
+                    continue
+
+                tid = store.add(
+                    conn,
+                    spec["text"],
+                    CLI,
+                    do_on=on,
+                    deadline=spec["deadline"],
+                    tags=spec["tags"],
+                    repeat_rule=rule,
+                    steps=steps,
+                    touched_on=spec["touched"] or on or today,
+                    pinned=spec["pinned"],
+                )
+                if spec["then"]:
+                    store.act(conn, tid, spec["then"], CLI)
+    finally:
+        clock.today = orig_today  # type: ignore[assignment]
     return home
 
 
 def scratch() -> Path:
-    """The temp folder the development tool keeps its invented data in: one for each checkout.
-
-    Two checkouts get two folders, so a branch that changes the store never opens the
-    store that another branch wrote.
-    """
     code = hashlib.sha256(str(Path(__file__).resolve().parent).encode()).hexdigest()[:8]
     return Path(tempfile.gettempdir()) / f"mono-dev-{os.getuid()}-{code}"
 
 
 def ready(folder: Path, seed: int, today: date, reset: bool = False) -> tuple[Path, str]:
-    """`folder` as an invented data home, and what it took to have it there.
-
-    That is "kept" when it was there already, "built" when it was not, or when `reset`
-    asked for a new one, and "rebuilt" when what was there could not be opened by this
-    code. The data is invented, so it is not repaired: it is built again from nothing.
-
-    A temp folder has a name anyone on the machine could have taken first. What is
-    already there is used or removed only when it is a real folder of this user's. A
-    build that stops part-way leaves nothing behind.
-    """
     did = "built"
     if os.path.lexists(folder):
         found = folder.lstat()
@@ -262,7 +451,7 @@ def ready(folder: Path, seed: int, today: date, reset: bool = False) -> tuple[Pa
             try:
                 with db.session(homes.require(folder)):
                     return folder, "kept"
-            except Exception:  # written by other code, or not whole: invented, so not mended
+            except Exception:
                 did = "rebuilt"
         shutil.rmtree(folder)
     try:
