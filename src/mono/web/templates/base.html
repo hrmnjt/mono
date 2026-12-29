@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="no-js">
+<html lang="en" class="no-js{% if flags is defined %}{% for k, on in flags.items() %}{% if not on %} off-{{ k }}{% endif %}{% endfor %}{% endif %}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,7 +11,7 @@
   <script src="/static/app.js?v={{ v }}" defer></script>
   {{ head }}
 </head>
-<body hx-boost="true">
+<body class="{% block body_class %}{% endblock %}">
 {% block body %}{% endblock %}
 </body>
 </html>

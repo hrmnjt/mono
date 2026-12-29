@@ -254,6 +254,10 @@ def create_app(home: Path, say: Callable[[str], None] | None = None, head: str =
     async def failed(request: Request, exc: Exception) -> Response:
         return error_page(500, safe.record(home, "web", exc))
 
+    @app.get("/favicon.ico")
+    async def favicon() -> Response:
+        return Response(status_code=204)
+
     app.include_router(routes.router(home, templates))
     return Boundary(app, home, error_page, tunnel_host(home), say)
 

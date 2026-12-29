@@ -1,341 +1,1297 @@
-// mono: the keyboard. One key per action. Each key presses a real control in
-// the page, so everything here also works by tabbing to that control.
+// mono: one page, three places.
+// Keyboard-first UX, live one-line parsing, scroll-driven lighting, instant local
+// feedback, and a sequential write queue so a key press never waits for the server.
 (function () {
   "use strict";
 
   document.documentElement.classList.remove("no-js");
-  let index = 0; // which row has the focus
-  let focused = null; // that row's task
-  let path = location.pathname;
-  let kept = null; // the list and row an edit form was opened from
-  let wantsAddBox = false;
-  const editForm = /^\/tasks\/[^/]+\/edit$/;
 
-  // A decision does not wait for the app to answer. Its row goes at once and the
-  // focus moves on, so the next key can follow as fast as it is pressed. The write
-  // joins a line. The line is sent in order, one request at a time, and when it is
-  // empty the page is drawn again from what the app then says.
-  const line = []; // writes not yet answered: {url, body, id}
-  const gone = new Set(); // tasks whose rows are hidden until the app has answered for them
-  const late = []; // keys that leave this page, waiting until it is as the app has it
-  let working = false; // the line is being sent
-  let stale = false; // the app has had a write since the page was drawn
-  const PATIENCE = 20000; // milliseconds to wait for an answer before saying there was none
+  // ------------------------------------------------------------------ line parser
 
-  const rows = () => Array.from(document.querySelectorAll("[data-row]:not([hidden])"));
-  const typing = (el) => el instanceof Element && el.matches("input, select, textarea");
-  const here = () => location.pathname + location.search;
-  const asking = () => Boolean(document.querySelector(".htmx-request")); // htmx awaits a page
+  const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  const MONTHS = [
+    "january", "february", "march", "april", "may", "june",
+    "july", "august", "september", "october", "november", "december",
+  ];
+  const TAG = /^#\p{L}[\p{L}\p{N}_-]*$/u;
 
-  // Whether something is being filled in: the focus is in a box, or on the button of a
-  // form that has one. A page drawn again at that moment would take away what was typed.
-  function filling() {
-    const at = document.activeElement;
-    const form = at && at.closest("form");
-    const boxes = "input:not([type=hidden]), select, textarea";
-    return typing(at) || Boolean(form && form.querySelector(boxes));
+  const pad = (n) => String(n).padStart(2, "0");
+  const utc = (y, m, d) => new Date(Date.UTC(y, m, d));
+  const parts = (day) => day.split("-").map(Number);
+  const dateOf = (day) => { const [y, m, d] = parts(day); return utc(y, m - 1, d); };
+  const iso = (dt) => dt.toISOString().slice(0, 10);
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+  function addDays(day, n) {
+    const dt = dateOf(day);
+    dt.setUTCDate(dt.getUTCDate() + n);
+    return iso(dt);
   }
 
-  // Mark the focused row. After an action the row is gone, so the same index
-  // is now the next row: the focus moves on by itself.
-  function paint() {
-    document.querySelectorAll("[data-row]").forEach((row) => {
-      if (gone.has(row.dataset.id)) row.hidden = true;
-      if (row.hidden) row.classList.remove("focus");
-    });
-    const all = rows();
-    const now = location.pathname;
-    if (now !== path) {
-      if (editForm.test(now)) {
-        // An edit form has no rows. Remember the row it was opened from.
-        if (!editForm.test(path)) kept = { path, index, id: focused };
-      } else {
-        // Another list starts at its top. Coming back from an edit form, the focus
-        // returns to the task that was edited, or to its place if it has left the list.
-        const back = kept && kept.path === now;
-        const at = back ? all.findIndex((row) => row.dataset.id === kept.id) : -1;
-        index = at >= 0 ? at : back ? kept.index : 0;
-        kept = null;
-      }
-      path = now;
+  function addMonths(day, n) {
+    const [y, m, d] = parts(day);
+    const last = utc(y, m + n, 0).getUTCDate();
+    return iso(utc(y, m - 1 + n, Math.min(d, last)));
+  }
+
+  function diffDays(a, b) { return Math.round((dateOf(a) - dateOf(b)) / 86400000); }
+  function weekdayOf(day) { return dateOf(day).getUTCDay(); }
+
+  function real(y, m, d) {
+    const dt = utc(y, m, d);
+    return dt.getUTCMonth() === m && dt.getUTCDate() === d ? iso(dt) : null;
+  }
+
+  function named(names, word) {
+    return word.length < 3 ? -1 : names.findIndex((name) => name.startsWith(word));
+  }
+
+  function readDay(words, now) {
+    const s = words.trim().toLowerCase().replace(/\s+/g, " ");
+    if (!s) return null;
+    if (s === "today" || s === "tod" || s === "now") return now;
+    if (s === "tomorrow" || s === "tom" || s === "tmr") return addDays(now, 1);
+
+    let m = /^(\+)?(\d{1,3}) ?(d|w|m|y|days?|weeks?|months?|years?)?$/.exec(s);
+    if (m && (m[1] || m[3])) {
+      const n = Number(m[2]);
+      const unit = (m[3] || "d")[0];
+      if (unit === "d") return addDays(now, n);
+      if (unit === "w") return addDays(now, 7 * n);
+      return addMonths(now, unit === "m" ? n : 12 * n);
     }
-    index = Math.max(0, Math.min(index, all.length - 1));
-    all.forEach((row, i) => row.classList.toggle("focus", i === index));
-    if (all[index]) {
-      focused = all[index].dataset.id;
-      all[index].scrollIntoView({ block: "nearest" });
+
+    const [y, mo] = parts(now);
+    const wdNow = weekdayOf(now);
+    if (s === "next week") return addDays(now, (8 - wdNow) % 7 || 7);
+    if (s === "weekend") return addDays(now, (6 - wdNow + 7) % 7 || 7);
+    if (s === "next month") return iso(utc(y, mo, 1));
+    if (s === "next year") return `${y + 1}-01-01`;
+    if (s === "eom" || s === "end of month") return iso(utc(y, mo, 0));
+
+    m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+    if (m) return real(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+
+    const wd = named(DAYS, s);
+    if (wd >= 0) return addDays(now, (wd - wdNow + 7) % 7 || 7);
+
+    const month = named(MONTHS, s);
+    if (month >= 0) return `${month + 1 > mo ? y : y + 1}-${pad(month + 1)}-01`;
+
+    let d, name, year;
+    if ((m = /^(\d{1,2})(?:st|nd|rd|th)? ?([a-z]{3,9})(?: (\d{4}))?$/.exec(s))) [, d, name, year] = m;
+    else if ((m = /^([a-z]{3,9}) ?(\d{1,2})(?:st|nd|rd|th)?(?:,? (\d{4}))?$/.exec(s))) [, name, d, year] = m;
+    if (m) {
+      const k = named(MONTHS, name);
+      if (k < 0) return null;
+      if (year) return real(Number(year), k, Number(d));
+      const thisYear = real(y, k, Number(d));
+      return thisYear && thisYear >= now ? thisYear : real(y + 1, k, Number(d));
     }
-    // The comb's count is its rows, so it keeps up with the rows that have gone.
-    const left = document.getElementById("left");
-    if (left) left.textContent = all.length;
-    document.documentElement.classList.toggle("sending", working || line.length > 0);
-    if (wantsAddBox && focusAddBox()) wantsAddBox = false;
-  }
 
-  function click(selector, scope) {
-    const control = (scope || document).querySelector(selector);
-    if (control) control.click();
-    return Boolean(control);
-  }
-
-  function focusAddBox() {
-    const box = document.getElementById("add");
-    if (box) box.focus();
-    return Boolean(box);
-  }
-
-  function pickDay(row) {
-    const form = row.querySelector("form.pick");
-    form.hidden = false;
-    form.querySelector("input[type=date]").focus();
-  }
-
-  // h and l: the list before or after this one.
-  function turn(by) {
-    const links = Array.from(document.querySelectorAll("nav.pages a"));
-    const next = links[links.findIndex((a) => a.hasAttribute("aria-current")) + by];
-    if (next) next.click();
-  }
-
-  // a: all, work, personal, and round again.
-  function nextArea() {
-    const buttons = Array.from(document.querySelectorAll("form.areas button"));
-    const now = buttons.findIndex((b) => b.getAttribute("aria-pressed") === "true");
-    if (buttons.length) buttons[(now + 1) % buttons.length].click();
-  }
-
-  function escape() {
-    document.querySelectorAll("form.pick").forEach((form) => (form.hidden = true));
-    if (document.activeElement) document.activeElement.blur();
-    click("[data-cancel]");
-  }
-
-  // --- the line ---------------------------------------------------------------------
-
-  // A form that comes back to this same page is a write for the line: every button
-  // of a row, undo and redo, the area switch. It is taken as the form
-  // stood when it was sent, so it lands on the task that was shown, whatever the page
-  // shows by the time it goes. A row leaves with its decision. If the app keeps the
-  // task in this list after all, the row is back when the page is drawn again.
-  document.addEventListener(
-    "submit",
-    (event) => {
-      const form = event.target;
-      const next = form.elements.namedItem("next");
-      if (!next || `/${next.value}` !== location.pathname) return;
-      event.preventDefault();
-      event.stopPropagation(); // or htmx would send it as well
-      const button = event.submitter;
-      const body = new URLSearchParams(new FormData(form));
-      if (button && button.name) body.append(button.name, button.value);
-      const row = form.closest("[data-row]");
-      if (row) {
-        gone.add(row.dataset.id);
-        if (row.contains(document.activeElement)) document.activeElement.blur();
+    m = /^(\d{1,2})(?:st|nd|rd|th)?$/.exec(s);
+    if (m) {
+      for (let k = 0; k < 12; k++) {
+        const day = real(y + Math.floor((mo - 1 + k) / 12), (mo - 1 + k) % 12, Number(m[1]));
+        if (day && day >= now) return day;
       }
-      // The address is read from the attribute: a row's buttons are named "action" too.
-      const url = form.getAttribute("action");
-      line.push({ url, body, id: row ? row.dataset.id : null });
-      paint();
-      work();
-    },
-    true,
-  );
+    }
+    return null;
+  }
 
-  // Send what is in the line, and end with the page as the app then has it. Only one
-  // request is on its way at any moment, htmx's own included, so the app gets
-  // everything in the order it was done.
-  async function work() {
-    if (working || asking()) return; // when htmx has its page, it calls this again
-    working = true;
-    try {
-      while ((line.length || stale) && !asking()) {
-        if (!line.length) {
-          if (filling()) break; // the page is drawn when that is over
-          stale = false;
-          const asked = here();
-          const answer = await fetch(asked, { signal: AbortSignal.timeout(PATIENCE) });
-          draw(await answer.text(), asked);
+  function readEvery(words) {
+    const s = words.trim().toLowerCase().replace(/\s+/g, " ");
+    let m = /^(?:(\d{1,2}) )?(day|week|month|year)s?$/.exec(s);
+    if (m) return { n: Number(m[1] || 1) || 1, unit: m[2] };
+    m = /^week on ([a-z]{3,9})$/.exec(s);
+    if (m) {
+      const wd = named(DAYS, m[1]);
+      return wd >= 0 ? { n: 1, unit: "week", weekday: wd } : null;
+    }
+    m = /^month on the (\d{1,2})(?:st|nd|rd|th)$/.exec(s);
+    if (m && Number(m[1]) >= 1 && Number(m[1]) <= 31) return { n: 1, unit: "month" };
+    const wd = named(DAYS, s);
+    return wd >= 0 ? { n: 1, unit: "week", weekday: wd } : null;
+  }
+
+  function readWhen(words, now) {
+    const s = words.trim().replace(/\s+/g, " ");
+    if (/^(maybe|someday|\?)$/i.test(s)) return { day: null, every: null, maybe: true };
+    const m = /^(.*?) ?\bevery (.+)$/i.exec(s);
+    if (!m) {
+      const day = readDay(s, now);
+      return day ? { day, every: null, maybe: false } : null;
+    }
+    const rule = readEvery(m[2]);
+    if (!rule) return null;
+    let day = now;
+    if (m[1]) day = readDay(m[1], now);
+    else if (rule.weekday != null && rule.weekday !== weekdayOf(now)) day = readDay(DAYS[rule.weekday], now);
+    return day ? { day, every: { n: rule.n, unit: rule.unit }, maybe: false } : null;
+  }
+
+  function readLine(line, now) {
+    const words = line.trim().split(/\s+/).filter(Boolean);
+    const out = { text: "", day: null, hard: null, every: null, tags: [], maybe: false, unread: [] };
+    const text = [];
+    const isSign = (w) => w[0] === ">" || w[0] === "!" || w[0] === "#";
+
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      if (TAG.test(w)) {
+        const tag = w.slice(1).toLowerCase();
+        if (!out.tags.includes(tag)) out.tags.push(tag);
+        continue;
+      }
+      const sign = w[0] === ">" || w[0] === "!" ? w[0] : "";
+      const own = w.length > 1;
+      if (sign && (own || (words[i + 1] && !isSign(words[i + 1])))) {
+        const run = own ? [w.slice(1)] : [];
+        for (let j = i + 1; j < words.length && run.length < 6 && !isSign(words[j]); j++) run.push(words[j]);
+        let got = null;
+        let took = 0;
+        let bang = false;
+        for (let n = run.length; n > 0 && !got; n--) {
+          let s = run.slice(0, n).join(" ");
+          bang = sign === ">" && s.endsWith("!");
+          if (bang) s = s.slice(0, -1);
+          if (sign === ">") got = readWhen(s, now);
+          else { const day = readDay(s, now); got = day ? { day } : null; }
+          took = n;
+        }
+        if (got) {
+          if (sign === "!") out.hard = got.day;
+          else {
+            out.day = got.day;
+            out.maybe = Boolean(got.maybe);
+            if (got.every) out.every = got.every;
+            if (bang) out.hard = got.day;
+          }
+          i += took - (own ? 1 : 0);
           continue;
         }
-        // The last write in the line asks for the page in its answer. One with more
-        // behind it asks only to hear that it is done.
-        const write = line[0];
-        const wanted = line.length > 1 ? "return=minimal" : "return=representation";
-        stale = false;
-        const answer = await fetch(write.url, {
-          method: "POST",
-          body: write.body,
-          headers: { Prefer: wanted },
-          keepalive: true, // it still goes if the page is closed just now
-          signal: AbortSignal.timeout(PATIENCE),
-        });
-        const shows = answer.headers.get("Content-Location"); // the page in the answer
-        if (answer.status !== 204 && !(answer.ok && shows)) {
-          refused(await answer.text());
-          break;
-        }
-        line.shift();
-        gone.delete(write.id);
-        if (shows && !stale) draw(await answer.text(), shows);
-        else stale = true;
+        if (sign === ">" && own) out.unread.push(w);
       }
-    } catch {
-      unanswered();
+      text.push(w);
     }
-    working = false;
-    paint();
-    // The page is as the app has it. The keys that waited for that go now, until one
-    // of them asks for a page. Once a box is open, the rest were meant as text for it.
-    while (late.length && !line.length && !asking()) {
-      if (typing(document.activeElement)) late.length = 0;
-      else act(late.shift());
+    out.text = text.join(" ");
+    return out;
+  }
+
+  function sayDate(day) {
+    const [, m, d] = parts(day);
+    return `${cap(DAYS[weekdayOf(day)].slice(0, 3))} ${d} ${cap(MONTHS[m - 1].slice(0, 3))}`;
+  }
+
+  function sayLong(day) {
+    const [, m, d] = parts(day);
+    return `${cap(DAYS[weekdayOf(day)])} ${d} ${cap(MONTHS[m - 1])}`;
+  }
+
+  function sayDay(day, now) {
+    const n = diffDays(day, now);
+    if (n === 0) return "today";
+    if (n === 1) return "tomorrow";
+    if (n === -1) return "yesterday";
+    return Math.abs(n) > 300 ? `${sayDate(day)} ${parts(day)[0]}` : sayDate(day);
+  }
+
+  function sayIn(day, now) {
+    const n = diffDays(day, now);
+    const a = Math.abs(n);
+    if (a === 0) return "today";
+    const much = a < 14 ? plural(a, "day") : a < 60 ? `${Math.round(a / 7)} weeks` : `${Math.round(a / 30)} months`;
+    return n > 0 ? `in ${much}` : `${much} ago`;
+  }
+
+  function sayEvery(every) { return `every ${every.n === 1 ? every.unit : `${every.n} ${every.unit}s`}`; }
+
+  // ------------------------------------------------------------------ DOM helpers
+
+  const $ = (id) => document.getElementById(id);
+  function el(tag, props, ...kids) {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(props || {})) {
+      if (value == null || value === false) continue;
+      if (name === "class") node.className = value;
+      else if (name === "text") node.textContent = value;
+      else node.setAttribute(name, value);
+    }
+    node.append(...kids.flat(Infinity).filter(Boolean));
+    return node;
+  }
+  function fill(node, ...kids) {
+    if (node) node.replaceChildren(...kids.flat(Infinity).filter(Boolean));
+  }
+
+  // ------------------------------------------------------------------ subpages (/closed, /log, /edit)
+
+  if (!document.body.classList.contains("app-page")) {
+    let idx = 0;
+    const subRows = () => Array.from(document.querySelectorAll("[data-row]"));
+    function paintSub() {
+      const list = subRows();
+      idx = Math.max(0, Math.min(idx, list.length - 1));
+      list.forEach((r, i) => r.classList.toggle("focus", i === idx));
+      if (list[idx]) list[idx].scrollIntoView({ block: "nearest" });
+    }
+    function postHidden(action, next) {
+      const f = document.createElement("form");
+      f.method = "post";
+      f.action = action;
+      const inp = document.createElement("input");
+      inp.type = "hidden";
+      inp.name = "next";
+      inp.value = next;
+      f.append(inp);
+      document.body.append(f);
+      f.submit();
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const on = e.target instanceof Element ? e.target : null;
+      if (e.key === "Escape") {
+        const cancel = document.querySelector("[data-cancel]");
+        if (cancel) cancel.click();
+        else if (location.pathname === "/closed" || location.pathname === "/log") location.assign("/");
+        return;
+      }
+      if (on && on.closest("input, textarea, select")) return;
+      const next = location.pathname === "/closed" ? "closed" : location.pathname === "/log" ? "log" : "";
+      if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); idx++; paintSub(); }
+      else if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); idx--; paintSub(); }
+      else if (e.key === "r") {
+        const row = subRows()[idx];
+        const btn = row && row.querySelector('button[value="reopen"]');
+        if (btn) { e.preventDefault(); btn.click(); }
+      } else if (e.key === "u" && next) { e.preventDefault(); postHidden("/undo", next); }
+      else if (e.key === "U" && next) { e.preventDefault(); postHidden("/redo", next); }
+      else if (e.key === "g") { e.preventDefault(); location.assign("/"); }
+    });
+    paintSub();
+    return;
+  }
+
+  // ------------------------------------------------------------------ main page state
+
+  const sayBar = $("say");
+  const sayBox = $("say-box");
+  const sayPanel = $("say-panel");
+  const sayHead = $("say-head");
+  const sayReads = $("say-reads");
+  const sayForm = $("say-form");
+  const unansweredBox = $("unanswered");
+
+  const PATIENCE = 20000;
+  const IDLE = "/ find    n new line";
+  const TITLE = { edit: "Edit", due: "Due", step: "A step of" };
+  const PLACEHOLDER = {
+    new: "A line for today, or: Book the flights >fri #work",
+    find: "words, #tags, or the number of a line",
+    edit: "The line",
+    due: "fri, +3, 12 jan, maybe",
+    step: "A step",
+  };
+  const HINT = {
+    due: "Type the day: fri, +3, 12 jan, mar, maybe. End with ! for a hard date.",
+    step: "Enter adds the step and waits for the next. Esc leaves.",
+    stepEdit: "Enter saves. An empty line removes the step.",
+  };
+
+  let cursor = null;       // 't:<taskId>' or 's:<taskId>:<stepId>'
+  let mode = null;         // { kind, key, taskId, stepId, label, was, span }
+  let find = "";           // active search text
+  let pick = "";           // selected calendar ISO day or ''
+  let span = 0;            // calendar week offset
+  let ghost = null;        // half-typed due ISO date on calendar
+  let lastAdded = null;    // most recently added task id (for '- step')
+  let findTimer = 0;
+  let toastTimer = 0;
+  const openSteps = new Set();
+
+  // Sequential write queue so keypresses never wait for the server
+  const queue = [];
+  let working = false;
+
+  function desk() { return $("desk"); }
+  function stream() { return $("stream"); }
+  function cal() { return $("cal"); }
+  function toast() { return $("toast"); }
+
+  function meta() {
+    const d = desk();
+    return {
+      today: d.dataset.today,
+      weekStarts: Number(d.dataset.weekStarts || 6),
+      life: Number(d.dataset.life || 7),
+      soon: Number(d.dataset.soon || 7),
+      near: Number(d.dataset.near || 3),
+      full: Number(d.dataset.full || 7),
+      tags: (d.dataset.tags || "").split(/\s+/).filter(Boolean),
+    };
+  }
+
+  function weekEnd() {
+    const m = meta();
+    return addDays(m.today, (m.weekStarts + 6 - weekdayOf(m.today)) % 7);
+  }
+
+  function rows() {
+    const s = stream();
+    if (!s) return [];
+    return Array.from(s.querySelectorAll("[data-key]")).filter((r) => {
+      if (r.closest("[hidden]")) return false;
+      if (r.hidden) return false;
+      return true;
+    });
+  }
+
+  function rowOf(key) {
+    if (!key) return null;
+    const s = stream();
+    const r = s && s.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    if (!r || r.hidden || r.closest("[hidden]")) return null;
+    return r;
+  }
+
+  function current() {
+    const r = rowOf(cursor);
+    if (!r) return null;
+    const key = r.dataset.key;
+    if (key.startsWith("s:")) {
+      const taskRow = stream().querySelector(`[data-key="t:${CSS.escape(r.dataset.taskId)}"]`);
+      return {
+        row: r,
+        taskRow,
+        taskId: r.dataset.taskId,
+        stepId: r.dataset.stepId,
+        isStep: true,
+        isDone: r.dataset.done === "1",
+        text: r.dataset.text || "",
+        num: taskRow ? taskRow.dataset.num : "",
+        taskText: taskRow ? taskRow.dataset.text : "",
+      };
+    }
+    return {
+      row: r,
+      taskRow: r,
+      taskId: r.dataset.id,
+      stepId: null,
+      isStep: false,
+      isDone: r.dataset.done === "1",
+      text: r.dataset.text || "",
+      line: r.dataset.line || "",
+      num: r.dataset.num || "",
+      taskText: r.dataset.text || "",
+      place: r.dataset.place || "",
+      age: Number(r.dataset.age || 0),
+    };
+  }
+
+  // ------------------------------------------------------------------ lighting & calendar fill
+
+  let lighting = 0;
+  function light() {
+    lighting = 0;
+    const st = stream();
+    if (!st) return;
+    const pageScroll = getComputedStyle(st).overflowY === "visible";
+    const box = pageScroll ? document.scrollingElement : st;
+    const high = pageScroll ? window.innerHeight : st.clientHeight;
+    const at = box.scrollTop;
+    const most = box.scrollHeight - high;
+    const edge = pageScroll ? 0 : st.getBoundingClientRect().top;
+    for (const place of st.querySelectorAll(".sheet > .place:not(.today)")) {
+      const top = place.getBoundingClientRect().top - edge + at;
+      const from = Math.max(0, top - 0.85 * high);
+      const to = Math.min(Math.max(top - 0.3 * high, from + 0.25 * high), most);
+      const lit = to <= from ? 1 : Math.min(Math.max((at - from) / (to - from), 0), 1);
+      place.style.setProperty("--lit", lit.toFixed(3));
+    }
+  }
+  function lightSoon() { if (!lighting) lighting = requestAnimationFrame(light); }
+
+  function paintCal() {
+    const c = cal();
+    if (!c) return;
+    for (const bar of c.querySelectorAll(".fill i[data-grow]")) {
+      bar.style.flexGrow = bar.dataset.grow || "0";
+    }
+    markCal();
+  }
+
+  function markCal() {
+    const c = cal();
+    if (!c) return;
+    for (const cell of c.querySelectorAll("[data-pick]")) {
+      cell.classList.toggle("ghost", Boolean(ghost && cell.dataset.pick === ghost));
     }
   }
 
-  // Put a page the app sent in place of this one, if this is still the page it is.
-  // When the page was turned meanwhile, it is the new one that has to be asked for.
-  // And a box is never taken away from under what is being typed in it: the page
-  // waits until that is over.
-  function draw(page, address) {
-    if (address !== here() || filling()) {
-      stale = true;
+  function applyOpenSteps() {
+    const st = stream();
+    if (!st) return;
+    for (const li of st.querySelectorAll("li.task")) {
+      const id = li.dataset.taskId;
+      const ol = li.querySelector("ol.steps");
+      if (!ol) continue;
+      const hero = li.classList.contains("first");
+      const show = hero || openSteps.has(id);
+      ol.hidden = !show;
+      const fold = li.querySelector(".fold");
+      if (fold) fold.setAttribute("aria-expanded", String(show));
+    }
+  }
+
+  function applyFlags() {
+    const d = desk();
+    if (!d) return;
+    const raw = (d.dataset.flags || "").trim().split(/\s+/).filter(Boolean);
+    for (const pair of raw) {
+      const [key, val] = pair.split("=");
+      document.documentElement.classList.toggle(`off-${key}`, val === "0");
+    }
+  }
+
+  // ------------------------------------------------------------------ cursor & movement
+
+  function setCursor(key, scroll) {
+    cursor = key;
+    const st = stream();
+    if (st) {
+      for (const r of st.querySelectorAll(".focus")) r.classList.remove("focus");
+    }
+    const r = rowOf(key);
+    if (r) {
+      r.classList.add("focus");
+      if (scroll) r.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  function ensureCursor(preferredIndex, scroll) {
+    const all = rows();
+    if (cursor && rowOf(cursor)) {
+      setCursor(cursor, scroll);
       return;
     }
-    // htmx would first visit every element of the old page to undo what it had set up
-    // there. Nothing it sets up here outlives its element, and on a list of hundreds
-    // of rows the visit takes longer than drawing the new page. So the old page goes first.
-    document.body.replaceChildren();
-    htmx.swap(document.body, page, { swapStyle: "innerHTML" });
-  }
-
-  // The app answered, but not that the write was done. Show what it said, as htmx
-  // shows any page, and send nothing more.
-  function refused(page) {
-    line.length = late.length = 0;
-    gone.clear();
-    stale = false;
-    htmx.swap(document.body, page, { swapStyle: "innerHTML" });
-  }
-
-  // No answer at all. The rows that were waiting come back, and the page says so.
-  function unanswered() {
-    document.querySelectorAll("[data-row][hidden]").forEach((row) => {
-      if (gone.has(row.dataset.id)) row.hidden = false;
-    });
-    line.length = late.length = 0;
-    gone.clear();
-    stale = false;
-    const note = document.getElementById("unanswered");
-    if (note) note.hidden = false;
-    paint();
-  }
-
-  // A page that htmx asks for while the line is being sent may cross with a write:
-  // either may then lack the other, so the page is asked for again after both.
-  document.addEventListener("htmx:beforeRequest", () => {
-    if (working) stale = true;
-  });
-  // When the filling in is over, the page that waited for it is drawn. By the time this
-  // runs the focus has settled, so going from one box to the next keeps it waiting.
-  document.addEventListener("focusout", () => {
-    if (stale) setTimeout(work);
-  });
-  // When htmx has its answer, or has given up asking, the line goes on.
-  document.addEventListener("htmx:afterOnLoad", work);
-  document.addEventListener("htmx:sendAbort", work);
-  document.addEventListener("htmx:sendError", unanswered);
-  document.addEventListener("htmx:timeout", unanswered);
-  // Leaving while a decision has not reached the app would lose it: the browser asks first.
-  window.addEventListener("beforeunload", (event) => {
-    if (line.length) event.preventDefault();
-  });
-
-  // --- the keys ---------------------------------------------------------------------
-
-  // What a key does, done now. False when it does nothing here.
-  function act(key) {
-    const row = rows()[index];
-    const control = row && row.querySelector(`[data-key="${CSS.escape(key)}"]`);
-    if (key === "j") index += 1;
-    else if (key === "k") index -= 1;
-    else if (key === "u") click("#undo");
-    else if (key === "U") click("#redo");
-    else if (key === "a") nextArea();
-    else if (key === "?") click("#help summary");
-    else if (key === "h") turn(-1);
-    else if (key === "l") turn(1);
-    else if (key === "n") {
-      wantsAddBox = !focusAddBox();
-      if (wantsAddBox) click('nav.pages a[href="/today"]');
-    } else if (!control) return false;
-    else if (control.hasAttribute("data-pick")) pickDay(row);
-    else control.click();
-    paint();
-    return true;
-  }
-
-  // Whether a key leaves this page: for another list, for the add box when that is on
-  // another page, or by a link in the focused row, such as the one to its edit form.
-  function leaves(key) {
-    if (key === "n") return !document.getElementById("add");
-    const row = rows()[index];
-    const control = row && row.querySelector(`[data-key="${CSS.escape(key)}"]`);
-    return key === "h" || key === "l" || Boolean(control && control.matches("a"));
-  }
-
-  // A key that was pressed. A decision about the focused row is taken at once, and a
-  // box on this page opens at once: what is typed next is then text, whatever is still
-  // on its way. A key that leaves the page needs the page as the app has it first, so
-  // while anything is on its way it waits its turn. From then until the page has turned,
-  // only more keys of that kind are taken, to follow it in order. Any other key would be
-  // about a page that is going, or about one nobody has seen yet.
-  function press(key) {
-    if (leaves(key)) {
-      if (!working && !line.length && !asking()) return act(key);
-      late.push(key);
-      return true;
+    if (typeof preferredIndex === "number" && preferredIndex >= 0 && all.length) {
+      const clamped = Math.min(preferredIndex, all.length - 1);
+      setCursor(all[clamped].dataset.key, scroll);
+      return;
     }
-    return !late.length && !asking() && act(key);
+    setCursor(all.length ? all[0].dataset.key : null, scroll);
   }
 
-  document.addEventListener("keydown", (event) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key === "Escape") return escape();
-    // The add box is text, area, Enter. Browsers do not send a form from its list of
-    // choices, so Enter on the area list sends it here.
-    if (event.key === "Enter" && event.target instanceof HTMLSelectElement && event.target.form) {
-      event.preventDefault();
-      return event.target.form.requestSubmit();
-    }
-    if (typing(event.target)) return;
-    // A held key acts once: it would otherwise run down the list by itself.
-    if (event.repeat && event.key !== "j" && event.key !== "k") return;
-    if (press(event.key)) event.preventDefault();
-  });
-
-  // A row that is clicked, or reached with Tab, becomes the focused row.
-  function choose(event) {
-    const row = event.target instanceof Element && event.target.closest("[data-row]");
-    if (row && rows().indexOf(row) !== index) {
-      index = rows().indexOf(row);
-      paint();
-    }
-    return row;
+  function go(delta) {
+    const all = rows();
+    if (!all.length) return;
+    const i = all.findIndex((r) => r.dataset.key === cursor);
+    const next = i < 0 ? 0 : Math.min(Math.max(i + delta, 0), all.length - 1);
+    setCursor(all[next].dataset.key, true);
   }
 
-  document.addEventListener("focusin", choose);
-  document.addEventListener("click", (event) => {
-    const row = choose(event);
-    if (!row) return;
-    // The second click of a double click does nothing. A decision takes its row away
-    // at once, so that click would land on the row that has just moved up under the
-    // pointer, which nobody has read yet.
-    if (event.detail > 1) event.preventDefault();
-    else if (event.target.closest("[data-pick]")) pickDay(row);
+  function hop(dir) {
+    const st = stream();
+    const sections = Array.from(st.querySelectorAll("section")).filter((s) =>
+      Array.from(s.querySelectorAll("[data-key]")).some((r) => !r.hidden && !r.closest("[hidden]"))
+    );
+    if (!sections.length) return;
+    const here = sections.findIndex((s) => s.querySelector(".focus"));
+    const idx = here < 0 ? 0 : Math.min(Math.max(here + dir, 0), sections.length - 1);
+    const target = sections[idx];
+    const first = Array.from(target.querySelectorAll("[data-key]")).find(
+      (r) => !r.hidden && !r.closest("[hidden]")
+    );
+    if (first) setCursor(first.dataset.key, false);
+    target.scrollIntoView({ block: "start" });
+  }
+
+  function goToSection(id) {
+    const section = $(id);
+    const first = section && Array.from(section.querySelectorAll("[data-key]")).find(
+      (r) => !r.hidden && !r.closest("[hidden]")
+    );
+    if (!first) return showToast(id === "maybe" ? "Nothing in maybe." : "Nothing there.");
+    setCursor(first.dataset.key, false);
+    section.scrollIntoView({ block: "start" });
+  }
+
+  function jumpTo(key) {
+    if (pick && !rowOf(key)) {
+      pick = "";
+      refreshDesk({ jump: key });
+      return;
+    }
+    const r = rowOf(key);
+    if (!r) return;
+    setCursor(key, false);
+    r.scrollIntoView({ block: "center" });
+  }
+
+  // ------------------------------------------------------------------ toast
+
+  function showToast(text, canUndo) {
+    const box = toast();
+    if (!box) return;
+    if (!text) {
+      box.hidden = true;
+      return;
+    }
+    const undoBtn = canUndo
+      ? el("button", { type: "button", "data-do": "undo" }, el("kbd", { text: "u" }), " undo")
+      : null;
+    fill(box, el("span", { text }), undoBtn);
+    box.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { box.hidden = true; }, 7000);
+  }
+
+  function syncToastFromSeed() {
+    const seed = $("toast-seed");
+    const item = seed && seed.querySelector("[data-msg]");
+    if (item && item.dataset.msg) {
+      showToast(item.dataset.msg, item.dataset.undo === "1");
+    }
+  }
+
+  // ------------------------------------------------------------------ server sync & write queue
+
+  function contextParams(extra) {
+    const p = new URLSearchParams(extra || {});
+    if (pick) p.set("pick", pick);
+    if (span) p.set("span", String(span));
+    if (find) p.set("q", find);
+    return p;
+  }
+
+  function swapDesk(html, opts) {
+    const st = stream();
+    const prevScroll = st ? st.scrollTop : 0;
+    const prevRows = rows();
+    const prevIdx = prevRows.findIndex((r) => r.dataset.key === cursor);
+
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    const freshDesk = parsed.getElementById("desk");
+    if (!freshDesk) {
+      // Full error page or unexpected HTML: show it whole.
+      document.body.innerHTML = parsed.body.innerHTML;
+      return;
+    }
+    const curDesk = desk();
+    curDesk.replaceWith(freshDesk);
+
+    const freshToast = parsed.getElementById("toast");
+    if (freshToast && toast()) {
+      const seed = freshDesk.querySelector("#toast-seed [data-msg]");
+      if (seed && seed.dataset.msg) showToast(seed.dataset.msg, seed.dataset.undo === "1");
+    }
+
+    pick = freshDesk.dataset.pick || "";
+    span = Number(freshDesk.dataset.span || 0);
+    applyFlags();
+    applyOpenSteps();
+    paintCal();
+    if (find && !opts?.serverFiltered) applyLocalFilter(find);
+
+    const newStream = stream();
+    if (newStream) {
+      newStream.addEventListener("scroll", lightSoon, { passive: true });
+      newStream.addEventListener("dblclick", onStreamDblClick);
+      if (opts?.resetScroll) newStream.scrollTop = 0;
+      else newStream.scrollTop = prevScroll;
+    }
+
+    if (opts?.jump) {
+      const target = rowOf(opts.jump);
+      if (target) {
+        setCursor(opts.jump, false);
+        target.scrollIntoView({ block: "center" });
+      } else {
+        ensureCursor(0, false);
+      }
+    } else if (opts?.stay) {
+      ensureCursor(prevIdx >= 0 ? prevIdx : 0, false);
+    } else {
+      ensureCursor(prevIdx >= 0 ? prevIdx : 0, false);
+    }
+
+    if (mode && mode.kind === "find") {
+      drawSay(findReading());
+    }
+    light();
+    if (unansweredBox) unansweredBox.hidden = true;
+  }
+
+  async function refreshDesk(opts) {
+    try {
+      const body = contextParams();
+      const resp = await fetch("/find", {
+        method: "POST",
+        body,
+        headers: { Prefer: "return=representation" },
+        signal: AbortSignal.timeout(PATIENCE),
+      });
+      if (!resp.ok) throw new Error("status " + resp.status);
+      swapDesk(await resp.text(), { ...(opts || {}), serverFiltered: true });
+    } catch {
+      if (unansweredBox) unansweredBox.hidden = false;
+    }
+  }
+
+  function enqueue(url, params, opts) {
+    const body = contextParams(params);
+    queue.push({ url, body, opts: opts || {} });
+    document.documentElement.classList.add("sending");
+    drain();
+  }
+
+  async function drain() {
+    if (working) return;
+    working = true;
+    try {
+      while (queue.length) {
+        const item = queue[0];
+        const prefer = queue.length > 1 ? "return=minimal" : "return=representation";
+        const resp = await fetch(item.url, {
+          method: "POST",
+          body: item.body,
+          headers: { Prefer: prefer },
+          keepalive: true,
+          signal: AbortSignal.timeout(PATIENCE),
+        });
+        if (resp.status !== 204 && !resp.ok) {
+          const text = await resp.text();
+          queue.length = 0;
+          const parsed = new DOMParser().parseFromString(text, "text/html");
+          document.body.innerHTML = parsed.body.innerHTML;
+          break;
+        }
+        queue.shift();
+        if (resp.status === 200) {
+          const html = await resp.text();
+          if (!queue.length) {
+            swapDesk(html, { ...item.opts, serverFiltered: true });
+            if (item.opts.afterAdd) {
+              // Capture newly added task id if server created one
+              const allTaskRows = Array.from(stream().querySelectorAll("[data-row]"));
+              let newest = null;
+              let maxNum = -1;
+              for (const r of allTaskRows) {
+                const n = Number(r.dataset.num || 0);
+                if (n > maxNum) { maxNum = n; newest = r.dataset.id; }
+              }
+              if (newest) lastAdded = newest;
+            }
+          }
+        }
+      }
+    } catch {
+      queue.length = 0;
+      if (unansweredBox) unansweredBox.hidden = false;
+      // Restore server truth if possible on next reload; unhide any optimistically hidden rows
+      for (const r of document.querySelectorAll("[data-key][hidden]")) r.hidden = false;
+    } finally {
+      working = false;
+      document.documentElement.classList.toggle("sending", queue.length > 0);
+    }
+  }
+
+  window.addEventListener("beforeunload", (e) => {
+    if (queue.length) e.preventDefault();
   });
 
-  document.addEventListener("DOMContentLoaded", paint);
-  document.addEventListener("htmx:afterSettle", paint);
-  window.addEventListener("pageshow", paint);
+  // ------------------------------------------------------------------ live search
+
+  function readFind(value) {
+    const out = { words: [], tags: [] };
+    for (const w of value.toLowerCase().split(/\s+/).filter(Boolean)) {
+      if (w[0] !== "#") out.words.push(w);
+      else if (w.length > 1) out.tags.push(w.slice(1));
+    }
+    return out;
+  }
+
+  function matchesNode(node, ask) {
+    const tags = (node.dataset.tags || "").split(/\s+/).filter(Boolean);
+    const num = node.dataset.num || "";
+    const hay = node.dataset.search || "";
+    if (!ask.tags.every((part) => tags.some((t) => t.startsWith(part)))) return false;
+    return ask.words.every((w) => hay.includes(w) || num === w);
+  }
+
+  function applyLocalFilter(value) {
+    const ask = readFind(value);
+    const st = stream();
+    if (!st) return 0;
+    const active = Boolean(ask.words.length || ask.tags.length);
+    const sheetEl = st.querySelector(".sheet");
+    if (sheetEl) sheetEl.classList.toggle("finding", active);
+    let shown = 0;
+    for (const li of st.querySelectorAll("li.task")) {
+      const ok = !active || matchesNode(li, ask);
+      li.hidden = !ok;
+      if (ok) shown++;
+    }
+    for (const b of document.querySelectorAll(".bubble")) {
+      const li = b.closest("li");
+      if (li) li.hidden = active && !matchesNode(b, ask);
+    }
+    ensureCursor(0, false);
+    light();
+    return shown;
+  }
+
+  function findTagsFromQuery() {
+    const ask = readFind(find);
+    const all = meta().tags;
+    const out = [];
+    for (const part of ask.tags) {
+      const fits = all.includes(part) ? [part] : all.filter((t) => t.startsWith(part));
+      if (fits.length === 1 && !out.includes(fits[0])) out.push(fits[0]);
+    }
+    return out;
+  }
+
+  function findReading() {
+    const ask = readFind(find);
+    const all = meta().tags;
+    if (!ask.tags.length && !ask.words.length) {
+      return [
+        ["Words find what a line says, # its tags, a number the line itself:", "quiet"],
+        ...all.map((t) => ["#" + t, "chip"]),
+      ];
+    }
+    const out = [];
+    for (const part of ask.tags) {
+      const fits = all.filter((t) => t.startsWith(part));
+      out.push(fits.length ? [fits.map((t) => "#" + t).join(" or "), "chip"] : [`No tag starts with #${part}.`, "bad"]);
+    }
+    for (const w of ask.words) out.push([`\u201c${w}\u201d`, "chip"]);
+    const visible = Array.from(stream().querySelectorAll("li.task")).filter((li) => !li.hidden).length;
+    out.push([plural(visible, "line"), "quiet"], ["Enter keeps it. Esc goes back.", "quiet"]);
+    return out;
+  }
+
+  function narrow(value, immediateServer) {
+    find = value.trim();
+    applyLocalFilter(find);
+    if (mode && mode.kind === "find") drawSay(findReading());
+    clearTimeout(findTimer);
+    if (immediateServer) {
+      refreshDesk();
+    } else {
+      findTimer = setTimeout(() => { refreshDesk(); }, 180);
+    }
+  }
+
+  function toggleTagFilter(tag) {
+    const words = find.split(/\s+/).filter(Boolean);
+    const mine = "#" + tag;
+    const next = words.includes(mine) ? words.filter((w) => w !== mine) : [...words, mine];
+    const q = next.join(" ");
+    if (!mode) sayBox.value = q;
+    narrow(q, true);
+  }
+
+  // ------------------------------------------------------------------ the centred bar
+
+  function readingOf(value, isNew) {
+    const v = value.trim();
+    const now = meta().today;
+    if (!v) {
+      return isNew
+        ? [
+            ["Enter adds the line and waits for the next.", "quiet"],
+            [">fri", "chip"], ["!15 jan", "chip"], [">maybe", "chip"],
+            ["#work", "chip"], ["- a step", "chip"], ["x already done", "chip"],
+          ]
+        : [["An empty line removes the task.", "bad"]];
+    }
+    if (isNew && /^-\s+\S/.test(v)) {
+      const targetRow = (lastAdded && stream().querySelector(`[data-key="t:${CSS.escape(lastAdded)}"]`))
+        || (current() && current().taskRow);
+      return targetRow
+        ? [["a step of", "quiet"], [`${targetRow.dataset.num} ${targetRow.dataset.text}`, "chip"]]
+        : [["There is no task to give a step to.", "bad"]];
+    }
+    const logged = isNew && /^x\s+\S/i.test(v);
+    const r = readLine(logged ? v.replace(/^x\s+/i, "") : v, now);
+    const day = r.day || r.hard || now;
+    const n = diffDays(day, now);
+    const when = logged
+      ? "done today"
+      : r.maybe
+        ? "maybe"
+        : n === 0
+          ? "today"
+          : n === 1
+            ? "tomorrow"
+            : `${sayDate(day)} \u00b7 ${sayIn(day, now)}`;
+    const where = logged || r.maybe || n <= 0 ? null : day <= weekEnd() ? "later this week" : "in maybe until its week comes";
+    const shownTags = r.tags.length ? r.tags : isNew ? findTagsFromQuery() : [];
+    return [
+      r.text ? [when, "chip"] : [isNew ? "A line needs some words." : "An empty line removes the task.", "bad"],
+      where ? [where, "quiet"] : null,
+      r.hard ? [`hard date ${sayDay(r.hard, now)}`, "chip red"] : null,
+      r.every ? [sayEvery(r.every), "chip"] : null,
+      ...shownTags.map((tag) => ["#" + tag, "chip"]),
+      ...r.unread.map((u) => [`did not read ${u}`, "bad"]),
+    ].filter(Boolean);
+  }
+
+  function readDue(value) {
+    const now = meta().today;
+    let v = value.trim();
+    const hard = v.endsWith("!");
+    if (hard) v = v.slice(0, -1).trim();
+    const when = v ? readWhen(v, now) : null;
+    ghost = when ? when.day : null;
+    if (!v) return [[HINT.due, "quiet"]];
+    if (!when) return [[`Not a day yet: ${v}`, "quiet"]];
+    if (when.maybe) return [["maybe", "chip"], ["no day. It waits there until you bring it back.", "quiet"]];
+    const there = Array.from(stream().querySelectorAll('[data-row][data-done="0"]'))
+      .filter((r) => r.dataset.due === when.day && r.dataset.id !== mode?.taskId).length;
+    return [
+      [sayLong(when.day), "chip"],
+      [sayIn(when.day, now), "quiet"],
+      when.day > weekEnd() ? ["in maybe until its week comes", "quiet"] : null,
+      [there ? `${there} already there` : "nothing there yet", "quiet"],
+      hard ? ["a hard date", "chip red"] : null,
+      when.every ? [sayEvery(when.every), "chip"] : null,
+    ].filter(Boolean);
+  }
+
+  function readNow() {
+    if (!mode) return [];
+    const v = sayBox.value;
+    if (mode.kind === "new") return readingOf(v, true);
+    if (mode.kind === "find") return findReading();
+    if (mode.kind === "due") return readDue(v);
+    if (mode.kind === "step") return [[HINT.step, "quiet"]];
+    return mode.stepId ? [[HINT.stepEdit, "quiet"]] : readingOf(v, false);
+  }
+
+  function drawSay(reading) {
+    if (!mode) return;
+    const tab = (kind, key, word) =>
+      el("button", { type: "button", "data-say": kind, "aria-pressed": String(mode.kind === kind) },
+        el("kbd", { text: key }), " " + word);
+    fill(
+      sayHead,
+      mode.taskId
+        ? el("span", { class: "about", text: `${mode.stepId ? "Edit a step of" : TITLE[mode.kind]} \u00b7 ${mode.label}` })
+        : [tab("new", "n", "new line"), tab("find", "/", "find"), el("span", { class: "quiet", text: "Tab changes between them" })],
+      el("span", { class: "gap" }),
+      el("span", { class: "quiet" }, el("kbd", { text: "Esc" }), " back")
+    );
+    fill(sayReads, (reading || []).map(([text, kind]) => el("span", { class: kind || "quiet", text })));
+  }
+
+  function startBar(kind, value) {
+    const own = kind === "new" || kind === "find";
+    const c = current();
+    if (!own) {
+      if (!c) return;
+      if (kind !== "edit" && c.isStep) {
+        return showToast(kind === "due" ? "A step has no day of its own. Its task has." : "A step has no steps of its own.");
+      }
+      if (kind !== "edit" && c.isDone) return showToast("That one is done. d reopens it.");
+    }
+    mode = {
+      kind,
+      key: own ? null : cursor,
+      taskId: own ? null : c.taskId,
+      stepId: own ? null : kind === "edit" ? c.stepId : null,
+      label: own ? "" : `${c.num} ${c.taskText}`,
+      was: find,
+      span,
+    };
+    ghost = null;
+    if (kind === "step") {
+      openSteps.add(c.taskId);
+      applyOpenSteps();
+    }
+    sayBox.value =
+      value !== undefined
+        ? value
+        : kind === "find"
+          ? find
+          : kind === "edit"
+            ? c.isStep ? c.text : c.line
+            : "";
+    sayBox.placeholder = PLACEHOLDER[kind];
+    sayPanel.hidden = false;
+    sayBar.classList.add("on");
+    drawSay(readNow());
+    sayBox.focus();
+    const end = kind === "edit" && !c.isStep ? c.text.length : sayBox.value.length;
+    sayBox.setSelectionRange(kind === "find" ? 0 : end, end);
+  }
+
+  function swapBar(kind) {
+    if (!mode || mode.taskId || mode.kind === kind) return sayBox.focus();
+    const words = sayBox.value;
+    if (mode.kind === "find") {
+      const was = mode.was;
+      mode = null;
+      narrow(was, true);
+    }
+    startBar(kind, words);
+    if (kind === "find") narrow(words, false);
+  }
+
+  function leaveBar() {
+    mode = null;
+    ghost = null;
+    markCal();
+    sayPanel.hidden = true;
+    sayBar.classList.remove("on");
+    sayBox.placeholder = IDLE;
+    sayBox.value = find;
+    sayBox.blur();
+  }
+
+  function shutBar() {
+    if (!mode) return;
+    const { kind, was } = mode;
+    leaveBar();
+    if (kind === "find" && find !== was) narrow(was, true);
+  }
+
+  function submitBar() {
+    if (!mode) return;
+    const v = sayBox.value;
+    if (mode.kind === "find") {
+      clearTimeout(findTimer);
+      const q = v.trim();
+      find = q;
+      leaveBar();
+      refreshDesk();
+      return;
+    }
+    if (mode.kind === "new") {
+      const trimmed = v.trim();
+      if (!trimmed) return;
+      const ctxId = (lastAdded && stream().querySelector(`[data-key="t:${CSS.escape(lastAdded)}"]`))
+        ? lastAdded
+        : (current() && current().taskId) || "";
+      if (/^-\s+\S/.test(trimmed) && !ctxId) {
+        return drawSay([["There is no task to give a step to.", "bad"]]);
+      }
+      if (/^-\s+\S/.test(trimmed) && ctxId) {
+        openSteps.add(ctxId);
+      }
+      const params = { line: trimmed, default_tags: findTagsFromQuery().join(" ") };
+      if (ctxId) params.context_task_id = ctxId;
+      sayBox.value = "";
+      drawSay([["Saved. Enter adds the next, Esc leaves.", "quiet"]]);
+      enqueue("/tasks", params, { afterAdd: !/^-\s+\S/.test(trimmed) });
+      return;
+    }
+    if (mode.kind === "due") {
+      const trimmed = v.trim();
+      if (!trimmed) return leaveBar();
+      const now = meta().today;
+      const clean = trimmed.endsWith("!") ? trimmed.slice(0, -1).trim() : trimmed;
+      if (!readWhen(clean, now)) {
+        return drawSay([[`Did not read \u201c${trimmed}\u201d. Try fri, +3, 12 jan, mar or maybe.`, "bad"]]);
+      }
+      const taskId = mode.taskId;
+      leaveBar();
+      enqueue(`/tasks/${taskId}/act`, { action: "due", when: trimmed }, { stay: true });
+      return;
+    }
+    if (mode.kind === "step") {
+      const trimmed = v.trim();
+      if (!trimmed) return leaveBar();
+      const taskId = mode.taskId;
+      openSteps.add(taskId);
+      sayBox.value = "";
+      drawSay([[`Step added \u00b7 ${trimmed}. Enter adds the next, Esc leaves.`, "quiet"]]);
+      enqueue(`/tasks/${taskId}/steps`, { text: trimmed }, { stay: false });
+      return;
+    }
+    if (mode.kind === "edit") {
+      const taskId = mode.taskId;
+      const stepId = mode.stepId;
+      leaveBar();
+      if (stepId) {
+        enqueue(`/tasks/${taskId}/steps/${stepId}/edit`, { text: v.trim() }, { stay: true });
+      } else {
+        enqueue(`/tasks/${taskId}/edit`, { line: v.trim() }, { stay: true });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ actions
+
+  const act = {
+    down: () => go(1),
+    up: () => go(-1),
+    back: () => (pick ? pickDay(addDays(pick, -1)) : hop(-1)),
+    on: () => (pick ? pickDay(addDays(pick, 1)) : hop(1)),
+
+    home() {
+      const changed = Boolean(pick || span !== 0);
+      pick = "";
+      span = 0;
+      if (changed) {
+        refreshDesk({ resetScroll: true });
+      } else {
+        goToSection("today");
+      }
+    },
+
+    maybe() {
+      if (pick) {
+        pick = "";
+        refreshDesk({ jump: null });
+        setTimeout(() => goToSection("maybe"), 50);
+      } else {
+        goToSection("maybe");
+      }
+    },
+
+    earlier() { span--; refreshDesk(); },
+    later() { span++; refreshDesk(); },
+
+    done() {
+      const c = current();
+      if (!c) return;
+      if (c.isStep) {
+        // Optimistic tick on step
+        const nextDone = !c.isDone;
+        c.row.dataset.done = nextDone ? "1" : "0";
+        c.row.classList.toggle("done", nextDone);
+        const tickBtn = c.row.querySelector(".tick");
+        if (tickBtn) tickBtn.textContent = nextDone ? "[x]" : "[ ]";
+        enqueue(`/tasks/${c.taskId}/steps/${c.stepId}/toggle`, {}, { stay: false });
+        return;
+      }
+      // Optimistic hide/advance on task so rapid keypresses act on the next row immediately
+      const idx = rows().findIndex((r) => r.dataset.key === cursor);
+      const taskLi = c.row.closest("li.task");
+      if (taskLi) taskLi.hidden = true;
+      ensureCursor(idx, false);
+      enqueue(`/tasks/${c.taskId}/act`, { action: c.isDone ? "reopen" : "done" }, { stay: true });
+    },
+
+    reopen() {
+      const c = current();
+      if (c && !c.isStep && c.isDone) act.done();
+    },
+
+    today() {
+      const c = current();
+      if (!c || c.isStep) return;
+      if (c.isDone) return showToast("That one is done. d reopens it.");
+      const idx = rows().findIndex((r) => r.dataset.key === cursor);
+      if (c.place !== "today") {
+        const taskLi = c.row.closest("li.task");
+        if (taskLi) taskLi.hidden = true;
+        ensureCursor(idx, false);
+      }
+      enqueue(`/tasks/${c.taskId}/act`, { action: "today" }, { stay: true });
+    },
+
+    now() {
+      const c = current();
+      if (!c || c.isStep) return;
+      if (c.isDone) return showToast("That one is done. d reopens it.");
+      enqueue(`/tasks/${c.taskId}/act`, { action: "now" }, { stay: false });
+    },
+
+    new: () => startBar("new"),
+    find: () => startBar("find"),
+    due: () => startBar("due"),
+    step: () => startBar("step"),
+    edit: () => startBar("edit"),
+    clear: () => { sayBox.value = ""; narrow("", true); },
+
+    fold() {
+      const c = current();
+      if (!c) return;
+      if (openSteps.has(c.taskId)) openSteps.delete(c.taskId);
+      else openSteps.add(c.taskId);
+      if (c.isStep) setCursor(`t:${c.taskId}`, false);
+      applyOpenSteps();
+    },
+
+    open() {
+      const c = current();
+      if (!c || c.isStep) return;
+      const li = c.row.closest("li.task");
+      const firstStep = li && li.querySelector("ol.steps > li[data-key]");
+      if (!firstStep) return showToast("No steps yet. s adds one.");
+      if (!firstStep.closest("[hidden]")) return setCursor(firstStep.dataset.key, true);
+      openSteps.add(c.taskId);
+      applyOpenSteps();
+    },
+
+    shut() {
+      const c = current();
+      if (!c) return;
+      if (c.isStep) setCursor(`t:${c.taskId}`, false);
+      openSteps.delete(c.taskId);
+      applyOpenSteps();
+    },
+
+    undo() { enqueue("/undo", {}, { stay: true }); },
+    redo() { enqueue("/redo", {}, { stay: true }); },
+    keys() { $("keys").showModal(); },
+    settings() { $("settings").showModal(); },
+    defaults() {
+      enqueue("/settings", { reset: "1" }, { stay: true });
+      setTimeout(() => {
+        // Sync dialog inputs to defaults from data-* once refreshed
+        location.reload();
+      }, 200);
+    },
+  };
+
+  function pickDay(isoDay) {
+    const today = meta().today;
+    pick = isoDay === today ? "" : isoDay;
+    refreshDesk({ resetScroll: true });
+  }
+
+  const KEYS = {
+    j: "down", ArrowDown: "down",
+    k: "up", ArrowUp: "up",
+    "[": "back", "]": "on",
+    g: "home", m: "maybe",
+    l: "open", ArrowRight: "open",
+    h: "shut", ArrowLeft: "shut",
+    t: "today", T: "now", p: "due",
+    d: "done", " ": "done", r: "reopen",
+    n: "new", s: "step", i: "edit", Enter: "edit",
+    u: "undo", U: "redo",
+    "/": "find", "?": "keys", ",": "settings",
+  };
+
+  // ------------------------------------------------------------------ listeners
+
+  document.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const dialog = document.querySelector("dialog[open]");
+    if (dialog) {
+      if (e.key === "?" && dialog.id === "keys") { e.preventDefault(); dialog.close(); }
+      if (e.key === "," && dialog.id === "settings") { e.preventDefault(); dialog.close(); }
+      return;
+    }
+    const on = e.target instanceof Element ? e.target : null;
+    if (on && on.closest("input, textarea, select")) return;
+    if (on && on.closest("button, a") && (e.key === " " || e.key === "Enter")) return;
+    if (e.key === "Escape") {
+      if (pick) act.home();
+      else if (find) act.clear();
+      return;
+    }
+    if (e.repeat && e.key !== "j" && e.key !== "k" && e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const name = KEYS[e.key];
+    if (!name) return;
+    e.preventDefault();
+    act[name]();
+  });
+
+  document.addEventListener("click", (e) => {
+    const on = e.target instanceof Element ? e.target : null;
+    if (!on) return;
+    const row = on.closest("[data-key]");
+    if (row && row.dataset.key !== cursor) setCursor(row.dataset.key, false);
+
+    const doer = on.closest("[data-do]");
+    if (doer) {
+      e.preventDefault();
+      if (e.detail > 1 && doer.dataset.do === "done") return;
+      const fn = act[doer.dataset.do];
+      if (fn) fn();
+      return;
+    }
+    const jump = on.closest("[data-jump]");
+    if (jump) { e.preventDefault(); jumpTo(jump.dataset.jump); return; }
+
+    const pickEl = on.closest("[data-pick]");
+    if (pickEl) { e.preventDefault(); pickDay(pickEl.dataset.pick); return; }
+
+    const tagEl = on.closest("[data-tag]");
+    if (tagEl) { e.preventDefault(); toggleTagFilter(tagEl.dataset.tag); return; }
+
+    const sayEl = on.closest("[data-say]");
+    if (sayEl) { e.preventDefault(); swapBar(sayEl.dataset.say); return; }
+
+    const closeEl = on.closest("[data-close]");
+    if (closeEl) { closeEl.closest("dialog").close(); return; }
+
+    if (on instanceof HTMLDialogElement) on.close();
+  });
+
+  function onStreamDblClick(e) {
+    if (e.target instanceof Element && e.target.closest(".text") && e.target.closest("[data-key]")) {
+      act.edit();
+    }
+  }
+
+  $("settings").addEventListener("change", (e) => {
+    const on = e.target;
+    if (!(on instanceof HTMLInputElement || on instanceof HTMLSelectElement)) return;
+    if (on.dataset.flag) {
+      document.documentElement.classList.toggle(`off-${on.dataset.flag}`, !on.checked);
+      enqueue("/settings", { flag: on.dataset.flag, on: on.checked ? "1" : "0" }, { stay: true });
+    } else if (on.dataset.set) {
+      enqueue("/settings", { key: on.dataset.set, value: on.value }, { stay: true });
+    }
+  });
+
+  sayForm.addEventListener("submit", (e) => { e.preventDefault(); submitBar(); });
+  sayBox.addEventListener("focus", () => { if (!mode) startBar("find"); });
+  sayBox.addEventListener("input", () => {
+    if (!mode) return;
+    if (mode.kind === "find") {
+      narrow(sayBox.value, false);
+      return;
+    }
+    drawSay(readNow());
+    if (mode.kind === "due") markCal();
+  });
+  sayPanel.addEventListener("mousedown", (e) => {
+    if (!(e.target instanceof Element && e.target.closest("button"))) e.preventDefault();
+  });
+  sayBox.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); submitBar(); }
+    else if (e.key === "Escape") { e.preventDefault(); shutBar(); }
+    else if (e.key === "Tab") {
+      e.preventDefault();
+      if (mode && !mode.taskId) swapBar(mode.kind === "new" ? "find" : "new");
+    }
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (mode && e.target instanceof Element && !sayBar.contains(e.target)) shutBar();
+  });
+
+  // ------------------------------------------------------------------ init
+
+  function init() {
+    const d = desk();
+    if (!d) return;
+    pick = d.dataset.pick || "";
+    span = Number(d.dataset.span || 0);
+    find = d.dataset.query || "";
+    applyFlags();
+    applyOpenSteps();
+    paintCal();
+    ensureCursor(0, false);
+    syncToastFromSeed();
+    const st = stream();
+    if (st) {
+      st.addEventListener("scroll", lightSoon, { passive: true });
+      st.addEventListener("dblclick", onStreamDblClick);
+    }
+    window.addEventListener("scroll", lightSoon, { passive: true });
+    window.addEventListener("resize", lightSoon);
+    light();
+  }
+
+  init();
 })();

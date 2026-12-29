@@ -1,15 +1,27 @@
 {% extends "base.html" %}
-{% block title %}{{ pages[page] }} · mono{% endblock %}
+{% block title %}Audit log · mono{% endblock %}
+{% block body_class %}subpage{% endblock %}
 {% block body %}
-{% include "nav.html" %}
-<main class="log">
+<header class="subbar">
+  <div class="subbar-inner">
+    <a class="name" href="/">← mono</a>
+    <h1>Audit log</h1>
+    <nav class="sublinks">
+      <a href="/closed">Recently closed</a>
+    </nav>
+  </div>
+</header>
+<main class="submain log">
+  {% for msg, can_undo in flash %}
+  <p class="flash" role="status">{{ msg }}</p>
+  {% endfor %}
   {% for day, groups in log.days %}
   <section>
-    <h2>{{ day|weekday }}{% if day.year != today.year %} {{ day.year }}{% endif %}</h2>
+    <h2 class="log-day">{{ day|say_long }}{% if day.year != today.year %} {{ day.year }}{% endif %}</h2>
     <ol class="groups">
       {% for group in groups %}
       <li class="group">
-        <p class="line">
+        <p class="group-head">
           <span class="when">{{ group.at|hhmm }}</span>
           <span class="by">{{ group.by }}</span>
           {% if group.entries|length > 1 %}<span class="count">{{ group.entries|length }} changes</span>{% endif %}
@@ -20,7 +32,8 @@
           {% for entry in group.entries %}
           <li>
             <span class="did">{{ entry.did }}</span>
-            {% if entry.gone %}<span class="task">{{ entry.text }}</span>{% else %}<a class="task" href="/tasks/{{ entry.task_id }}/edit?next=log">{{ entry.text }}</a>{% endif %}
+            <span class="num">{{ entry.num }}</span>
+            {% if entry.gone %}<span class="task-name">{{ entry.text }}</span>{% else %}<a class="task-name" href="/tasks/{{ entry.task_id }}/edit?next=log">{{ entry.text }}</a>{% endif %}
             {% for name, before, after in entry.fields %}
             <span class="field">{{ name }}: {% if before is not none %}<del>{{ before }}</del> → {% endif %}<ins>{{ after }}</ins></span>
             {% endfor %}
@@ -35,12 +48,10 @@
   {% else %}
   <p class="quiet">{% if log.before %}Nothing earlier than this.{% else %}Nothing has changed yet.{% endif %}</p>
   {% endfor %}
-  <p class="quiet">Every change to a task is kept, and none is ever removed. An undo is a change of its own, and so is
-    the next task that a repeat rule makes.</p>
+  <p class="quiet log-note">Every change to a task is kept, and none is ever removed. Automatic moves to Maybe are logged here too, and undo skips them so <kbd>u</kbd> reverses your own last decision.</p>
   <nav class="weeks" aria-label="Other parts of the log">
     {% if log.earlier %}<a href="/log?before={{ log.earlier }}">Earlier changes</a>{% endif %}
     {% if log.before %}<a href="/log">The latest changes</a>{% endif %}
   </nav>
 </main>
-{% include "keys.html" %}
 {% endblock %}

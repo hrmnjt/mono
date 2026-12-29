@@ -1,0 +1,22 @@
+<div id="bubbled">
+  <h2>Bubbled up</h2>
+  {% if not bubbles %}
+  <p class="quiet-note">{% if query %}Nothing among what is showing.{% else %}Nothing is pressing.{% endif %}</p>
+  {% else %}
+  {% for title, items in bubbles %}
+  <section>
+    <h3>{{ title }}</h3>
+    <ul>
+      {% for item in items %}
+      <li>
+        <button class="bubble" type="button" data-jump="t:{{ item.task.id }}" data-tags="{{ item.task.tags|join(' ') }}" data-num="{{ item.task.num }}" data-search="{{ item.task.text|lower }} {{ item.task.steps|map(attribute='text')|join(' ')|lower }}">
+          <b>{{ item.says }}</b>
+          <span>{{ item.task.num }} {{ item.task.text }}</span>
+        </button>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+  {% endif %}
+</div>
