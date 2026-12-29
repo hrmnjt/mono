@@ -21,7 +21,7 @@ from mono.tasks import routes as task_routes
 from mono.tasks import store
 from mono.web import app as web
 from tests.conftest import TODAY, Client
-from tests.test_lists import make
+from tests.test_places import make
 
 TOOL = Path(dev.__file__).parent
 ABOUT = 'main > section > ol.rows > li.row.focus > form.actions > button[value="done"]'
@@ -61,14 +61,15 @@ def client(made) -> Client:
 
 def open_tasks(home: Path) -> int:
     with db.session(home) as conn:
-        return sum(len(found) for found in store.lists(conn, TODAY).values())
+        found = store.places(conn, TODAY)
+        return sum(len(found[name]) for name in store.PLACES)
 
 
 # --- mono as it is, with one thing added ---------------------------------------------
 
 
 def test_every_page_of_mono_carries_the_tools_script(client):
-    for url in ("/comb", "/today", "/closed", "/log", "/nowhere"):
+    for url in ("/", "/closed", "/log", "/nowhere"):
         assert client.get(url).text.count(dev.TAGS) == 1
     assert "dev.js" not in client.get("/dev/comments").text  # no strip over the tool's own page
 
@@ -120,7 +121,7 @@ def test_reset_builds_the_invented_data_again_and_keeps_the_comments(client, mad
     assert json.loads(client.post("/dev/reset").text) == {"reset": True}
     assert open_tasks(home) == before
     assert [one["text"] for one in dev.read(kept)] == [SENT["text"]]  # not part of the data
-    assert client.get("/comb").status == 200  # and the same server goes on serving it
+    assert client.get("/").status == 200  # and the same server goes on serving it
 
 
 # --- a comment -----------------------------------------------------------------------
@@ -194,8 +195,8 @@ def test_the_terminal_shows_monos_line_for_each_request_and_not_the_strips_own(
     client, made, capsys
 ):
     with db.session(made[0]) as conn:
-        task = store.lists(conn, TODAY)["comb"][0].id
-    for url in ("/today", f"/tasks/{task}/edit?next=today", "/static/app.css", "/dev/about"):
+        task = store.places(conn, TODAY)["today"][0].id
+    for url in ("/", f"/tasks/{task}/edit?next=log", "/static/app.css", "/dev/about"):
         assert client.get(url).status == 200
     assert client.get("/dev/static/dev.js").status == 200
     assert client.post("/dev/comments", SENT).status == 200
@@ -203,7 +204,7 @@ def test_the_terminal_shows_monos_line_for_each_request_and_not_the_strips_own(
     assert client.post("/dev/comments", SENT | {"text": ""}).status == 400
     lines = [line.split() for line in capsys.readouterr().out.splitlines()]
     assert [(line[1], line[2], line[3]) for line in lines] == [
-        ("GET", "/{page}", "200"),
+        ("GET", "/", "200"),
         ("GET", "/tasks/{task_id}/edit", "200"),
         ("GET", "-", "404"),
         ("POST", "/dev/comments", "400"),  # what the tool refused is worth a line
@@ -214,8 +215,8 @@ def test_on_invented_data_a_failure_is_shown_in_full(client, capsys, monkeypatch
     def fail(*args, **kwargs):
         raise ValueError("could not read mzqleakvalue")
 
-    monkeypatch.setattr(task_routes.store, "lists", fail)
-    assert client.get("/today").status == 500
+    monkeypatch.setattr(task_routes.store, "places", fail)
+    assert client.get("/").status == 500
     said = capsys.readouterr()
     assert "unexpected ValueError" in said.out  # mono's own line, as ever
     assert "Traceback (most recent call last)" in said.err
@@ -248,7 +249,8 @@ def test_one_run_builds_the_data_says_where_it_is_and_serves_this_checkout(
     assert how["reload_dirs"] == [str(checkout.ROOT / "src/mono")]
     assert (checkout.ROOT / "src/mono/dev/app.py").is_file()  # the code this test is run from
     with db.session(scratch) as conn:
-        assert all(store.lists(conn, TODAY).values())  # every list has a row
+        found = store.places(conn, TODAY)
+        assert all(found[name] for name in store.PLACES)
         make(conn, "Sharpen the pencils")
     before = open_tasks(scratch)
 
@@ -265,7 +267,8 @@ def test_data_this_code_cannot_open_is_built_again_with_a_line_saying_so(made, c
     said = capsys.readouterr().out
     assert "could not open the invented data that was there, so it was built again" in said
     with db.session(home) as conn:
-        assert db.version(conn) == len(db.MIGRATIONS) and all(store.lists(conn, TODAY).values())
+        found = store.places(conn, TODAY)
+        assert db.version(conn) == len(db.MIGRATIONS) and all(found[name] for name in store.PLACES)
 
 
 def test_it_never_reads_a_data_home_that_is_named_or_the_default_one(
