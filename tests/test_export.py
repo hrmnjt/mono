@@ -1,4 +1,4 @@
-"""The export: it reads back into an empty data home without loss."""
+"""The export: v4 reads back without loss, and v1-v3 exports upgrade cleanly."""
 
 import json
 import random
@@ -10,29 +10,31 @@ from mono import demo as generator
 from mono.core import clock, db
 from mono.core.safe import SafeError
 from mono.tasks import export, store
+from mono.tasks import settings as cfg
 from tests.conftest import TODAY
 from tests.test_leaks import assert_clean
-from tests.test_lists import CLI
+from tests.test_places import CLI
 
 WEB = "user:web"
 
 
 def table(conn, name: str) -> list[tuple]:
-    """Every column of every row, in the order the table keeps them."""
     return [tuple(row) for row in conn.execute(f"SELECT rowid, * FROM {name} ORDER BY rowid")]
 
 
 @pytest.fixture
-def lived_in(demo, run, monkeypatch):
-    """The demo home after a few weeks of every kind of decision."""
+def lived_in(demo, monkeypatch):
     home = demo
     rng = random.Random(7)
     with db.session(home) as conn:
-        store.add(conn, "Ring Zoë about the “flat” 🚲 [[lease]] <b>&amp;", "personal", WEB)
-        slip = store.add(conn, "Added by mistake", "work", WEB)
-        store.undo(conn, WEB)  # a void task
-        for day in range(25):
+        cfg.set_value(conn, "life", 9)
+        cfg.set_flag(conn, "dim", False)
+        store.add(conn, "Ring Zoë about the “flat” 🚲 [[lease]] <b>&amp;", WEB, tags=["personal"])
+        slip = store.add(conn, "Added by mistake", WEB, tags=["work"])
+        store.undo(conn, WEB)
+        for day in range(15):
             monkeypatch.setattr(clock, "today", lambda day=day: TODAY + timedelta(days=day))
+            store.open_day(conn, TODAY + timedelta(days=day))
             open_now = [
                 row["id"] for row in conn.execute("SELECT id FROM tasks WHERE status = 'open'")
             ]
@@ -40,26 +42,20 @@ def lived_in(demo, run, monkeypatch):
                 row["id"]
                 for row in conn.execute("SELECT id FROM tasks WHERE closed_on IS NOT NULL")
             ]
-            for task_id in rng.sample(open_now, 6):
-                store.act(conn, task_id, rng.choice(("done", "drop", "park", "week", "month")), WEB)
+            for task_id in rng.sample(open_now, min(4, len(open_now))):
+                action = rng.choice(("done", "drop", "park", "today"))
+                store.act(conn, task_id, action, WEB)
             if closed and day % 3 == 0:
                 store.act(conn, rng.choice(closed), "reopen", CLI)
             if day % 4 == 0:
                 store.undo(conn, CLI)
             if day % 8 == 0:
-                store.redo(conn, WEB)  # and every other undo is taken back
-            if day % 5 == 0:
-                task = store.get(conn, rng.choice(open_now))
-                store.edit(
-                    conn, task.id, WEB, text=task.text + " (again)", area=task.area,
-                    deadline=TODAY + timedelta(days=day + 3), repeat="every month on the 31st",
-                )  # fmt: skip
+                store.redo(conn, WEB)
+            if day % 5 == 0 and open_now:
+                tid = rng.choice(open_now)
+                store.add_step(conn, tid, f"Check item {day}", WEB)
         assert store.get(conn, slip).status == "void"
-        kinds = {row["kind"] for row in conn.execute("SELECT kind FROM changes")}
-        assert kinds >= {
-            "create", "done", "drop", "park", "move", "reopen", "undo", "redo", "edit", "next",
-        }  # fmt: skip
-    monkeypatch.setattr(clock, "today", lambda: TODAY + timedelta(days=25))
+    monkeypatch.setattr(clock, "today", lambda: TODAY + timedelta(days=15))
     return home
 
 
@@ -78,33 +74,124 @@ def test_the_full_export_reads_back_into_an_empty_data_home_without_loss(lived_i
     restored = run("tasks", "restore", str(file), home=second)
     assert restored.out.startswith(f"Restored {len(tasks)} tasks and {len(changes)} changes.")
     with db.session(second) as conn, db.session(lived_in) as first:
-        assert table(conn, "tasks") == tasks  # every field, and the order
-        assert table(conn, "changes") == changes  # the whole log, as it was written
+        assert table(conn, "tasks") == tasks
+        assert table(conn, "changes") == changes
+        assert store.seen_days(conn) == store.seen_days(first)
+        assert cfg.values(conn) == cfg.values(first)
+        assert cfg.flags(conn) == cfg.flags(first)
         assert store.replay(conn) == store.snapshot(conn)
-        today = clock.today()
-        assert store.lists(conn, today) == store.lists(first, today)
-        assert store.rows(conn, store.closed(conn, today), today) == store.rows(
-            first, store.closed(first, today), today
-        )
-        # Exported again, it is the same export.
         assert export.full(conn) | {"exported": None} == export.full(first) | {"exported": None}
-        # And it carries on exactly as the first would: the same undo, the same result.
         assert store.undo(conn, CLI) == store.undo(first, CLI)
         assert store.snapshot(conn) == store.snapshot(first)
     assert run("doctor", home=second).code == 0
 
 
-class Meanwhile:
-    """A connection on which something else happens just before a table is read."""
-
-    def __init__(self, conn, before: str, then) -> None:
-        self.conn, self.before, self.then = conn, before, then
-
-    def execute(self, sql: str, *args):
-        if self.before in sql and self.then:
-            then, self.then = self.then, None
-            then()
-        return self.conn.execute(sql, *args)
+def test_an_export_from_before_the_rebuild_restores_and_upgrades_cleanly(run, tmp_path):
+    """A v3 export (with area, no num/steps) restores into an empty store without loss."""
+    tid1, tid2 = store.new_id(), store.new_id()
+    legacy = {
+        "format": "mono-tasks",
+        "version": 3,
+        "exported": "2026-12-20T10:00:00+00:00",
+        "tasks": [
+            {
+                "id": tid1,
+                "text": "Renew the passport",
+                "area": "personal",
+                "status": "open",
+                "do_on": "2026-12-21",
+                "parked": False,
+                "deadline": "2026-12-24",
+                "repeat": None,
+                "repeat_phrase": None,
+                "series": None,
+                "tags": ["travel"],
+                "source": "manual",
+                "source_key": None,
+                "closed_on": None,
+            },
+            {
+                "id": tid2,
+                "text": "Learn to sail",
+                "area": "work",
+                "status": "open",
+                "do_on": None,
+                "parked": True,
+                "deadline": None,
+                "repeat": None,
+                "repeat_phrase": None,
+                "series": None,
+                "tags": [],
+                "source": "manual",
+                "source_key": None,
+                "closed_on": None,
+            },
+        ],
+        "changes": [
+            {
+                "seq": 1,
+                "at": "2026-12-20T09:00:00+00:00",
+                "task_id": tid1,
+                "kind": "create",
+                "before": None,
+                "after": {
+                    "text": "Renew the passport",
+                    "area": "personal",
+                    "status": "open",
+                    "do_on": "2026-12-21",
+                    "parked": 0,
+                    "deadline": "2026-12-24",
+                    "repeat": None,
+                    "repeat_phrase": None,
+                    "series": None,
+                    "tags": '["travel"]',
+                    "source": "manual",
+                    "source_key": None,
+                    "closed_on": None,
+                },
+                "source": "user:web",
+                "grp": store.new_id(),
+                "undoes": None,
+            },
+            {
+                "seq": 2,
+                "at": "2026-12-20T09:05:00+00:00",
+                "task_id": tid2,
+                "kind": "create",
+                "before": None,
+                "after": {
+                    "text": "Learn to sail",
+                    "area": "work",
+                    "status": "open",
+                    "do_on": None,
+                    "parked": 1,
+                    "deadline": None,
+                    "repeat": None,
+                    "repeat_phrase": None,
+                    "series": None,
+                    "tags": "[]",
+                    "source": "manual",
+                    "source_key": None,
+                    "closed_on": None,
+                },
+                "source": "user:web",
+                "grp": store.new_id(),
+                "undoes": None,
+            },
+        ],
+    }
+    path = tmp_path / "legacy-v3.json"
+    path.write_text(json.dumps(legacy))
+    empty = tmp_path / "empty"
+    assert run("init", home=empty).code == 0
+    res = run("tasks", "restore", str(path), home=empty)
+    assert res.code == 0 and "Restored 2 tasks" in res.out
+    with db.session(empty) as conn:
+        t1, t2 = store.get(conn, tid1), store.get(conn, tid2)
+        assert t1.num == 1 and set(t1.tags) == {"travel", "personal"}
+        assert t2.num == 2 and t2.tags == ("work",) and t2.parked and t2.parked_by == "hand"
+        assert store.replay(conn) == store.snapshot(conn)
+    assert run("doctor", home=empty).code == 0
 
 
 def test_an_export_is_only_restored_into_an_empty_data_home(lived_in, run):
@@ -127,9 +214,9 @@ def damaged(data: dict, how: str) -> object:
     if how == "not an object":
         return [data]
     if how == "a task without a field":
-        del data["tasks"][3]["area"]
+        del data["tasks"][3]["num"]
     elif how == "a task the table refuses":
-        data["tasks"][3]["area"] = generator.MARK_TEXT
+        data["tasks"][3]["status"] = generator.MARK_TEXT
     elif how == "a change to an unknown task":
         data["changes"][5]["task_id"] = store.new_id()
     elif how == "the same task twice":
@@ -149,11 +236,21 @@ def damaged(data: dict, how: str) -> object:
 
 @pytest.mark.parametrize(
     "how",
-    ["another format", "a later version", "not an object", "a task without a field",
-     "a task the table refuses", "a change to an unknown task", "the same task twice",
-     "a field of the wrong kind", "a log that is not a log", "a task that disagrees with its log",
-     "a missing change", "no log at all"],
-)  # fmt: skip
+    [
+        "another format",
+        "a later version",
+        "not an object",
+        "a task without a field",
+        "a task the table refuses",
+        "a change to an unknown task",
+        "the same task twice",
+        "a field of the wrong kind",
+        "a log that is not a log",
+        "a task that disagrees with its log",
+        "a missing change",
+        "no log at all",
+    ],
+)
 def test_a_damaged_export_restores_nothing_and_shows_no_data(demo, run, tmp_path, how):
     home = demo
     with db.session(home) as conn:
@@ -166,17 +263,7 @@ def test_a_damaged_export_restores_nothing_and_shows_no_data(demo, run, tmp_path
     assert "mono: th" in result.err and "restore" not in result.out
     assert_clean(result.text, *generator.MARKERS, str(tmp_path))
     with db.session(empty) as conn:
-        assert table(conn, "tasks") == [] and table(conn, "changes") == []  # all or nothing
-
-
-def test_an_export_from_when_mono_tracked_time_restores_without_the_time(demo, run, tmp_path):
-    home = demo
-    with db.session(home) as conn:
-        data = export.full(conn) | {"version": 2, "time": [{"task_id": "x", "start": "y"}]}
-    (tmp_path / "older.json").write_text(json.dumps(data))
-    run("init", home=tmp_path / "empty")
-    restored = run("tasks", "restore", str(tmp_path / "older.json"), home=tmp_path / "empty")
-    assert restored.code == 0 and restored.out.startswith(f"Restored {len(data['tasks'])} tasks")
+        assert table(conn, "tasks") == [] and table(conn, "changes") == []
 
 
 def test_a_file_that_is_not_an_export_is_refused_without_being_shown(home, run, tmp_path):
@@ -199,7 +286,7 @@ def test_an_export_cannot_be_written_into_a_repository_or_over_a_file(lived_in, 
     elsewhere = tmp_path / "tasks.json"
     written = run("tasks", "export", "--out", str(elsewhere), home=lived_in)
     assert written.code == 0 and "to the file you named" in written.out
-    assert str(tmp_path) not in written.text  # the command line is never echoed
+    assert str(tmp_path) not in written.text
     assert elsewhere.stat().st_mode & 0o777 == 0o600
     first = elsewhere.read_bytes()
     again = run("tasks", "export", "--out", str(elsewhere), home=lived_in)

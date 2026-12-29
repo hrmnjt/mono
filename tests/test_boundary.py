@@ -44,7 +44,7 @@ def test_an_installed_mono_keeps_its_data_in_one_fixed_place(run, nobody_s_home,
     assert made.code == 0 and "Created the data home" in made.out
     assert (default / "config.toml").is_file() and not (nobody_s_home / "elsewhere").exists()
     assert default.stat().st_mode & 0o777 == 0o700
-    assert run("tasks", "add", "Renew the car registration", "--area", "personal").code == 0
+    assert run("tasks", "add", "Renew the car registration", "--tag", "personal").code == 0
     assert run("doctor").code == 0
 
 
@@ -155,7 +155,7 @@ def test_a_request_for_another_host_name_is_refused(home, host):
 
 @pytest.mark.parametrize("host", ["127.0.0.1:8321", "localhost:8321", "127.0.0.1", "LOCALHOST:9"])
 def test_loopback_names_are_served(home, host):
-    assert Client(web.create_app(home), host=host).get("/today").status == 200
+    assert Client(web.create_app(home), host=host).get("/").status == 200
 
 
 @pytest.mark.parametrize(
@@ -213,22 +213,22 @@ def tunnelled(home) -> Client:
 def test_with_no_tunnel_named_its_host_name_is_refused_like_any_other(home):
     assert web.tunnel_host(home) is None
     there = Client(web.create_app(home), host=TUNNEL)
-    assert there.get("/today", headers=SIGNED_IN).status == 421
+    assert there.get("/", headers=SIGNED_IN).status == 421
     assert there.post("/undo", headers=SIGNED_IN | {"origin": f"https://{TUNNEL}"}).status == 421
 
 
 def test_the_tunnel_name_is_served_once_the_owner_names_it(tunnelled, home):
-    assert tunnelled.get("/today", headers=SIGNED_IN).status == 200
+    assert tunnelled.get("/", headers=SIGNED_IN).status == 200
     shouted = Client(web.create_app(home), host=TUNNEL.upper())
-    assert shouted.get("/today", headers=SIGNED_IN).status == 200
+    assert shouted.get("/", headers=SIGNED_IN).status == 200
     # Loopback is served as before, and needs no token.
-    assert Client(web.create_app(home)).get("/today").status == 200
+    assert Client(web.create_app(home)).get("/").status == 200
 
 
 @pytest.mark.parametrize("token", [None, ""])
 def test_a_request_through_the_tunnel_with_no_sign_in_token_is_refused(tunnelled, token):
     for response in (
-        tunnelled.get("/today", headers={web.ACCESS_TOKEN: token}),
+        tunnelled.get("/", headers={web.ACCESS_TOKEN: token}),
         tunnelled.post("/undo", headers={web.ACCESS_TOKEN: token, "origin": f"https://{TUNNEL}"}),
     ):
         assert response.status == 403
@@ -302,16 +302,16 @@ def test_other_methods_are_refused(client, method):
 
 
 def test_every_response_forbids_other_hosts(client):
-    for url in ("/", "/today", "/static/app.css", "/nothing-here"):
+    for url in ("/", "/closed", "/log", "/static/app.css", "/nothing-here"):
         policy = client.get(url).headers["content-security-policy"]
         assert "default-src 'self'" in policy
         assert "http" not in policy
-    assert client.get("/today").headers["cache-control"] == "no-store"
+    assert client.get("/").headers["cache-control"] == "no-store"
 
 
 def test_only_the_script_and_the_styles_are_kept_and_only_by_the_browser(client):
     """A page holds the owner's data and is never kept. mono's own files hold none of it."""
-    page = client.get("/today")
+    page = client.get("/")
     assert page.headers["cache-control"] == "no-store"
     files = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
     assert len(files) == 3
@@ -323,9 +323,9 @@ def test_only_the_script_and_the_styles_are_kept_and_only_by_the_browser(client)
         assert "default-src 'self'" in kept.headers["content-security-policy"]
         # Asked for without its version, a file is not kept: an old copy never passes for new.
         assert client.get(address.partition("?")[0]).headers["cache-control"] == "no-store"
-    for address in ("/today?v=1", "/?v=1", "/static/nothing.js?v=1", "/static/../today?v=1"):
+    for address in ("/?v=1", "/closed?v=1", "/static/nothing.js?v=1", "/static/../log?v=1"):
         assert client.get(address).headers["cache-control"] == "no-store"
-    wrote = client.post("/undo?v=1", {"next": "today"}, headers={"prefer": "return=minimal"})
+    wrote = client.post("/undo?v=1", {}, headers={"prefer": "return=minimal"})
     assert wrote.headers["cache-control"] == "no-store"
 
 
@@ -344,7 +344,7 @@ def test_a_static_file_that_changes_is_asked_for_by_a_new_address(tmp_path, monk
 def test_htmx_is_the_vendored_copy(client):
     vendored = SRC / "web" / "static" / "htmx.min.js"
     assert hashlib.sha256(vendored.read_bytes()).hexdigest() == HTMX_SHA256
-    asked = re.search(r'src="(/static/htmx\.min\.js\?v=[0-9a-f]+)"', client.get("/today").text)
+    asked = re.search(r'src="(/static/htmx\.min\.js\?v=[0-9a-f]+)"', client.get("/").text)
     served = client.get(asked[1])  # what a page is given is that same file, byte for byte
     assert served.status == 200 and hashlib.sha256(served.body).hexdigest() == HTMX_SHA256
     packed = client.get(asked[1], headers={"accept-encoding": "gzip"})

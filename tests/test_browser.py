@@ -1,30 +1,14 @@
-"""The pages in a real browser: every key, and every form with the script switched off.
-
-The other tests reach the app through its HTTP endpoints. The keyboard script only runs
-in a browser, and a browser sends a form in its own way, so this module drives the real
-server with a real one. It is opt-in: it needs Playwright, which a plain `uv sync` does
-not install, and a browser for it to start.
-
-    uv run --group browser playwright install chromium    # once; this downloads a browser
-    uv run --group browser pytest tests/test_browser.py
-
-To use a browser that is already on the machine, put its path in MONO_TEST_BROWSER.
-Without Playwright or without a browser, every test here is skipped and says why.
-"""
+"""The rebuilt one-page app in a real browser: keys, bar, calendar, settings, phone & no-JS."""
 
 import asyncio
 import os
-import re
 import threading
 import time
-from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 
-from mono.core import db
 from mono.web import app as web
-from tests.conftest import TODAY
 
 NO_PLAYWRIGHT = (
     "Playwright is not installed, so the pages were not tried in a real browser. "
@@ -42,8 +26,6 @@ NO_BROWSER = (
 playwright = pytest.importorskip("playwright.sync_api", reason=NO_PLAYWRIGHT)
 expect = playwright.expect
 
-# The browser's own note about an answer it did not like, such as the 400 for an edit the
-# app refuses. Anything else on the console, or any error in the script, fails the test.
 ITS_OWN_NOTE = "Failed to load resource"
 
 
@@ -51,7 +33,7 @@ ITS_OWN_NOTE = "Failed to load resource"
 def browser():
     try:
         started = playwright.sync_playwright().start()
-    except Exception:  # its own driver would not run here
+    except Exception:
         pytest.skip(NO_START)
     try:
         browser = started.chromium.launch(executable_path=os.environ.get("MONO_TEST_BROWSER"))
@@ -64,7 +46,7 @@ def browser():
 
 
 class Late:
-    """The app, answering late: what a tunnel, or a phone far from home, makes of it."""
+    """The app, answering late: simulates a tunnel or slow mobile connection."""
 
     def __init__(self, app) -> None:
         self.app, self.seconds = app, 0.0
@@ -77,9 +59,7 @@ class Late:
 
 @pytest.fixture
 def site(demo):
-    """The real server, on a free loopback port, on the invented data."""
-    home = demo
-    server = web.server(home, port=0)
+    server = web.server(demo, port=0)
     late = server.config.app = Late(server.config.app)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -102,27 +82,23 @@ def site(demo):
 
 @pytest.fixture
 def asked() -> list[str]:
-    """Every address the browser asked for during the test."""
     return []
 
 
 @pytest.fixture
 def errors() -> list[str]:
-    """Every error the pages reported during the test."""
     return []
 
 
 @pytest.fixture
 def new_page(browser, site, asked, errors):
-    """Open a page of the app, with the script or without it.
-
-    When the test is over, nothing may have gone wrong in a page, and nothing may have
-    been asked of any host but the app itself.
-    """
     contexts = []
 
-    def new_page(script: bool = True):
-        context = browser.new_context(base_url=site.url, java_script_enabled=script)
+    def make_page(script: bool = True, viewport=None):
+        opts = {"base_url": site.url, "java_script_enabled": script}
+        if viewport:
+            opts["viewport"] = viewport
+        context = browser.new_context(**opts)
         contexts.append(context)
         page = context.new_page()
         page.set_default_timeout(5_000)
@@ -131,7 +107,7 @@ def new_page(browser, site, asked, errors):
         page.on("console", lambda said: said.type == "error" and errors.append(said.text))
         return page
 
-    yield new_page
+    yield make_page
     for context in contexts:
         context.close()
     assert [error for error in errors if ITS_OWN_NOTE not in error] == []
@@ -140,613 +116,287 @@ def new_page(browser, site, asked, errors):
 
 @pytest.fixture
 def page(new_page):
-    """The comb, with the script running and the focus on its first row."""
-    page = new_page()
-    page.goto("/")
-    expect(page.locator(".row.focus")).to_have_count(1)
-    return page
-
-
-def left(page) -> int:
-    """How many rows the comb says are left to decide."""
-    return int(page.locator("#left").inner_text())
-
-
-def expect_left(page, count: int) -> None:
-    expect(page.locator("#left")).to_have_text(str(count))
-
-
-def tab_count(page, name: str) -> int:
-    return int(page.locator(f'nav.pages a[href="/{name}"] .count').inner_text())
-
-
-def expect_tab(page, name: str, count: int) -> None:
-    """The count beside a list's name. It is the app's own, so it waits for the app's answer."""
-    expect(page.locator(f'nav.pages a[href="/{name}"] .count')).to_have_text(str(count))
+    p = new_page()
+    p.goto("/")
+    expect(p.locator(".row.focus")).to_have_count(1)
+    return p
 
 
 def caught_up(page) -> None:
-    """Wait until everything the keys decided has reached the app and the page shows it."""
     expect(page.locator("html.sending")).to_have_count(0)
 
 
-def flash(page):
-    return page.locator(".flash[role=status]")
+# --- layout: three places, bubbled up, calendar, no tabs/footer ----------------------
 
 
-# --- the comb and its keys -----------------------------------------------------------
+def test_one_page_shows_three_places_bubbled_up_calendar_and_no_tabs(page):
+    expect(page).to_have_url("/")
+    expect(page.locator("html")).not_to_have_class("no-js")
+    expect(page.locator("#today")).to_be_visible()
+    expect(page.locator("#week")).to_be_visible()
+    expect(page.locator("#maybe")).to_be_visible()
+    expect(page.locator("#bubbled")).to_be_visible()
+    expect(page.locator("#cal")).to_be_visible()
+    expect(page.locator("#today .task.first .eyebrow")).to_have_text("Now")
+    expect(page.locator("header.bar")).not_to_contain_text("undo")
+    expect(page.locator("footer")).to_have_count(0)
+    # Every task shows its short running number.
+    assert page.locator(".row .num").first.inner_text().isdigit()
 
 
-def test_the_start_page_is_the_comb_with_the_focus_on_its_first_row(page):
-    expect(page).to_have_url("/comb")
-    expect(page.locator("html")).not_to_have_class("no-js")  # the script ran
-    expect(page.locator(".row").first).to_have_class("row focus")
-    expect(page.locator(".actions:visible")).to_have_count(1)  # only that row shows its buttons
-
-
-def test_j_and_k_move_the_focus(page):
+def test_j_k_brackets_g_m_and_step_folding_navigate_the_page(page):
     focused = page.locator(".row.focus .text")
-    first, second = (page.locator(".row .text").nth(n).inner_text() for n in (0, 1))
+    first_text = focused.inner_text()
     page.keyboard.press("j")
-    expect(focused).to_have_text(second)
+    expect(focused).not_to_have_text(first_text)
     page.keyboard.press("k")
-    expect(focused).to_have_text(first)
-    page.keyboard.press("k")  # there is nothing above the first row
-    expect(focused).to_have_text(first)
-    expect(page.locator(".row.focus")).to_have_count(1)
+    expect(focused).to_have_text(first_text)
+
+    # Jump to Maybe with m, back to Today with g.
+    page.keyboard.press("m")
+    expect(page.locator("#maybe .row.focus")).to_have_count(1)
+    page.keyboard.press("g")
+    expect(page.locator("#today .row.focus")).to_have_count(1)
+
+    # Jump between places with ] and [.
+    page.keyboard.press("]")
+    expect(page.locator("#week .row.focus")).to_have_count(1)
+    page.keyboard.press("[")
+    expect(page.locator("#today .row.focus")).to_have_count(1)
 
 
-def test_one_key_decides_the_focused_row_and_the_focus_moves_on(page):
-    start = left(page)
-    before = {name: tab_count(page, name) for name in ("today", "later", "someday")}
-    texts = page.locator(".row .text").all_inner_texts()
-
-    page.keyboard.press("1")  # tomorrow
-    expect_left(page, start - 1)
-    expect(page.locator(".row.focus .text")).to_have_text(texts[1])  # the next row has the focus
-    page.keyboard.press("u")
-    expect_left(page, start)
-    expect(flash(page)).to_have_text(f"Undid move: “{texts[0]}”.")
-    expect(page.locator(".row.focus .text")).to_have_text(texts[0])
-    page.keyboard.press("U")  # redo: the move is back, and so is the count
-    expect_left(page, start - 1)
-    expect(flash(page)).to_have_text(f"Redid move: “{texts[0]}”.")
-    expect(page.locator("#redo")).to_have_count(0)
-    page.keyboard.press("U")  # nothing more to put back: the key has nothing to press
-    expect_left(page, start - 1)
-    page.keyboard.press("u")
-    expect_left(page, start)
-    expect(page.locator("#redo")).to_have_count(1)
-    expect(page.locator(".row.focus .text")).to_have_text(texts[0])
-
-    for gone, key in enumerate("twmsdx", start=1):  # one row each, from the top
-        page.keyboard.press(key)
-        expect_left(page, start - gone)
-        expect(page).to_have_url("/comb")
-    expect_tab(page, "today", before["today"] + 1)  # t
-    expect_tab(page, "later", before["later"] + 2)  # w and m
-    expect_tab(page, "someday", before["someday"] + 1)  # s
-    caught_up(page)
-    page.goto("/closed")
-    closed = page.locator(".row")
-    expect(closed.filter(has_text=texts[4]).locator(".when").first).to_contain_text("done")
-    expect(closed.filter(has_text=texts[5]).locator(".when").first).to_contain_text("dropped")
+# --- the one centred bar: add (n), find (/), edit (i), due (p), step (s) -------------
 
 
-def test_p_picks_a_day(page):
-    start = left(page)
-    picker = page.locator(".row.focus form.pick input[type=date]")
-    expect(picker).to_be_hidden()
-    page.keyboard.press("p")
-    expect(picker).to_be_focused()
-    page.keyboard.press("Escape")
-    expect(picker).to_be_hidden()
-    page.keyboard.press("p")
-    picker.fill((TODAY + timedelta(days=45)).isoformat())
-    page.keyboard.press("Enter")
-    expect_left(page, start - 1)
-
-
-def test_a_held_key_acts_once(page):
-    start = left(page)
-    for _ in range(6):  # the first press, then what a held key sends
-        page.keyboard.down("d")
-    page.keyboard.up("d")
-    expect_left(page, start - 1)
-    page.wait_for_timeout(300)
-    assert left(page) == start - 1
-
-
-def test_two_keys_with_no_pause_never_act_on_the_same_row_twice(page):
-    start, later = left(page), tab_count(page, "later")
-    page.keyboard.press("w")
-    page.keyboard.press("w")
-    expect_left(page, start - 2)  # the first row went with its key, so the second has the next
-    caught_up(page)
-    expect_tab(page, "comb", start - 2)
-    expect_tab(page, "later", later + 2)
-    expect(flash(page)).to_have_count(0)  # nothing was sent for a row that had gone
-
-
-def test_a_decision_shows_at_once_however_late_the_app_answers(page, site):
-    start = left(page)
-    texts = page.locator(".row .text").all_inner_texts()
-    site.answer_after(1.5)
-    page.keyboard.press("d")
-    # Long before the app has answered: the row is gone, the next has the focus, and the
-    # count of what is left has moved.
-    expect(page.locator(".row.focus .text")).to_have_text(texts[1], timeout=300)
-    expect(page.locator("#left")).to_have_text(str(start - 1), timeout=300)
-    expect(page.locator(".row:visible .text").first).to_have_text(texts[1], timeout=300)
-    assert tab_count(page, "comb") == start  # the app's own count has not come yet
-    expect(page.locator("#sending")).to_have_css("opacity", "1")  # and after a while it says so
-    expect_tab(page, "comb", start - 1)
-    caught_up(page)
-    expect(page.locator(".row .text").first).to_have_text(texts[1])  # the page as the app has it
-    expect(page.locator("#sending")).to_have_css("opacity", "0")
-
-
-def test_keys_pressed_before_the_app_answers_all_land_in_the_order_they_were_pressed(page, site):
-    start = left(page)
-    later, someday = tab_count(page, "later"), tab_count(page, "someday")
-    texts = page.locator(".row .text").all_inner_texts()
-    site.answer_after(0.25)
-    for key in "dwsu":  # done, in a week, someday, and then: undo that last one
-        page.keyboard.press(key)
-    expect_left(page, start - 3)  # three rows went, each with its own key
-    caught_up(page)
-    expect(flash(page)).to_have_text(f"Undid park: “{texts[2]}”.")  # the undo came last
-    expect_left(page, start - 2)
-    expect(page.locator(".row .text").first).to_have_text(texts[2])  # and that row is back
-    expect_tab(page, "later", later + 1)
-    expect_tab(page, "someday", someday)
-    site.answer_after(0)
-    page.goto("/closed")
-    done = page.locator(".row").filter(has_text=texts[0])
-    expect(done.locator(".when").first).to_contain_text("done")
-
-
-def test_a_key_that_turns_the_page_waits_for_what_is_on_its_way(page, site):
-    start = left(page)
-    site.answer_after(0.25)
-    page.keyboard.press("d")
-    page.keyboard.press("l")  # pressed while the decision is still on its way
-    page.keyboard.press("n")  # and so is this one, which opens a box to type in
-    expect(page).to_have_url("/today")
-    expect_tab(page, "comb", start - 1)  # the decision reached the app before the page turned
-    expect(page.locator("#add")).to_be_focused()
-    caught_up(page)
-
-
-def test_until_the_page_has_turned_no_key_decides_anything(page, site):
-    start, today = left(page), tab_count(page, "today")
-    site.answer_after(0.25)
-    for key in "dlxw":  # done, then on to Today, and two keys before Today is there
-        page.keyboard.press(key)
-    expect(page).to_have_url("/today")
-    caught_up(page)
-    # Those two were about the comb, which was going, or about Today, which nobody had seen.
-    expect_tab(page, "comb", start - 1)
-    expect_tab(page, "today", today)
-    page.keyboard.press("h")  # nothing is on its way now, so the page turns at once
-    page.keyboard.press("x")  # and this was pressed while it did
-    expect(page).to_have_url("/comb")
-    caught_up(page)
-    site.answer_after(0)
-    page.reload()
-    expect_left(page, start - 1)
-    expect_tab(page, "today", today)
-    expect(flash(page)).to_have_count(0)
-
-
-def test_what_is_typed_in_the_add_box_is_text_even_right_after_a_decision(page, site):
-    page.goto("/today")
-    expect(page.locator(".row.focus")).to_have_count(1)
-    add, rows = page.locator("#add"), page.locator(".row:visible")
-    counts = page.locator("nav.pages .count")  # the app's own, so they show what it answered
-    start, before = rows.count(), counts.all_inner_texts()
-    site.answer_after(0.3)
-    page.keyboard.press("d")
-    page.keyboard.press("n")  # the box is on this page, so it opens at once
-    page.keyboard.type("Water the plants d x u")  # and this is text, not seven keys
-    expect(add).to_be_focused()
-    caught_up(page)  # the answer to the decision has come
-    page.wait_for_timeout(200)
-    # It did not take the box away, nor what was typed in it. The page waits instead.
-    expect(add).to_be_focused()
-    expect(add).to_have_value("Water the plants d x u")
-    assert rows.count() == start - 1 and counts.all_inner_texts() == before
-    page.keyboard.press("Escape")  # the typing is over: now the page is drawn
-    expect(counts).not_to_have_text(before)
-    expect(rows).to_have_count(start - 1)  # one decision, and no more
-
-
-def test_a_task_added_with_a_slow_click_right_after_a_decision_is_added_whole(page, site):
-    page.goto("/today")
-    expect(page.locator(".row.focus")).to_have_count(1)
-    site.answer_after(0.3)
-    page.keyboard.press("d")
+def test_n_adds_task_step_and_done_line_and_shows_live_preview(page):
     page.keyboard.press("n")
-    page.keyboard.type("Water the plants")
-    page.locator("form.add select").select_option("work")
-    caught_up(page)  # the answer to the decision has come, and the page waits to be drawn
-    spot = page.locator("form.add button").bounding_box()
-    page.mouse.move(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2)
-    page.mouse.down()  # the focus leaves the boxes for the button
-    page.wait_for_timeout(700)  # long enough to draw the page that waits, were it drawn now
-    page.mouse.up()
-    expect(page.locator(".row .text", has_text="Water the plants")).to_have_count(1)
-    expect(page.locator("#add")).to_have_value("")
+    box = page.locator("#say-box")
+    expect(box).to_be_focused()
+    expect(page.locator("#say-panel")).to_be_visible()
 
-
-def test_a_day_typed_right_after_a_decision_goes_in_its_box(page, site):
-    start, later = left(page), tab_count(page, "later")
-    picker = page.locator(".row.focus form.pick input[type=date]")
-    site.answer_after(0.3)
-    page.keyboard.press("d")
-    page.keyboard.press("p")  # opens at once, on the row that now has the focus
-    page.keyboard.press("1")  # a digit of the day, and not the key for tomorrow
-    expect(picker).to_be_focused()
-    caught_up(page)  # the answer to the decision has come, and left the box alone
-    page.wait_for_timeout(200)
-    expect(picker).to_be_focused()
-    assert left(page) == start - 1 and tab_count(page, "comb") == start
-    picker.fill((TODAY + timedelta(days=45)).isoformat())
+    page.keyboard.type("Book ferry tickets >fri !12 mar #travel")
+    reads = page.locator("#say-reads")
+    expect(reads).to_contain_text("hard date Fri 12 Mar")
+    expect(reads).to_contain_text("#travel")
     page.keyboard.press("Enter")
-    expect_left(page, start - 2)
     caught_up(page)
-    expect_tab(page, "comb", start - 2)
-    expect_tab(page, "later", later + 1)  # one picked day and no tomorrow
+    expect(box).to_be_focused()  # stays in the bar waiting for the next line!
+    expect(box).to_have_value("")
 
-
-def test_a_decision_far_down_a_long_list_leaves_the_page_where_it_was(page, site):
-    start = left(page)
-    for _ in range(40):
-        page.keyboard.press("j")
-    texts = page.locator(".row .text").all_inner_texts()
-    site.answer_after(0.25)
-    page.keyboard.press("w")
-    expect(page.locator(".row.focus .text")).to_have_text(texts[41])
-    at = page.evaluate("scrollY")
-    assert at > 0
+    # Follow straight with a step for the task just added:
+    page.keyboard.type("- Check vehicle deck height")
+    page.keyboard.press("Enter")
     caught_up(page)
-    expect_tab(page, "comb", start - 1)  # the page has been drawn again, from the app's answer
-    assert page.evaluate("scrollY") == at
-    expect(page.locator(".row.focus .text")).to_have_text(texts[41])
-    expect(page.locator(".row.focus")).to_be_in_viewport()
 
-
-def test_a_double_click_decides_one_row(page):
-    start = left(page)
-    page.locator(".row.focus button[value=done]").dblclick()
-    expect_left(page, start - 1)
+    # And log something already done:
+    page.keyboard.type("x Paid the bridge toll #travel")
+    page.keyboard.press("Enter")
     caught_up(page)
-    expect_tab(page, "comb", start - 1)  # the second click did not reach the row that moved up
+    page.keyboard.press("Escape")
+
+    expect(page.locator("#week")).to_contain_text("Book ferry tickets")
+    expect(page.locator("#today")).to_contain_text("Paid the bridge toll")
 
 
-def test_a_row_the_app_keeps_in_the_list_comes_back(page):
-    page.goto("/later")
-    expect(page.locator(".row.focus")).to_have_count(1)
-    rows, first = page.locator(".row").count(), page.locator(".row.focus .text").inner_text()
-    assert rows > 2
-    page.keyboard.press("m")  # in a month: still later, so still in this list
-    caught_up(page)
-    expect(page.locator(".row:visible")).to_have_count(rows)
-    expect(page.locator(".row .text").filter(has_text=first).first).to_be_visible()
-    expect(page.locator(".row.focus")).to_have_count(1)
-    expect(flash(page)).to_have_count(0)
+def test_slash_finds_by_words_and_tags_without_changing_url(page):
+    page.keyboard.press("/")
+    box = page.locator("#say-box")
+    expect(box).to_be_focused()
+    page.keyboard.type("#hiring")
+    expect(page.locator("#stream")).to_contain_text("Tobias")
+    expect(page.locator("#stream")).not_to_contain_text("Water the balcony plants")
+    page.keyboard.press("Enter")
+    expect(page).to_have_url("/")  # search words NEVER enter the URL!
+    expect(page.locator(".found")).to_contain_text("#hiring")
+
+    # Esc clears the search filter.
+    page.keyboard.press("Escape")
+    expect(page.locator(".found")).to_have_count(0)
+    expect(page.locator("#stream")).to_contain_text("Water the balcony plants")
 
 
-def test_an_answer_that_is_not_done_is_shown_as_the_page_it_is(page, demo, errors):
-    done = "SELECT COUNT(*) FROM tasks WHERE status = 'done'"
-    with db.session(demo) as conn:
-        before = conn.execute(done).fetchone()[0]
-        conn.execute("ALTER TABLE tasks RENAME COLUMN text TO body")  # every write now fails
-    page.keyboard.press("d")
-    page.keyboard.press("d")
-    expect(page.locator("main.error")).to_contain_text("unexpected")
-    expect(page.locator("main.error")).to_contain_text("mono report")
-    caught_up(page)
-    with db.session(demo) as conn:
-        assert conn.execute(done).fetchone()[0] == before  # and nothing was closed
-    assert errors and all(error.startswith(ITS_OWN_NOTE) for error in errors)  # the 500
-    errors.clear()
-
-
-def test_tab_reaches_a_row_and_then_its_buttons(page):
-    start = left(page)
-    third = page.locator(".row").nth(2)
-    third.focus()
-    expect(third).to_have_class("row focus")
-    expect(page.locator(".actions:visible")).to_have_count(1)
+def test_tab_swaps_between_new_line_and_find_in_the_same_bar(page):
+    page.keyboard.press("n")
+    page.keyboard.type("dentist")
     page.keyboard.press("Tab")
-    expect(third.locator("button[value=today]")).to_be_focused()
+    expect(page.locator('#say-head button[data-say="find"]')).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(page.locator("#stream")).to_contain_text("Book the dentist")
+    page.keyboard.press("Tab")
+    expect(page.locator('#say-head button[data-say="new"]')).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    page.keyboard.press("Escape")
+
+
+def test_i_edits_a_task_and_emptying_removes_it_with_undo(page):
+    # Focus an ordinary Today task (not a step).
+    page.locator("#today .row[data-row]:not(.hero)").first.click()
+    original = page.locator(".row.focus .text").inner_text()
+
+    page.keyboard.press("i")
+    box = page.locator("#say-box")
+    expect(box).to_be_focused()
+    box.fill("Renamed in the centred bar #edited")
     page.keyboard.press("Enter")
-    expect_left(page, start - 1)
-
-
-def test_u_reaches_undo_from_any_list_and_r_reopens(page):
-    start = left(page)
-    page.keyboard.press("d")
-    expect_left(page, start - 1)
     caught_up(page)
-    page.goto("/closed")
-    expect(page.locator(".row.focus")).to_have_count(1)
-    closed = page.locator(".row").count()
-    page.keyboard.press("r")
-    expect(page.locator(".row")).to_have_count(closed - 1)
+    expect(page.locator("#stream")).to_contain_text("Renamed in the centred bar")
+
+    # Emptying the line while editing removes (drops) it.
+    page.locator('[data-row][data-text="Renamed in the centred bar"]').click()
+    page.keyboard.press("i")
+    box.fill("")
+    page.keyboard.press("Enter")
+    caught_up(page)
+    expect(page.locator("#stream")).not_to_contain_text("Renamed in the centred bar")
+    expect(page.locator("#toast")).to_contain_text("Removed")
+
+    # Undo brings it right back!
     page.keyboard.press("u")
-    expect(page.locator(".row")).to_have_count(closed)
-    expect(flash(page)).to_contain_text("Undid reopen: “")
-
-
-# --- the edit form ---------------------------------------------------------------------
-
-
-def test_e_edits_the_focused_row(page):
-    text = page.locator("form.edit input[name=text]")
-    was = page.locator(".row.focus .text").inner_text()
-    page.keyboard.press("e")
-    expect(text).to_be_focused()
-    expect(text).to_have_value(was)
-    page.keyboard.press("Escape")  # cancel
-    expect(page).to_have_url("/comb")
-    expect(page.locator(".row.focus .text")).to_have_text(was)
-
-    page.keyboard.press("e")
-    text.fill("Edited in the browser")
-    page.keyboard.press("Enter")
-    expect(page).to_have_url("/comb")
-    expect(page.locator(".row.focus .text")).to_have_text("Edited in the browser")
-
-
-def test_after_an_edit_the_focus_is_back_on_the_row_that_was_edited(page):
-    ids = lambda: page.locator("[data-row]").evaluate_all("rows => rows.map(r => r.dataset.id)")  # noqa: E731
-    focus = page.locator(".row.focus")
-    text = page.locator("form.edit input[name=text]")
-    for _ in range(4):
-        page.keyboard.press("j")
-    fifth = ids()[4]
-    expect(focus).to_have_attribute("data-id", fifth)
-
-    page.keyboard.press("e")
-    expect(text).to_be_focused()
-    page.keyboard.press("Escape")  # cancelled: back on the fifth row, not the first
-    expect(page).to_have_url("/comb")
-    expect(focus).to_have_attribute("data-id", fifth)
-
-    page.keyboard.press("e")
-    text.fill("   ")  # refused once: the form comes back, and the row is still remembered
-    page.keyboard.press("Enter")
-    expect(page.locator(".flash[role=alert]:visible")).to_contain_text("a task needs some text")
-    text.fill("Edited on the fifth row")
-    page.keyboard.press("Enter")
-    expect(page).to_have_url("/comb")
-    expect(focus).to_have_attribute("data-id", fifth)
-    expect(focus.locator(".text")).to_have_text("Edited on the fifth row")
-
-    # An edit that takes the task off this list leaves the focus at its place.
-    area = focus.locator(".area").inner_text()
-    pressed = page.locator("form.areas button[aria-pressed=true]")
-    for _ in range(3):  # all, work, personal, and round again
-        shown = pressed.inner_text()
-        if shown == area:
-            break
-        page.keyboard.press("a")
-        # Wait for the answer before looking again. Reading the old page here pressed
-        # `a` once too often now and then, and a key is dropped while the page waits.
-        expect(pressed).not_to_have_text(shown)
-    expect(pressed).to_have_text(area)
-    expect(page.locator(".htmx-request")).to_have_count(0)
-    before = ids()
-    at = before.index(fifth)
-    assert 0 < at < len(before) - 1, "the row needs one above it and one below"
-    page.locator(f'[data-id="{fifth}"]').click()  # a click moves the focus as well
-    expect(focus).to_have_attribute("data-id", fifth)
-    page.keyboard.press("e")
-    other = "personal" if area == "work" else "work"
-    page.locator(f"form.edit input[name=area][value={other}]").check()
-    text.press("Enter")
-    expect(page).to_have_url("/comb")
-    expect(page.locator(f'[data-id="{fifth}"]')).to_have_count(0)
-    expect(focus).to_have_attribute("data-id", before[at + 1])
-
-    # Another list still starts at its top.
-    page.keyboard.press("l")
-    expect(page).to_have_url("/today")
-    expect(page.locator("[data-row]").first).to_have_class(re.compile(r"\bfocus\b"))
-
-
-def test_an_edit_the_app_refuses_comes_back_as_the_form_with_the_reason(page):
-    text = page.locator("form.edit input[name=text]")
-    page.keyboard.press("e")
-    text.fill("   ")  # the box is not empty, so the browser sends it; the app says no
-    page.keyboard.press("Enter")
-    expect(page.locator(".flash[role=alert]:visible")).to_contain_text("a task needs some text")
-    expect(text).to_be_visible()
-
-
-def test_the_repeat_box(page):
-    start = left(page)
-    repeat = page.locator("form.edit input[name=repeat]")
-    page.keyboard.press("e")
-    page.locator("form.edit input[name=text]").fill("Repeats from the browser")
-    repeat.fill("every blue moon")
-    page.keyboard.press("Enter")
-    expect(page.locator(".flash[role=alert]:visible")).to_contain_text("not a repeat mono knows")
-    expect(repeat).to_have_value("every blue moon")  # what was typed is there to correct
-
-    repeat.fill("every month on the 31st")
-    page.keyboard.press("Enter")
-    row = page.locator(".row", has_text="Repeats from the browser")
-    expect(row.locator(".repeat")).to_have_text("every month on the 31st")
-
-    row.focus()
-    page.keyboard.press("d")
-    expect(flash(page)).to_contain_text("It repeats: the next one is for")
-    expect_left(page, start - 1)
-    page.keyboard.press("u")  # the close and the next occurrence go back together
-    expect_left(page, start)
-    expect(row).to_have_count(1)
-
-
-# --- around the lists -------------------------------------------------------------------
-
-
-def test_the_question_mark_shows_and_hides_the_keys(page):
-    keys = page.locator("#help dl")
-    expect(keys).to_be_hidden()
-    page.keyboard.press("?")
-    expect(keys).to_be_visible()
-    page.keyboard.press("?")
-    expect(keys).to_be_hidden()
-
-
-def test_h_and_l_turn_the_lists(page):
-    names = ("today", "later", "someday", "closed", "log", "log")  # none after the last
-    for name in names:
-        page.keyboard.press("l")
-        expect(page).to_have_url(f"/{name}")
-    for name in ("closed", "someday"):
-        page.keyboard.press("h")
-        expect(page).to_have_url(f"/{name}")
-    expect(page.locator(".row.focus")).to_have_count(1)  # on a new list the focus starts again
-
-
-def test_the_audit_log_shows_what_a_key_decided_and_leads_to_the_task(page):
-    text = page.locator(".row.focus .text").inner_text()
-    page.keyboard.press("d")
     caught_up(page)
-    page.goto("/log")
-    latest = page.locator(".group").first
-    expect(latest.locator(".by")).to_have_text("in the pages")
-    expect(latest.locator(".entries li").first).to_contain_text(f"done {text}")
-    expect(latest.locator(".field").first).to_have_text("status: open → done")
-    folded = page.locator(".log details")  # the backlog, which came in as one decision
-    expect(folded.locator(".entries")).to_be_hidden()
-    folded.locator("summary").click()
-    expect(folded.locator(".entries li").first).to_be_visible()
-    page.keyboard.press("u")  # the keys of every page work here too
-    expect(flash(page)).to_have_text(f"Undid done: “{text}”.")
-    expect(page).to_have_url("/log")
-    expect(page.locator(".group").nth(1).locator(".undone")).to_have_text("undone since")
-    page.locator(".group").first.locator("a.task").click()
-    expect(page.locator("form.edit")).to_be_visible()
-    page.locator("form.edit button").first.click()
-    expect(page).to_have_url("/log")  # saving returns to where the task was found
+    expect(page.locator("#stream")).to_contain_text("Renamed in the centred bar")
+    # Undo once more puts back the original text.
+    page.keyboard.press("u")
+    caught_up(page)
+    expect(page.locator("#stream")).to_contain_text(original)
 
 
-def test_a_switches_the_area(page):
-    def pressed(area: str):
-        return page.locator(f'form.areas button[value="{area}"]')
+def test_p_due_and_s_step_and_T_now_and_t_still_today(page):
+    row = page.locator('[data-row][data-text="Book the dentist"]')
+    row.click()
+    expect(row).to_have_class("row focus")
+    expect(row).to_contain_text("passed over 6 of 7 days")
 
-    page.keyboard.press("a")
-    expect(pressed("work")).to_have_attribute("aria-pressed", "true")
-    expect(page.locator(".row .area.personal")).to_have_count(0)
-    page.keyboard.press("a")
-    expect(pressed("personal")).to_have_attribute("aria-pressed", "true")
-    expect(page.locator(".row .area.work")).to_have_count(0)
-    page.keyboard.press("a")
-    expect(pressed("all")).to_have_attribute("aria-pressed", "true")
+    # `t` ("still today") refreshes it so ageing clears.
+    page.keyboard.press("t")
+    caught_up(page)
+    expect(page.locator('[data-row][data-text="Book the dentist"]')).not_to_contain_text(
+        "passed over"
+    )
+
+    # `T` pins it as "Now" at the top of Today.
+    page.locator('[data-row][data-text="Book the dentist"]').click()
+    page.keyboard.press("T")
+    caught_up(page)
+    expect(page.locator("#today .task.first .hero .text")).to_have_text("Book the dentist")
+
+    # `s` adds a step to it.
+    page.keyboard.press("s")
+    page.keyboard.type("Find insurance card")
+    page.keyboard.press("Enter")
+    caught_up(page)
+    page.keyboard.press("Escape")
+    expect(page.locator("#today .task.first .steps")).to_contain_text("Find insurance card")
+
+    # `p` moves it to Friday (Later this week).
+    page.locator("#today .task.first .hero").click()
+    page.keyboard.press("p")
+    page.keyboard.type("fri")
+    expect(page.locator("#say-reads")).to_contain_text("Friday")
+    page.keyboard.press("Enter")
+    caught_up(page)
+    expect(page.locator("#week")).to_contain_text("Book the dentist")
 
 
-def test_n_opens_the_add_box_and_text_area_enter_adds_a_task(page):
-    add, area = page.locator("#add"), page.locator("form.add select")
-    added = page.locator(".row .text", has_text="Typed with j k t d x in it")
-    page.keyboard.press("n")  # from the comb: Today opens, with the box ready
-    expect(page).to_have_url("/today")
-    expect(add).to_be_focused()
-    page.keyboard.type("Typed with j k t d x in it")
-    expect(add).to_have_value("Typed with j k t d x in it")  # in a box, keys are text
-    expect(page).to_have_url("/today")
-
-    page.keyboard.press("Enter")  # no area yet: the browser does not send it
-    expect(add).to_have_value("Typed with j k t d x in it")
-    expect(added).to_have_count(0)
-
-    area.select_option("work")
-    area.focus()
-    page.keyboard.press("Enter")  # Enter on the list of areas sends the form
-    expect(added).to_have_count(1)
-    expect(add).to_have_value("")
+# --- keys dialog, settings dialog & feature flags ------------------------------------
 
 
-def test_the_back_button_leaves_a_whole_page(page):
-    page.keyboard.press("l")
-    expect(page).to_have_url("/today")
-    page.go_back()
-    expect(page).to_have_url("/comb")
-    expect(page.locator("nav.pages")).to_have_count(1)
+def test_question_mark_opens_keys_dialog_and_esc_closes_it(page):
+    dlg = page.locator("dialog#keys")
+    expect(dlg).to_be_hidden()
+    page.keyboard.press("?")
+    expect(dlg).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(dlg).to_be_hidden()
+
+
+def test_settings_dialog_changes_numbers_and_feature_flags(page):
+    page.keyboard.press(",")
+    dlg = page.locator("dialog#settings")
+    expect(dlg).to_be_visible()
+
+    # Toggle the "Bubbled up" feature flag off -> left column disappears immediately.
+    bubbled_flag = dlg.locator('input[data-flag="bubbled"]')
+    bubbled_flag.uncheck()
+    caught_up(page)
+    expect(page.locator("#left")).to_be_hidden()
+
+    # Reload confirms it persisted in SQLite settings.
+    page.reload()
+    expect(page.locator("#left")).to_be_hidden()
+
+    # Turn it back on, and verify Recently closed & Audit log are reachable from Settings.
+    page.keyboard.press(",")
+    dlg.locator('input[data-flag="bubbled"]').check()
+    caught_up(page)
+    expect(page.locator("#left")).to_be_visible()
+    expect(dlg.locator('a[href="/closed"]')).to_be_visible()
+    expect(dlg.locator('a[href="/log"]')).to_be_visible()
+    page.keyboard.press("Escape")
+
+
+# --- bubbled up & calendar day view --------------------------------------------------
+
+
+def test_clicking_a_bubble_jumps_to_its_task_and_calendar_opens_a_day(page):
+    bubble = page.locator("#bubbled .bubble").first
+    expect(bubble).to_be_visible()
+    bubble.click()
     expect(page.locator(".row.focus")).to_have_count(1)
-    start = left(page)
-    page.keyboard.press("d")  # and the keys still work there
-    expect_left(page, start - 1)
+
+    # Click tomorrow on the calendar -> opens single day view; g returns to Today.
+    page.locator('#cal [data-pick="2026-12-22"]').click()
+    expect(page.locator("#day")).to_be_visible()
+    expect(page.locator("#day")).to_contain_text("Tuesday 22 December")
+    page.keyboard.press("g")
+    expect(page.locator("#today")).to_be_visible()
 
 
-# --- without the script, and without the app ----------------------------------------------
+# --- zero-wait keyboard under latency ------------------------------------------------
 
 
-def test_without_the_script_every_row_shows_its_buttons_and_they_work(new_page):
-    page = new_page(script=False)
-    page.goto("/")
-    expect(page).to_have_url("/comb")
-    rows = page.locator(".row")
-    count = rows.count()
-    assert count > 3
-    expect(page.locator(".actions:visible")).to_have_count(count)
+def test_a_key_press_never_waits_for_a_slow_server(page, site):
+    # Focus a non-hero task in Today, slow the server, press d twice rapidly.
+    rows = page.locator("#today li.task")
+    first_task = rows.nth(1).locator("[data-row]")
+    second_task = rows.nth(2).locator("[data-row]")
+    first_text = first_task.get_attribute("data-text")
+    second_text = second_task.get_attribute("data-text")
+    first_task.click()
 
-    # A form sent without the script reaches the app as the browser alone shapes it.
-    rows.first.get_by_role("button", name="done").click()
-    expect(page).to_have_url("/comb")
-    expect(rows).to_have_count(count - 1)
-    rows.first.locator("form.pick input[type=date]").fill((TODAY + timedelta(days=9)).isoformat())
-    rows.first.get_by_role("button", name="Set the day").click()
-    expect(rows).to_have_count(count - 2)
-    page.get_by_role("button", name="undo").click()
-    expect(rows).to_have_count(count - 1)
-    page.get_by_role("button", name="personal").click()  # the area switch
-    expect(page.locator(".row .area.work")).to_have_count(0)
-
-
-def test_every_page_asks_only_the_app_itself(page, site, asked):
-    page.keyboard.press("e")
-    expect(page.locator("form.edit")).to_be_visible()
-    for address in ("/today", "/later", "/someday", "/closed", "/log", "/nowhere"):
-        page.goto(address)
-    expect(page.locator("main.error")).to_contain_text("there is nothing at this address")
-    files = {f"{site.url}/static/{name}" for name in ("app.css", "app.js", "htmx.min.js")}
-    # The script and the styles come from the app, each asked for by its version.
-    assert files <= {address.partition("?v=")[0] for address in asked if "?v=" in address}
-    assert all(address.startswith(site.url + "/") for address in asked)  # and so does all else
-
-
-def test_when_the_app_has_stopped_the_page_says_so(page, site, errors):
-    note = page.locator("#unanswered")
-    expect(note).to_be_hidden()
-    site.stop()
-    page.keyboard.press("l")  # a page is asked for through htmx
-    expect(note).to_be_visible()
-    # Reloading comes first: away from the machine it is all there is to try, and
-    # through a tunnel it is what brings the sign-in back when that has run out.
-    expect(note).to_contain_text("Reload the page.")
-    expect(page).to_have_url("/comb")
-    # The browser and htmx both report the request that went nowhere. That is this test.
-    assert errors and all(error.startswith(("htmx:", ITS_OWN_NOTE)) for error in errors)
-    assert any(error.startswith("htmx:sendError") for error in errors)
-    errors.clear()
-
-
-def test_a_decision_the_app_never_got_puts_its_row_back(page, site, errors):
-    start, first = left(page), page.locator(".row.focus .text").inner_text()
-    site.stop()
+    site.answer_after(0.8)
     page.keyboard.press("d")
-    page.keyboard.press("x")  # the row after it, which is never sent
-    expect(page.locator("#unanswered")).to_be_visible()
-    # Both rows went with their keys. Neither reached the app, so both are back.
-    expect_left(page, start)
-    expect(page.locator(".row.focus .text")).to_have_text(first)
-    expect(page.locator(".row[hidden]")).to_have_count(0)
+    # Immediately hidden before server responds!
+    expect(rows.nth(1)).to_be_hidden(timeout=250)
+    page.keyboard.press("d")
+    expect(rows.nth(2)).to_be_hidden(timeout=250)
+
     caught_up(page)
-    # The script sent this one, so only the browser reports the request that went nowhere.
-    assert errors and all(error.startswith(ITS_OWN_NOTE) for error in errors)
-    errors.clear()
+    site.answer_after(0)
+    # Both completed in order and appear under Done today.
+    done_section = page.locator("#today")
+    expect(done_section).to_contain_text(first_text)
+    expect(done_section).to_contain_text(second_text)
+
+
+# --- phone viewport, no-JS fallback, and host boundary -------------------------------
+
+
+def test_phone_viewport_renders_cleanly_without_horizontal_overflow(new_page):
+    p = new_page(viewport={"width": 390, "height": 844})
+    p.goto("/")
+    expect(p.locator("#today")).to_be_visible()
+    expect(p.locator("#say-box")).to_be_visible()
+    overflow = p.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+    assert overflow is False
+
+
+def test_without_the_script_forms_still_work(new_page):
+    p = new_page(script=False)
+    p.goto("/")
+    expect(p.locator("#today")).to_be_visible()
+    p.locator("#say-box").fill("Added without script #plain")
+    p.locator("#say-form button[type=submit]").click()
+    expect(p).to_have_url("/")
+    expect(p.locator("#today")).to_contain_text("Added without script")

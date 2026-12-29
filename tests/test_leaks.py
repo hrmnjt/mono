@@ -225,7 +225,7 @@ def parts(boundary: web.Boundary, line: str) -> dict:
 def test_a_request_line_holds_nothing_that_was_asked(home):
     boundary, lines = served(home, tunnel=True)
     with db.session(home) as conn:
-        task = store.add(conn, f"Call {MARK}", "work", "user:web")
+        task = store.add(conn, f"Call {MARK}", "user:web", tags=["work"])
 
     @boundary.app.get("/boom/{what}")
     async def boom(what: str):
@@ -237,11 +237,11 @@ def test_a_request_line_holds_nothing_that_was_asked(home):
 
     carried = {"cookie": f"session={MARK}", "referer": f"http://{MARK}/", f"x-{MARK}": MARK}
     carried |= {"user-agent": MARK, "x-forwarded-for": MARK, "hx-current-url": f"/{MARK}"}
-    form = {"text": f"Write to {MARK}", "action": MARK, "on": MARK, MARK: MARK, "area": MARK}
+    form = {"line": f"Write to {MARK}", "q": MARK, "action": MARK, "when": MARK, MARK: MARK}
     for client, sign_in in ((Client(boundary), {}), (Client(boundary, host=TUNNEL), SIGNED_IN)):
         get = carried | sign_in
         post = get | ({"origin": f"https://{TUNNEL}"} if sign_in else {})
-        client.get(f"/today?back={MARK}&{MARK}={MARK}", headers=get)
+        client.get(f"/?back={MARK}&{MARK}={MARK}", headers=get)
         client.get(f"/{MARK}?{MARK}", headers=get)
         client.get(f"/{MARK}/{MARK}/?{MARK}={MARK}", headers=get)
         client.get(f"/tasks/{MARK}/edit?{MARK}", headers=get)
@@ -249,6 +249,7 @@ def test_a_request_line_holds_nothing_that_was_asked(home):
         client.get(f"/static/{MARK}.js?v={MARK}", headers=get)
         client.get(f"/boom/{MARK}?{MARK}", headers=get)
         client.get(f"/refuse/{task}?{MARK}", headers=get)
+        client.post(f"/find?{MARK}", {"q": MARK}, headers=post)
         client.post(f"/tasks?{MARK}", form, headers=post)
         client.post(f"/tasks/{MARK}/act?{MARK}", form, headers=post)
         client.post(f"/tasks/{task}/act?{MARK}", form | {"action": "done"}, headers=post)
@@ -262,10 +263,10 @@ def test_a_request_line_holds_nothing_that_was_asked(home):
     )
     Client(boundary, host=f"{TUNNEL}:{MARK}").get(f"/{MARK}?{MARK}", headers=carried)
 
-    assert len(lines) == 32  # one for every request above
+    assert len(lines) == 34  # one for every request above
     seen = [parts(boundary, line) for line in lines]
     assert {found["route"] for found in seen} == {
-        "-", "/{page}", "/tasks", "/tasks/{task_id}/edit", "/tasks/{task_id}/act",
+        "-", "/", "/find", "/tasks", "/tasks/{task_id}/edit", "/tasks/{task_id}/act",
         "/static", "/boom/{what}", "/refuse/{task_id}",
     }  # fmt: skip
     assert {found["said"] for found in seen if found["status"] != 500} == {
@@ -296,7 +297,7 @@ def test_a_request_that_failed_shows_the_summary_that_was_kept(home):
         raise RuntimeError(MARK)
 
     boundary.app = broken
-    assert client.get("/today").status == 500
+    assert client.get("/").status == 500
     kept = safe.journal(home)[-1]["error"]
     assert kept.startswith("unexpected RuntimeError at tests/test_leaks.py:")
     assert re.fullmatch(rf"\S+  GET      - +500 +\d+ ms  {re.escape(kept)}", lines.pop())
@@ -317,11 +318,11 @@ def test_the_server_prints_mono_s_own_line_and_never_the_request_line(home, caps
     config = web.server(home, web.DEFAULT_PORT).config
     assert config.access_log is False and config.log_level == "critical"
     capsys.readouterr()
-    assert Client(config.app).get(f"/today?back={MARK}", headers={"cookie": MARK}).status == 200
+    assert Client(config.app).get(f"/?back={MARK}", headers={"cookie": MARK}).status == 200
     assert Client(config.app, host=f"{MARK}.example.com").get(f"/{MARK}").status == 421
     printed = capsys.readouterr()
     page, refused = printed.out.splitlines()
-    assert parts(config.app, page)["route"] == "/{page}"
+    assert parts(config.app, page)["route"] == "/"
     assert parts(config.app, refused)["said"] == "refused: wrong host"
     assert printed.err == ""
     assert_clean(printed.out)
@@ -335,10 +336,10 @@ EVERY = generator.MARKERS
 
 
 def test_the_markers_would_show_if_they_leaked(demo, run):
-    # A positive control: the marker in task text does reach the owner's screen.
+    # A positive control: the marker in task text and tags reaches the owner's list output.
     listed = run("tasks", "list", home=demo).out
-    assert generator.MARK_TEXT in listed
-    assert_clean(listed, generator.MARK_TAG)  # a tag is on the pages, and in no command's output
+    assert generator.MARK_TEXT in listed and generator.MARK_TAG in listed
+    assert_clean(listed, generator.MARK_STEP)  # steps only show as counts in CLI list
 
 
 def test_what_is_safe_to_paste_holds_none_of_the_invented_data(demo, run):
@@ -359,7 +360,7 @@ def test_a_database_error_with_real_tasks_in_the_store(demo, run, damage):
     raw.executescript(damage)
     raw.close()
 
-    words = ("tasks", "add", "Call", generator.MARK_TEXT, "--area", "work")
+    words = ("tasks", "add", "Call", generator.MARK_TEXT, "--tag", generator.MARK_TAG)
     for result in (run(*words, home=home), run("--debug", *words, home=home)):
         assert result.code == 1
         assert "mono: unexpected " in result.err and "detail.log" in result.err
