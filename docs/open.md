@@ -5,6 +5,14 @@ nothing more is said. Ask for one and it is built that way. An item leaves
 this file when it is built or dropped, and what was decided goes into
 `decisions.md`.
 
+## One page, three places
+
+The task pages are to become one page: Today, Later this week and Maybe, with
+one bar for adding and finding. What the owner asked for is in
+`one-page/spec.md`, with a working wireframe beside it. None of it is built.
+
+Suggested: build it as the spec says, in one pull request.
+
 ## The calendar and time tracking, again
 
 Both were removed on 2026-12-27, because the owner does not want them built
