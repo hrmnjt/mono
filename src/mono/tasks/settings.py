@@ -17,6 +17,8 @@ WEEKDAYS = (
     "Friday",
     "Saturday",
 )
+THEMES = ("System", "Light", "Dark")
+THEME_ATTR = ("", "light", "dark")
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,12 @@ SETTINGS: tuple[Setting, ...] = (
         "The week starts over on",
         6,
         choices=WEEKDAYS,
+    ),
+    Setting(
+        "theme",
+        "Appearance",
+        0,
+        choices=THEMES,
     ),
 )
 
@@ -168,6 +176,11 @@ def set_flag(conn: sqlite3.Connection, key: str, on: bool) -> Flag | None:
         (f"flag.{key}", "1" if on else "0"),
     )
     return item
+
+
+def theme_attr(conn: sqlite3.Connection) -> str:
+    """Theme attribute for <html>: '', 'light', or 'dark'."""
+    return THEME_ATTR[values(conn)["theme"]]
 
 
 def reset_defaults(conn: sqlite3.Connection) -> None:

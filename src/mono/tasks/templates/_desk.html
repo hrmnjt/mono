@@ -5,6 +5,7 @@
   data-soon="{{ settings.soon }}"
   data-near="{{ settings.near }}"
   data-full="{{ settings.full }}"
+  data-theme="{{ theme }}"
   data-span="{{ span }}"
   data-pick="{{ pick_iso }}"
   data-query="{{ query }}"
@@ -21,14 +22,14 @@
   </div>
 </div>
 {% if flash %}
-<p id="toast" role="status">
+<div id="toast" class="mono-toast" role="status">
   <span>{{ flash[-1][0] }}</span>
   {% if flash[-1][1] %}
   <form method="post" action="/undo" class="inline-form">
-    <button type="submit" data-do="undo"><kbd>u</kbd> undo</button>
+    <button type="submit" class="btn" data-variant="ghost" data-size="xs" data-do="undo"><kbd class="kbd">u</kbd> undo</button>
   </form>
   {% endif %}
-</p>
+</div>
 {% else %}
-<p id="toast" role="status" hidden></p>
+<div id="toast" class="mono-toast" role="status" hidden></div>
 {% endif %}

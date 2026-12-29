@@ -2,8 +2,9 @@
 {% set is_done = t.status != 'open' %}
 {% set left_steps = t.steps|rejectattr('done')|list %}
 {% set done_steps = t.steps|length - left_steps|length %}
+{% set pct_steps = ((done_steps * 100) // (t.steps|length)) if t.steps else 0 %}
 {% set row_remarks = row|remarks(today, settings, pick) %}
-<li class="task{% if hero %} first{% endif %}" data-task-id="{{ t.id }}" data-num="{{ t.num }}" data-tags="{{ t.tags|join(' ') }}" data-search="{{ t.text|lower }} {{ t.steps|map(attribute='text')|join(' ')|lower }}">
+<li class="task{% if hero %} first card{% endif %}" data-task-id="{{ t.id }}" data-num="{{ t.num }}" data-tags="{{ t.tags|join(' ') }}" data-search="{{ t.text|lower }} {{ t.steps|map(attribute='text')|join(' ')|lower }}">
   {% if hero %}<p class="eyebrow">Now</p>{% endif %}
   <div class="row{% if hero %} hero{% endif %}{% if is_done %} done{% endif %}"
     data-row
@@ -20,20 +21,26 @@
     <span class="num" title="Task {{ t.num }}">{{ t.num }}</span>
     <form method="post" action="/tasks/{{ t.id }}/act" class="tick-form">
       <input type="hidden" name="action" value="{{ 'reopen' if is_done else 'done' }}">
-      <button class="tick" type="submit" data-do="done" aria-label="{{ 'Reopen' if is_done else 'Mark done' }}">{% if is_done %}[x]{% else %}[ ]{% endif %}</button>
+      <button class="tick" type="submit" data-do="done" aria-pressed="{{ 'true' if is_done else 'false' }}" aria-label="{{ 'Reopen' if is_done else 'Mark done' }}"></button>
     </form>
     <div class="body">
       <p class="text"><span class="ink">{{ t.text }}</span></p>
+      {% if not hero and t.steps and left_steps and not is_done %}
+      <p class="next-line">next: {{ left_steps[0].text }}</p>
+      {% endif %}
       {% if hero %}
       <p class="meta">
         {% if t.steps %}
-        <span>{{ done_steps }}/{{ t.steps|length }} steps</span>
+        <span class="step-pill">
+          <span class="progress mini-progress" aria-hidden="true"><span data-pct="{{ pct_steps }}"></span></span>
+          <span>{{ done_steps }}/{{ t.steps|length }} steps</span>
+        </span>
         {% endif %}
         {% for cls, txt in row_remarks %}
-        <span class="{{ cls }}">{{ txt }}</span>
+        <span class="remark {{ cls }}">{{ txt }}</span>
         {% endfor %}
         {% for tag in t.tags %}
-        <button class="tag" type="button" data-tag="{{ tag }}">#{{ tag }}</button>
+        <button class="badge tag" data-variant="secondary" type="button" data-tag="{{ tag }}">#{{ tag }}</button>
         {% endfor %}
       </p>
       {% endif %}
@@ -41,16 +48,16 @@
     {% if not hero %}
     <p class="meta">
       {% if t.steps %}
-      <button class="fold" type="button" data-do="fold" aria-expanded="false">{{ done_steps }}/{{ t.steps|length }} steps</button>
-      {% if left_steps and not is_done %}
-      <span class="next">next: {{ left_steps[0].text }}</span>
-      {% endif %}
+      <button class="fold" type="button" data-do="fold" aria-expanded="false">
+        <span class="progress mini-progress" aria-hidden="true"><span data-pct="{{ pct_steps }}"></span></span>
+        <span>{{ done_steps }}/{{ t.steps|length }}</span>
+      </button>
       {% endif %}
       {% for cls, txt in row_remarks %}
-      <span class="{{ cls }}">{{ txt }}</span>
+      <span class="remark {{ cls }}">{{ txt }}</span>
       {% endfor %}
       {% for tag in t.tags %}
-      <button class="tag" type="button" data-tag="{{ tag }}">#{{ tag }}</button>
+      <button class="badge tag" data-variant="secondary" type="button" data-tag="{{ tag }}">#{{ tag }}</button>
       {% endfor %}
     </p>
     {% endif %}
@@ -60,7 +67,7 @@
     {% for s in t.steps %}
     <li class="row step{% if s.done %} done{% endif %}" data-key="s:{{ t.id }}:{{ s.id }}" data-task-id="{{ t.id }}" data-step-id="{{ s.id }}" data-text="{{ s.text }}" data-done="{{ '1' if s.done else '0' }}" tabindex="0">
       <form method="post" action="/tasks/{{ t.id }}/steps/{{ s.id }}/toggle" class="tick-form">
-        <button class="tick" type="submit" data-do="done" aria-label="{{ 'Untick' if s.done else 'Tick' }}">{% if s.done %}[x]{% else %}[ ]{% endif %}</button>
+        <button class="tick" type="submit" data-do="done" aria-pressed="{{ 'true' if s.done else 'false' }}" aria-label="{{ 'Untick' if s.done else 'Tick' }}"></button>
       </form>
       <p class="text"><span class="ink">{{ s.text }}</span></p>
     </li>

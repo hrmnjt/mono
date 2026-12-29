@@ -4,23 +4,23 @@
 {% block body %}
 <header class="subbar">
   <div class="subbar-inner">
-    <a class="name" href="{{ back_url }}">← back</a>
+    <a class="btn" data-variant="ghost" data-size="sm" href="{{ back_url }}">← back</a>
     <h1>Edit #{{ task.num }}</h1>
   </div>
 </header>
 <main class="submain">
   {% for msg, can_undo in flash %}
-  <p class="flash" role="status">{{ msg }}</p>
+  <p class="alert flash" role="status">{{ msg }}</p>
   {% endfor %}
-  <form class="edit" method="post" action="/tasks/{{ task.id }}/edit">
+  <form class="edit card" method="post" action="/tasks/{{ task.id }}/edit">
     <input type="hidden" name="next" value="{{ next }}">
-    <label>
+    <label class="field">
       <span>Line <span class="quiet">(use <code>&gt;day</code>, <code>!hard date</code>, <code>#tag</code>; empty to remove)</span></span>
-      <input type="text" name="line" value="{{ row.line_text }}" autofocus autocomplete="off">
+      <input class="input" type="text" name="line" value="{{ row.line_text }}" autofocus autocomplete="off">
     </label>
     <p class="edit-actions">
-      <button type="submit">Save</button>
-      <a href="{{ back_url }}" data-cancel>Cancel</a>
+      <button type="submit" class="btn">Save</button>
+      <a class="btn" data-variant="ghost" href="{{ back_url }}" data-cancel>Cancel</a>
     </p>
   </form>
 </main>

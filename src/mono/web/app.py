@@ -43,8 +43,9 @@ host = {host}
 """
 HEADERS = {
     # Nothing is loaded from, sent to, or framed by another host.
-    "content-security-policy": "default-src 'self'; base-uri 'none'; form-action 'self'; "
-    "frame-ancestors 'none'",
+    # data: in img-src is only for Basecoat's inline SVG checkmark/chevron icons.
+    "content-security-policy": "default-src 'self'; img-src 'self' data:; base-uri 'none'; "
+    "form-action 'self'; frame-ancestors 'none'",
     "referrer-policy": "no-referrer",
     "x-content-type-options": "nosniff",
     "cache-control": "no-store",  # a page holds the owner's data: no copy of it is kept

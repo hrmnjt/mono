@@ -136,6 +136,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             "settings_spec": cfg.SETTINGS,
             "flags": fl,
             "flags_spec": cfg.FLAGS,
+            "theme": cfg.THEME_ATTR[s["theme"]],
             "all_tags": store.all_tags(conn),
             "flash": messages,
             "redo": store.redoable(conn) is not None,
@@ -206,6 +207,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 "log": log.page(conn, before),
                 "fold": log.FOLD,
                 "flags": cfg.flags(conn),
+                "theme": cfg.theme_attr(conn),
                 "flash": said(),
                 "redo": store.redoable(conn) is not None,
             }
@@ -373,6 +375,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 "next": request.query_params.get("next") or "",
                 "back_url": back,
                 "flags": cfg.flags(conn),
+                "theme": cfg.theme_attr(conn),
                 "flash": said(),
             }
             return templates.TemplateResponse(request, "edit.html", ctx)

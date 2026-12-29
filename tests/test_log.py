@@ -125,7 +125,7 @@ def test_a_page_ends_between_two_decisions_and_the_next_goes_further_back(
         assert ("The latest changes" in page) == (address != "/log")
         seen += found
         pages += 1
-        link = re.search(r'<a href="(/log\?before=\d+)">Earlier changes</a>', page)
+        link = re.search(r'<a[^>]+href="(/log\?before=\d+)"[^>]*>Earlier changes</a>', page)
         address = link[1] if link else None
     assert pages > 2 and len(seen) == 14 and len(set(seen)) == 14
 

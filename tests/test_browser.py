@@ -347,7 +347,7 @@ def test_settings_dialog_changes_numbers_and_feature_flags(page):
 
 
 def test_clicking_a_bubble_jumps_to_its_task_and_calendar_opens_a_day(page):
-    bubble = page.locator("#bubbled .bubble").first
+    bubble = page.locator("#bubbled .up-item").first
     expect(bubble).to_be_visible()
     bubble.click()
     expect(page.locator(".row.focus")).to_have_count(1)

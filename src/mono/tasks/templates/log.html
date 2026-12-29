@@ -4,13 +4,13 @@
 {% block body %}
 <header class="subbar">
   <div class="subbar-inner">
-    <a class="name" href="/">← mono</a>
+    <a class="btn" data-variant="ghost" data-size="sm" href="/">← mono</a>
     <h1>Audit log</h1>
   </div>
 </header>
 <main class="submain log">
   {% for msg, can_undo in flash %}
-  <p class="flash" role="status">{{ msg }}</p>
+  <p class="alert flash" role="status">{{ msg }}</p>
   {% endfor %}
   {% for day, groups in log.days %}
   <section>
@@ -21,8 +21,8 @@
         <p class="group-head">
           <span class="when">{{ group.at|hhmm }}</span>
           <span class="by">{{ group.by }}</span>
-          {% if group.entries|length > 1 %}<span class="count">{{ group.entries|length }} changes</span>{% endif %}
-          {% if group.undone %}<span class="undone">undone since</span>{% endif %}
+          {% if group.entries|length > 1 %}<span class="badge" data-variant="secondary">{{ group.entries|length }} changes</span>{% endif %}
+          {% if group.undone %}<span class="badge undone" data-variant="destructive">undone since</span>{% endif %}
         </p>
         {% if group.entries|length > fold %}<details><summary>Show all {{ group.entries|length }}</summary>{% endif %}
         <ol class="entries">
@@ -32,7 +32,7 @@
             <span class="num">{{ entry.num }}</span>
             {% if entry.gone %}<span class="task-name">{{ entry.text }}</span>{% else %}<a class="task-name" href="/tasks/{{ entry.task_id }}/edit?next=log">{{ entry.text }}</a>{% endif %}
             {% for name, before, after in entry.fields %}
-            <span class="field">{{ name }}: {% if before is not none %}<del>{{ before }}</del> → {% endif %}<ins>{{ after }}</ins></span>
+            <span class="diff">{{ name }}: {% if before is not none %}<del>{{ before }}</del> → {% endif %}<ins>{{ after }}</ins></span>
             {% endfor %}
           </li>
           {% endfor %}
@@ -45,10 +45,10 @@
   {% else %}
   <p class="quiet">{% if log.before %}Nothing earlier than this.{% else %}Nothing has changed yet.{% endif %}</p>
   {% endfor %}
-  <p class="quiet log-note">Every change to a task is kept, and none is ever removed. Automatic moves to Maybe are logged here too, and undo skips them so <kbd>u</kbd> reverses your own last decision.</p>
+  <p class="quiet log-note">Every change to a task is kept, and none is ever removed. Automatic moves to Maybe are logged here too, and undo skips them so <kbd class="kbd">u</kbd> reverses your own last decision.</p>
   <nav class="weeks" aria-label="Other parts of the log">
-    {% if log.earlier %}<a href="/log?before={{ log.earlier }}">Earlier changes</a>{% endif %}
-    {% if log.before %}<a href="/log">The latest changes</a>{% endif %}
+    {% if log.earlier %}<a class="btn" data-variant="outline" data-size="sm" href="/log?before={{ log.earlier }}">Earlier changes</a>{% endif %}
+    {% if log.before %}<a class="btn" data-variant="ghost" data-size="sm" href="/log">The latest changes</a>{% endif %}
   </nav>
 </main>
 {% endblock %}

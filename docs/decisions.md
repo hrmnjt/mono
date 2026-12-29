@@ -183,7 +183,10 @@ keep private information away from models and out of version control.
   Playwright is in a dependency group of its own.
 - **Dependencies are pinned and `uv.lock` is committed.**
 - **Today and now come from `mono.core.clock`,** so that a test can set them.
-- **htmx is a file in the repository,** and a test pins its SHA-256.
+- **`htmx.min.js` and `basecoat.min.css` are vendored in the repository,** and
+  tests pin their SHA-256 hashes. To update either, take the release from the
+  npm registry, verify its integrity hash, and replace the file and pinned hash
+  together. No CSS or JS build step is required.
 - **Every pull request runs the lint and all the tests** on GitHub, with a
   browser installed there. Its logs are public.
 - **`main` takes pull requests only, merged by rebase.**
