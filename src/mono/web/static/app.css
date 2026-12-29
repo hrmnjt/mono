@@ -99,13 +99,14 @@ kbd {
   color: var(--dim);
 }
 
-.plain, .fold, .tag, .tick, .bubble, #toast button, .row-actions button, .row-actions a {
+.plain, .fold, .tag, .tick, .bubble, #toast button {
   border: 0;
   background: none;
   padding: 2px 5px;
   border-radius: 4px;
+  color: inherit;
 }
-.plain:hover, .bubble:hover, .row-actions button:hover, .row-actions a:hover {
+.plain:hover, .bubble:hover {
   background: var(--wash);
   text-decoration: none;
 }
@@ -490,23 +491,6 @@ button.tick::after { content: ""; position: absolute; inset: -9px; }
 .today .row:not(.done) .fold { color: var(--fg); }
 .meta .hard.soon, .leaving { font-weight: 600; color: var(--warn); }
 
-/* quiet row actions: shown only on the focused row (and when JS is off) */
-.row-actions {
-  display: none;
-  flex-wrap: wrap;
-  gap: 2px 6px;
-  margin-top: 5px;
-  font-size: 12px;
-  color: var(--dim);
-}
-.row-actions button, .row-actions a {
-  color: var(--dim);
-  padding: 2px 5px;
-  font-size: 12px;
-}
-.row-actions button:hover, .row-actions a:hover { color: var(--fg); }
-.row.focus .row-actions, .no-js .row-actions { display: flex; }
-
 /* the "Now" hero card at the top of Today */
 .task.first {
   position: relative;
@@ -746,7 +730,7 @@ body.subpage { height: auto; overflow: visible; }
 
 @media (pointer: coarse) {
   button, .cal-nav { padding: 7px 10px; }
-  .plain, .row-actions button, .row-actions a { padding: 6px 8px; }
+  .plain { padding: 6px 8px; }
   #cal .thin .cell { height: 24px; line-height: 22px; }
   #cal { width: 248px; }
 }

@@ -254,18 +254,14 @@
       if (e.key === "Escape") {
         const cancel = document.querySelector("[data-cancel]");
         if (cancel) cancel.click();
-        else if (location.pathname === "/closed" || location.pathname === "/log") location.assign("/");
+        else if (location.pathname === "/log") location.assign("/");
         return;
       }
       if (on && on.closest("input, textarea, select")) return;
-      const next = location.pathname === "/closed" ? "closed" : location.pathname === "/log" ? "log" : "";
+      const next = location.pathname === "/log" ? "log" : "";
       if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); idx++; paintSub(); }
       else if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); idx--; paintSub(); }
-      else if (e.key === "r") {
-        const row = subRows()[idx];
-        const btn = row && row.querySelector('button[value="reopen"]');
-        if (btn) { e.preventDefault(); btn.click(); }
-      } else if (e.key === "u" && next) { e.preventDefault(); postHidden("/undo", next); }
+      else if (e.key === "u" && next) { e.preventDefault(); postHidden("/undo", next); }
       else if (e.key === "U" && next) { e.preventDefault(); postHidden("/redo", next); }
       else if (e.key === "g") { e.preventDefault(); location.assign("/"); }
     });
@@ -1141,6 +1137,7 @@
     redo() { enqueue("/redo", {}, { stay: true }); },
     keys() { $("keys").showModal(); },
     settings() { $("settings").showModal(); },
+    log() { location.assign("/log"); },
     defaults() {
       enqueue("/settings", { reset: "1" }, { stay: true });
       setTimeout(() => {
@@ -1167,7 +1164,7 @@
     d: "done", " ": "done", r: "reopen",
     n: "new", s: "step", i: "edit", Enter: "edit",
     u: "undo", U: "redo",
-    "/": "find", "?": "keys", ",": "settings",
+    "/": "find", "?": "keys", ",": "settings", L: "log",
   };
 
   // ------------------------------------------------------------------ listeners

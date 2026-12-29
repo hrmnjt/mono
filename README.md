@@ -14,7 +14,7 @@ out of the way by themselves.
   hard dates (`!12 mar`), repeats (`>sat every week`), free `#tags`, steps
   (`- step`), and already-done lines (`x done`).
 - **Every change is logged and can be undone.** Nothing is ever deleted, and
-  Recently closed and Audit log stay reachable from Settings.
+  the Audit log (`/log`, key `L`) shows every change on its own page.
 
 Your data stays in one folder on your machine. The app listens on `127.0.0.1`
 only, sends nothing anywhere, and loads nothing from another host.
@@ -45,7 +45,7 @@ Open <http://127.0.0.1:8321/>. Press `?` for all keys, `,` for settings.
 | `n` `s` `i` | New line, add step, edit line (empty removes) |
 | `/` `Tab` `Esc` | Find (words, `#tags`, task number), swap new/find, back |
 | `u` `U` | Undo, redo |
-| `?` `,` | Keys dialog, Settings & feature flags dialog |
+| `?` `,` `L` | Keys dialog, Settings & feature flags dialog, Audit log page |
 
 `mono` alone lists every command.
 

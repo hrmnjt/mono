@@ -69,7 +69,7 @@ def open_tasks(home: Path) -> int:
 
 
 def test_every_page_of_mono_carries_the_tools_script(client):
-    for url in ("/", "/closed", "/log", "/nowhere"):
+    for url in ("/", "/log", "/nowhere"):
         assert client.get(url).text.count(dev.TAGS) == 1
     assert "dev.js" not in client.get("/dev/comments").text  # no strip over the tool's own page
 

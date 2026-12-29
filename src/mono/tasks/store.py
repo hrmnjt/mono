@@ -399,51 +399,11 @@ def drift(conn: sqlite3.Connection, today: date) -> list[str]:
     return [task_id for task_id, _, _ in changes]
 
 
-def _settle_comb_once(conn: sqlite3.Connection, today: date) -> list[str]:
-    """On the first open after upgrading from a pre-rebuild store, settle stale comb tasks calmly.
-
-    Tasks overdue by at least `life` days without a hard date move to Maybe (recorded as
-    automatic drift so nothing is lost and they appear under 'Went to maybe by itself').
-    Recent overdue tasks and tasks with hard dates stay in Today.
-    """
-    flag = conn.execute("SELECT value FROM settings WHERE key = 'settle_comb'").fetchone()
-    if not flag or flag["value"] != "1":
-        return []
-    life = cfg.values(conn)["life"]
-    cutoff = today - timedelta(days=life)
-    rows = conn.execute(
-        "SELECT * FROM tasks WHERE status = 'open' AND parked = 0 "
-        "AND do_on IS NOT NULL AND do_on <= ? AND deadline IS NULL",
-        (cutoff.isoformat(),),
-    ).fetchall()
-    changes = [
-        (
-            row["id"],
-            "drift",
-            {
-                "do_on": None,
-                "parked": True,
-                "pinned": False,
-                "parked_by": "itself",
-                "parked_on": today,
-            },
-        )
-        for row in rows
-    ]
-    if changes:
-        write(conn, changes, "auto")
-    with db.transaction(conn):
-        conn.execute("DELETE FROM settings WHERE key = 'settle_comb'")
-    return [task_id for task_id, _, _ in changes]
-
-
 def open_day(conn: sqlite3.Connection, today: date | None = None) -> list[str]:
     """Start or revisit `today`: idempotently record the day and drift overdue tasks to Maybe."""
     day = today or clock.today()
     record_seen(conn, day)
-    settled = _settle_comb_once(conn, day)
-    drifted = drift(conn, day)
-    return settled + drifted
+    return drift(conn, day)
 
 
 # --- actions: the web app and the command line both call these ----------------------

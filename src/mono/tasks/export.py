@@ -114,8 +114,6 @@ def _restore_legacy(conn: sqlite3.Connection, data: dict) -> tuple[int, int]:
                 ],
             )
             next_seq += 1
-        if upgraded_tasks:
-            conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('settle_comb', '1')")
         if store.replay(conn) != store.snapshot(conn):
             raise SafeError("the export disagrees with its own change log")
     return len(upgraded_tasks), len(data["changes"])

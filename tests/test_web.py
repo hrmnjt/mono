@@ -187,14 +187,14 @@ def test_prefer_headers_for_queued_script_writes(client, conn):
     assert 'id="desk"' in rep.text and "Fast write" in rep.text
 
 
-def test_recently_closed_and_audit_log_are_reachable_from_settings(client, conn):
+def test_audit_log_is_a_standalone_page_and_closed_page_is_gone(client, conn):
     t = make(conn, "Closed item", do_on=TODAY)
     client.post(f"/tasks/{t}/act", {"action": "done"})
     main = client.get("/").text
-    assert 'href="/closed"' in main and 'href="/log"' in main
+    assert 'href="/log"' in main
+    assert 'href="/closed"' not in main
+    assert client.get("/closed").status == 404
 
-    closed_page = client.get("/closed")
-    assert closed_page.status == 200 and "Closed item" in closed_page.text
     log_page = client.get("/log")
     assert log_page.status == 200 and "Closed item" in log_page.text
 
@@ -213,7 +213,7 @@ def test_a_page_is_sent_packed_small_and_escapes_html(client, conn):
 
 def test_no_page_loads_or_posts_to_another_host_or_uses_inline_scripts_or_styles(client, conn):
     t = make(conn, "With a link https://example.com/form", do_on=TODAY)
-    for url in ("/", "/closed", "/log", f"/tasks/{t}/edit", "/nowhere"):
+    for url in ("/", "/log", f"/tasks/{t}/edit", "/nowhere"):
         html = client.get(url).text
         targets = re.findall(r'(?:src|href|action)="([^"]*)"', html)
         assert targets, url

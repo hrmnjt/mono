@@ -80,7 +80,7 @@ def test_a_fresh_data_home_and_an_upgraded_one_end_with_the_same_schema(tmp_path
             _insert_v5_task(
                 old, t_recent, "Recent work task", "work", do_on="2026-12-19", tags=("urgent",)
             )
-            _insert_v5_task(old, t_stale, "Stale comb task", "personal", do_on="2026-11-01")
+            _insert_v5_task(old, t_stale, "Undated comb task", "personal", do_on=None)
             _insert_v5_task(
                 old, t_hard, "Old with deadline", "work", do_on="2026-11-01", deadline="2026-12-23"
             )
@@ -110,16 +110,14 @@ def test_a_fresh_data_home_and_an_upgraded_one_end_with_the_same_schema(tmp_path
         assert store.get(conn, t_done).status == "done"
         assert store.get(conn, t_void).status == "void"
 
-        # On first open, stale comb tasks settle calmly into Maybe; recent and hard stay in Today.
-        settled = store.open_day(conn, TODAY)
-        assert settled == [t_stale]
-        assert store.get(conn, t_stale).parked is True
-        assert store.get(conn, t_stale).parked_by == "itself"
-        assert store.get(conn, t_recent).parked is False
-        assert store.get(conn, t_hard).parked is False
+        # Undated comb tasks sit in Maybe automatically, and dated tasks age normally.
+        assert store.open_day(conn, TODAY) == []
+        assert store.place_of(store.get(conn, t_stale), TODAY) == "maybe"
+        assert store.place_of(store.get(conn, t_recent), TODAY) == "today"
+        assert store.place_of(store.get(conn, t_hard), TODAY) == "today"
         assert store.replay(conn) == store.snapshot(conn)
 
-        # Pressing undo reverses the user's last decision, not migration-6 or settling drift.
+        # Pressing undo reverses the user's last decision, not migration-6.
         undone = store.undo(conn, CLI)
         assert undone is not None and undone.kind == "create"
 
@@ -198,7 +196,7 @@ def test_showing_a_page_makes_one_backup_a_day(home, conn, monkeypatch):
         client.post("/undo", {})
     assert len(copies(home)) == 1
     monkeypatch.setattr(clock, "now", lambda: start + timedelta(days=1))
-    client.get("/closed")
+    client.get("/log")
     assert copies(home) == ["mono-20261221T090000.000000Z.db", "mono-20261222T090000.000000Z.db"]
     newest = home / "backups" / copies(home)[-1]
     assert newest.stat().st_mode & 0o777 == 0o600
