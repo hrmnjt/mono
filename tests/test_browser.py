@@ -237,7 +237,18 @@ def test_i_edits_a_task_and_emptying_removes_it_with_undo(page):
 
     page.keyboard.press("i")
     box = page.locator("#say-box")
+    hints = page.locator("#say-live-hints")
     expect(box).to_be_focused()
+    expect(hints).to_be_visible()
+    expect(hints).to_contain_text("Enter saves")
+
+    # Typing ` >` shows contextual due-date hints, and clicking a chip inserts it live.
+    box.fill("Renamed in the centred bar >")
+    expect(hints).to_contain_text("due:")
+    hints.locator('button[data-insert=">fri"]').click()
+    expect(box).to_have_value("Renamed in the centred bar >fri ")
+    expect(page.locator("#say-reads")).to_contain_text("later this week")
+
     box.fill("Renamed in the centred bar #edited")
     page.keyboard.press("Enter")
     caught_up(page)

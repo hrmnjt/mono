@@ -293,6 +293,7 @@
   const sayPanel = $("say-panel");
   const sayHead = $("say-head");
   const sayReads = $("say-reads");
+  const sayLiveHints = $("say-live-hints");
   const sayForm = $("say-form");
   const unansweredBox = $("unanswered");
 
@@ -853,13 +854,10 @@
   function readingOf(value, isNew) {
     const v = value.trim();
     const now = meta().today;
+    ghost = null;
     if (!v) {
       return isNew
-        ? [
-            ["Enter adds the line and waits for the next.", "quiet"],
-            [">fri", "chip"], ["!15 jan", "chip"], [">maybe", "chip"],
-            ["#work", "chip"], ["- a step", "chip"], ["x already done", "chip"],
-          ]
+        ? [["Enter adds the line and waits for the next.", "quiet"]]
         : [["An empty line removes the task.", "bad"]];
     }
     if (isNew && /^-\s+\S/.test(v)) {
@@ -871,6 +869,7 @@
     }
     const logged = isNew && /^x\s+\S/i.test(v);
     const r = readLine(logged ? v.replace(/^x\s+/i, "") : v, now);
+    if (!logged && (r.day || r.hard)) ghost = r.day || r.hard;
     const day = r.day || r.hard || now;
     const n = diffDays(day, now);
     const when = logged
@@ -892,6 +891,146 @@
       ...shownTags.map((tag) => ["#" + tag, "chip"]),
       ...r.unread.map((u) => [`did not read ${u}`, "bad"]),
     ].filter(Boolean);
+  }
+
+  function drawLiveHints() {
+    if (!sayLiveHints) return;
+    const isTaskLine = mode && (mode.kind === "new" || (mode.kind === "edit" && !mode.stepId));
+    if (!isTaskLine) {
+      sayLiveHints.hidden = true;
+      return;
+    }
+    const isNew = mode.kind === "new";
+    const raw = sayBox.value;
+    const trimmed = raw.trim();
+    const now = meta().today;
+
+    const chip = (insert, label, replace) =>
+      el("button", {
+        type: "button",
+        class: "hint-chip",
+        "data-insert": insert,
+        "data-replace": replace || null,
+        text: label || insert,
+      });
+
+    // Contextual hints while actively typing a token before the cursor
+    const pos = document.activeElement === sayBox && sayBox.selectionStart != null ? sayBox.selectionStart : raw.length;
+    const before = raw.slice(0, pos);
+    let m;
+    if ((m = /(?:^|\s)>([^\s]*)$/.exec(before)) && !readWhen(m[1], now)) {
+      const prefix = `>${m[1]}`;
+      fill(
+        sayLiveHints,
+        el("span", { text: "due:" }),
+        ...["today", "tomorrow", "fri", "+3", "2w", "12 jan", "weekend", "eom", "maybe"].map((d) =>
+          chip(`>${d}`, d, prefix)
+        )
+      );
+      sayLiveHints.hidden = false;
+      return;
+    }
+    if ((m = /(?:^|\s)!([^\s]*)$/.exec(before)) && !readDay(m[1], now)) {
+      const prefix = `!${m[1]}`;
+      fill(
+        sayLiveHints,
+        el("span", { text: "hard date:" }),
+        ...["fri", "+3", "15 jan", "eom"].map((d) => chip(`!${d}`, d, prefix))
+      );
+      sayLiveHints.hidden = false;
+      return;
+    }
+    if ((m = /(?:^|\s)#([\p{L}\p{N}_-]*)$/u.exec(before))) {
+      const part = m[1].toLowerCase();
+      const exact = part && meta().tags.some((t) => t.toLowerCase() === part);
+      const matches = exact ? [] : meta().tags.filter((t) => !part || t.toLowerCase().startsWith(part));
+      if (matches.length) {
+        const prefix = `#${m[1]}`;
+        fill(
+          sayLiveHints,
+          el("span", { text: "tags:" }),
+          ...matches.slice(0, 8).map((t) => chip(`#${t}`, `#${t}`, prefix))
+        );
+        sayLiveHints.hidden = false;
+        return;
+      }
+    }
+    if (/(?:^|\s)every(?:\s+[^\s>!]*)?$/i.test(before)) {
+      const rCheck = readLine(trimmed, now);
+      if (!rCheck.every) {
+        const prefix = /(?:^|\s)(every(?:\s+[^\s>!]*)?)$/i.exec(before)[1];
+        fill(
+          sayLiveHints,
+          el("span", { text: "repeat:" }),
+          ...["every day", "every week", "every 2 weeks", "every fri", "every month on the 15th", "every year"].map((p) =>
+            chip(p, p, prefix)
+          )
+        );
+        sayLiveHints.hidden = false;
+        return;
+      }
+    }
+
+    if (isNew && /^-\s/.test(trimmed)) {
+      sayLiveHints.hidden = true;
+      return;
+    }
+
+    const r = trimmed ? readLine(isNew ? trimmed.replace(/^x\s+/i, "") : trimmed, now) : { day: null, maybe: false, hard: null, every: null, tags: [] };
+    const chips = [];
+    if (!r.day && !r.maybe) {
+      chips.push(chip(">fri"), chip(">maybe"));
+    }
+    if (!r.hard) chips.push(chip("!15 jan"));
+    if (!r.every) chips.push(chip("every week"));
+    const unusedTags = meta().tags.filter((t) => !r.tags.includes(t));
+    if (unusedTags.length) {
+      for (const t of unusedTags.slice(0, 3)) chips.push(chip(`#${t}`));
+    } else {
+      chips.push(chip("#tag"));
+    }
+    if (isNew && !trimmed) {
+      chips.push(chip("- ", "- step"), chip("x ", "x done"));
+    }
+
+    const tail = isNew ? "Enter adds" : "Enter saves \u00b7 empty removes";
+    fill(
+      sayLiveHints,
+      el("span", { text: isNew && !trimmed ? "Try:" : "Add:" }),
+      ...chips,
+      el("span", { class: "hint-gap" }),
+      el("span", { text: tail })
+    );
+    sayLiveHints.hidden = false;
+  }
+
+  function insertHintToken(token, replacePrefix) {
+    if (!mode) return;
+    const raw = sayBox.value;
+    const pos = document.activeElement === sayBox && sayBox.selectionStart != null ? sayBox.selectionStart : raw.length;
+    const before = raw.slice(0, pos);
+    const after = raw.slice(pos);
+    let next;
+    let nextPos;
+    if (replacePrefix && before.endsWith(replacePrefix)) {
+      const head = before.slice(0, before.length - replacePrefix.length) + token;
+      const pad = token.endsWith(" ") || after.startsWith(" ") ? "" : " ";
+      next = head + pad + after;
+      nextPos = head.length + pad.length;
+    } else if (!raw.trim()) {
+      const pad = token.endsWith(" ") ? "" : " ";
+      next = token + pad;
+      nextPos = next.length;
+    } else {
+      const pad = token.endsWith(" ") ? "" : " ";
+      next = raw.replace(/\s+$/, "") + " " + token + pad;
+      nextPos = next.length;
+    }
+    sayBox.value = next;
+    sayBox.focus();
+    sayBox.setSelectionRange(nextPos, nextPos);
+    drawSay(readNow());
+    markCal();
   }
 
   function readDue(value) {
@@ -1098,6 +1237,7 @@
       el("span", { class: "quiet" }, el("kbd", { class: "kbd", text: "Esc" }), " back")
     );
     if (mode.kind === "keys") {
+      if (sayLiveHints) sayLiveHints.hidden = true;
       drawKeysPanel();
       return;
     }
@@ -1110,6 +1250,7 @@
         return el("span", { class: kind || "quiet", text });
       })
     );
+    drawLiveHints();
   }
 
   function startBar(kind, value) {
@@ -1151,10 +1292,11 @@
     sayBox.placeholder = PLACEHOLDER[kind];
     sayPanel.hidden = false;
     sayBar.classList.add("on");
-    drawSay(readNow());
     sayBox.focus();
     const end = kind === "edit" && !c.isStep ? c.text.length : sayBox.value.length;
     sayBox.setSelectionRange(kind === "find" ? 0 : end, end);
+    drawSay(readNow());
+    if (kind === "due" || kind === "new" || kind === "edit") markCal();
   }
 
   function swapBar(kind) {
@@ -1175,6 +1317,7 @@
     cmdIdx = -1;
     markCal();
     sayReads.classList.remove("cmd-view");
+    if (sayLiveHints) sayLiveHints.hidden = true;
     sayPanel.hidden = true;
     sayBar.classList.remove("on");
     sayBox.placeholder = IDLE;
@@ -1467,6 +1610,13 @@
       return;
     }
 
+    const hintEl = on.closest("[data-insert]");
+    if (hintEl) {
+      e.preventDefault();
+      insertHintToken(hintEl.dataset.insert, hintEl.dataset.replace || "");
+      return;
+    }
+
     const closeEl = on.closest("[data-close]");
     if (closeEl) { closeEl.closest("dialog").close(); return; }
 
@@ -1526,7 +1676,7 @@
       return;
     }
     drawSay(readNow());
-    if (mode.kind === "due") markCal();
+    if (mode.kind === "due" || mode.kind === "new" || mode.kind === "edit") markCal();
   });
   sayPanel.addEventListener("mousedown", (e) => {
     if (!(e.target instanceof Element && e.target.closest("button"))) e.preventDefault();
