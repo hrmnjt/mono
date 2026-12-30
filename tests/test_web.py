@@ -1,4 +1,4 @@
-"""The web app, through its HTTP endpoints: one page, three places, one bar, settings & flags."""
+"""The web app, through its HTTP endpoints: one page, three places, one bar, settings."""
 
 import gzip
 import re
@@ -163,7 +163,7 @@ def test_calendar_day_view_shows_that_day_alone(client, conn):
     assert "Tomorrow only" in page and "Today only" not in page
 
 
-def test_settings_and_feature_flags_endpoints(client, conn):
+def test_settings_endpoints(client, conn):
     assert 'data-palette="nord"' in client.get("/").text
     assert client.post("/settings", {"key": "life", "value": "12"}).status == 303
     assert cfg.values(conn)["life"] == 12
@@ -173,12 +173,9 @@ def test_settings_and_feature_flags_endpoints(client, conn):
     assert client.post("/settings", {"key": "theme", "value": "2"}).status == 303
     dark_page = client.get("/").text
     assert 'class="no-js dark"' in dark_page and 'data-theme="dark"' in dark_page
-    assert client.post("/settings", {"flag": "dim", "on": "0"}).status == 303
-    assert cfg.flags(conn)["dim"] is False
-    assert "off-dim" in client.get("/").text
 
     assert client.post("/settings", {"reset": "1"}).status == 303
-    assert cfg.values(conn)["life"] == 7 and cfg.flags(conn)["dim"] is True
+    assert cfg.values(conn)["life"] == 7
     assert cfg.palette_attr(conn) == "nord"
 
 

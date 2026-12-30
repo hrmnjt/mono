@@ -1,8 +1,7 @@
-"""Settings and feature flags: values that would otherwise be in code.
+"""Settings: values that would otherwise be in code.
 
-Adding a setting or a feature flag is one entry in SETTINGS or FLAGS below. The
-settings dialog renders from these tuples, and the store persists overrides in
-the `settings` table.
+Adding a setting is one entry in SETTINGS below. The settings dialog renders
+from this tuple, and the store persists overrides in the `settings` table.
 """
 
 import sqlite3
@@ -37,14 +36,6 @@ class Setting:
         if self.choices:
             return value if 0 <= value < len(self.choices) else self.default
         return max(self.min, min(self.max, value))
-
-
-@dataclass(frozen=True)
-class Flag:
-    key: str
-    name: str
-    default: bool
-    says: str
 
 
 SETTINGS: tuple[Setting, ...] = (
@@ -100,32 +91,7 @@ SETTINGS: tuple[Setting, ...] = (
     ),
 )
 
-# One entry here is one feature flag: it shows up in Settings, is read with
-# `flags(conn)[key]`, and when off adds `off-<key>` on <html>.
-FLAGS: tuple[Flag, ...] = (
-    Flag(
-        "dim",
-        "Faint until scrolled to",
-        True,
-        "Later this week and Maybe are faint under Today, and come up to full strength "
-        "as you scroll to them.",
-    ),
-    Flag(
-        "bubbled",
-        "Bubbled up",
-        True,
-        "The column on the left: hard dates, and lines leaving for maybe.",
-    ),
-    Flag(
-        "map",
-        "Map of days",
-        True,
-        "The three weeks at the bottom right.",
-    ),
-)
-
 SETTING_BY_KEY = {s.key: s for s in SETTINGS}
-FLAG_BY_KEY = {f.key: f for f in FLAGS}
 
 
 def _stored(conn: sqlite3.Connection) -> dict[str, str]:
@@ -146,19 +112,6 @@ def values(conn: sqlite3.Connection) -> dict[str, int]:
     return out
 
 
-def flags(conn: sqlite3.Connection) -> dict[str, bool]:
-    """Every feature flag, with its default where none is stored."""
-    saved = _stored(conn)
-    out: dict[str, bool] = {}
-    for item in FLAGS:
-        raw = saved.get(f"flag.{item.key}")
-        if raw in ("0", "1"):
-            out[item.key] = raw == "1"
-        else:
-            out[item.key] = item.default
-    return out
-
-
 def set_value(conn: sqlite3.Connection, key: str, raw: int) -> tuple[Setting, int] | None:
     """Save one setting, clamped to its range. Returns (setting, clamped) or None if unknown."""
     item = SETTING_BY_KEY.get(key)
@@ -173,19 +126,6 @@ def set_value(conn: sqlite3.Connection, key: str, raw: int) -> tuple[Setting, in
     return item, clamped
 
 
-def set_flag(conn: sqlite3.Connection, key: str, on: bool) -> Flag | None:
-    """Save one feature flag. Returns the flag or None if unknown."""
-    item = FLAG_BY_KEY.get(key)
-    if item is None:
-        return None
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?, ?) "
-        "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        (f"flag.{key}", "1" if on else "0"),
-    )
-    return item
-
-
 def theme_attr(conn: sqlite3.Connection) -> str:
     """Theme attribute for <html>: '', 'light', or 'dark'."""
     return THEME_ATTR[values(conn)["theme"]]
@@ -197,5 +137,5 @@ def palette_attr(conn: sqlite3.Connection) -> str:
 
 
 def reset_defaults(conn: sqlite3.Connection) -> None:
-    """Remove all stored settings and flag overrides so everything returns to its default."""
-    conn.execute("DELETE FROM settings WHERE key LIKE 'set.%' OR key LIKE 'flag.%'")
+    """Remove all stored settings overrides so everything returns to its default."""
+    conn.execute("DELETE FROM settings WHERE key LIKE 'set.%'")

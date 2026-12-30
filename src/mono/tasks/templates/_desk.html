@@ -11,8 +11,7 @@
   data-pick="{{ pick_iso }}"
   data-query="{{ query }}"
   data-tags="{{ all_tags|join(' ') }}"
-  data-redo="{{ '1' if redo else '0' }}"
-  data-flags="{% for k, on in flags.items() %}{{ k }}={{ '1' if on else '0' }} {% endfor %}">
+  data-redo="{{ '1' if redo else '0' }}">
   <aside id="left" aria-label="Bubbled up">{% include "_bubbled.html" %}</aside>
   <main id="stream" tabindex="-1">{% include "_sheet.html" %}</main>
   <aside id="right" aria-label="The days">{% include "_cal.html" %}</aside>

@@ -72,7 +72,7 @@
             <div><dt><kbd class="kbd">Tab</kbd></dt><dd>in bar: swap new line and find</dd></div>
             <div><dt><kbd class="kbd">Esc</kbd></dt><dd>leave bar, day view, or filter</dd></div>
             <div><dt><kbd class="kbd">?</kbd></dt><dd>these shortcuts</dd></div>
-            <div><dt><kbd class="kbd">,</kbd></dt><dd>settings and feature flags</dd></div>
+            <div><dt><kbd class="kbd">,</kbd></dt><dd>settings</dd></div>
             <div><dt><kbd class="kbd">L</kbd></dt><dd>the audit log</dd></div>
           </dl>
         </section>
@@ -117,17 +117,6 @@
         </label>
         {% endfor %}
       </div>
-      <h3>Feature flags</h3>
-      <div id="flag-list" class="sets">
-        {% for item in flags_spec %}
-        <label class="set flag">
-          <input class="input" type="checkbox" role="switch" data-flag="{{ item.key }}"{% if flags[item.key] %} checked{% endif %}>
-          <span class="flag-name">{{ item.name }}</span>
-          <span class="quiet">{{ item.says }}</span>
-        </label>
-        {% endfor %}
-      </div>
-      <p class="small">Adding a feature flag is one entry in <code>mono.tasks.settings.FLAGS</code>.</p>
       <div class="again">
         <form method="post" action="/settings" class="inline-form">
           <input type="hidden" name="reset" value="1">

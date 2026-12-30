@@ -28,7 +28,6 @@ def lived_in(demo, monkeypatch):
     rng = random.Random(7)
     with db.session(home) as conn:
         cfg.set_value(conn, "life", 9)
-        cfg.set_flag(conn, "dim", False)
         store.add(conn, "Ring Zoë about the “flat” 🚲 [[lease]] <b>&amp;", WEB, tags=["personal"])
         slip = store.add(conn, "Added by mistake", WEB, tags=["work"])
         store.undo(conn, WEB)
@@ -78,7 +77,6 @@ def test_the_full_export_reads_back_into_an_empty_data_home_without_loss(lived_i
         assert table(conn, "changes") == changes
         assert store.seen_days(conn) == store.seen_days(first)
         assert cfg.values(conn) == cfg.values(first)
-        assert cfg.flags(conn) == cfg.flags(first)
         assert store.replay(conn) == store.snapshot(conn)
         assert export.full(conn) | {"exported": None} == export.full(first) | {"exported": None}
         assert store.undo(conn, CLI) == store.undo(first, CLI)

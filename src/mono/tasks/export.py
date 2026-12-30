@@ -37,7 +37,7 @@ def full(conn: sqlite3.Connection) -> dict:
             changes.append(change)
         seen = [row["day"] for row in conn.execute("SELECT day FROM seen_days ORDER BY day")]
         for row in conn.execute("SELECT key, value FROM settings ORDER BY key"):
-            if row["key"].startswith(("set.", "flag.")):
+            if row["key"].startswith("set."):
                 saved_settings[row["key"]] = row["value"]
     return {
         "format": FORMAT,
@@ -155,7 +155,7 @@ def restore(conn: sqlite3.Connection, data) -> tuple[int, int]:
             for day in data.get("seen_days", []):
                 conn.execute("INSERT OR IGNORE INTO seen_days (day) VALUES (?)", (str(day),))
             for key, value in (data.get("settings") or {}).items():
-                if isinstance(key, str) and key.startswith(("set.", "flag.")):
+                if isinstance(key, str) and key.startswith("set."):
                     conn.execute(
                         "INSERT INTO settings (key, value) VALUES (?, ?) "
                         "ON CONFLICT (key) DO UPDATE SET value = excluded.value",

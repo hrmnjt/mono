@@ -132,8 +132,7 @@ keep private information away from models and out of version control.
   how it reads the line before Enter.
 - **Keys and Settings are dialogs** (`?` and `,`, closed with `Esc`). Undo
   leaves the header and appears in the toast after changes (and via `u`/`U`).
-  Settings hold tunable day counts and feature flags (adding a flag is one
-  entry in `mono.tasks.settings.FLAGS`). The Audit log (`/log`) is a page of
+  Settings hold tunable day counts, palette, and appearance. The Audit log (`/log`) is a page of
   its own, reached from the top-right bar (`L` log). The Recently closed page
   is gone: earlier done tasks are found via `/` search (`Done earlier`), the
   calendar, and the Audit log.

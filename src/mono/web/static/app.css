@@ -382,7 +382,6 @@ body.app-page {
   grid-template-areas: "left main right";
   min-height: 0;
 }
-.off-bubbled #left, .off-map #right { display: none; }
 
 #left {
   grid-area: left;
@@ -626,7 +625,6 @@ body.app-page {
 }
 .daybook > .place:has(.focus),
 .daybook.finding > .place,
-.off-dim .daybook > .place,
 .no-js .daybook > .place {
   opacity: 1;
 }
@@ -950,11 +948,6 @@ dialog.mono-dialog-wide > div {
 }
 .set input[type="number"], .set .select { width: 100%; height: 32px; }
 .set-meta { font-size: 11.5px; color: var(--muted-foreground); }
-.set.flag {
-  grid-template-columns: auto minmax(0, 13em) minmax(0, 1fr);
-  align-items: center;
-}
-.flag-name { font-weight: 600; }
 .again { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
 
 /* ============================================================ SUBPAGES (/log, /edit, error) */
@@ -1052,8 +1045,6 @@ body.subpage { height: auto; overflow: visible; }
   .row.step { grid-template-columns: 22px minmax(0, 1fr); }
   .set { grid-template-columns: minmax(0, 1fr) 7.5em; }
   .set > :last-child { grid-column: 1 / -1; }
-  .set.flag { grid-template-columns: auto minmax(0, 1fr); }
-  .set.flag > :last-child { grid-column: 2; }
 }
 
 @media (pointer: coarse) {

@@ -295,19 +295,18 @@ def test_add_line_handles_task_step_and_already_done(conn):
     assert (done_task.status, done_task.closed_on, done_task.tags) == ("done", TODAY, ("work",))
 
 
-def test_settings_and_flags_persist_and_reset(conn):
+def test_settings_persist_and_reset(conn):
     assert cfg.values(conn)["life"] == 7
-    assert cfg.flags(conn) == {"dim": True, "bubbled": True, "map": True}
 
     cfg.set_value(conn, "life", 14)
     cfg.set_value(conn, "full", 999)  # clamped to max 60
-    cfg.set_flag(conn, "dim", False)
+    cfg.set_value(conn, "palette", 1)
     assert cfg.values(conn)["life"] == 14
     assert cfg.values(conn)["full"] == 60
-    assert cfg.flags(conn)["dim"] is False
+    assert cfg.palette_attr(conn) == "gruvbox"
 
     cfg.reset_defaults(conn)
     assert cfg.values(conn)["life"] == 7
-    assert cfg.flags(conn)["dim"] is True
+    assert cfg.palette_attr(conn) == "nord"
     with pytest.raises(SafeError):
         store.add_line(conn, "   ", CLI)
