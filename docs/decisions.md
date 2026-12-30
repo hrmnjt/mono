@@ -137,10 +137,12 @@ keep private information away from models and out of version control.
   its own, reached from the top-right bar (`L` log). The Recently closed page
   is gone: earlier done tasks are found via `/` search (`Done earlier`), the
   calendar, and the Audit log.
-- **The server renders the pages,** with htmx and one script, no build step
-  and no JavaScript framework. Every key press acts immediately and queues
-  writes sequentially so it never waits for the server. The page works on a
-  phone and in dark mode, and loads nothing from another host.
+- **The server renders the pages,** with htmx, vendored Basecoat UI CSS, and
+  one script, no build step and no JavaScript framework. Every key press acts
+  immediately and queues writes sequentially so it never waits for the server.
+  The page works on a phone, supports Nord (default) and Gruvbox palettes in
+  System / Light / Dark appearance (all set in `,` Settings), and loads nothing
+  from another host.
 
 ## Storage
 

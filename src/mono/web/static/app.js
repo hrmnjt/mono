@@ -612,6 +612,9 @@
     pick = freshDesk.dataset.pick || "";
     span = Number(freshDesk.dataset.span || 0);
     applyTheme(freshDesk.dataset.theme || "");
+    if (freshDesk.dataset.palette) {
+      document.documentElement.setAttribute("data-palette", freshDesk.dataset.palette);
+    }
     applyFlags();
     applyOpenSteps();
     paintCal();
@@ -1284,6 +1287,8 @@
     } else if (on.dataset.set) {
       if (on.dataset.set === "theme") {
         applyTheme(["", "light", "dark"][Number(on.value)] || "");
+      } else if (on.dataset.set === "palette") {
+        document.documentElement.setAttribute("data-palette", ["nord", "gruvbox"][Number(on.value)] || "nord");
       }
       enqueue("/settings", { key: on.dataset.set, value: on.value }, { stay: true });
     }

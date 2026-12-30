@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"
   class="no-js{% if theme is defined and theme == 'dark' %} dark{% endif %}{% if flags is defined %}{% for k, on in flags.items() %}{% if not on %} off-{{ k }}{% endif %}{% endfor %}{% endif %}"
+  data-palette="{{ palette if palette is defined else 'nord' }}"
   {% if theme is defined and theme %}data-theme="{{ theme }}"{% endif %}>
 <head>
   <meta charset="utf-8">
