@@ -173,8 +173,11 @@ def test_n_adds_task_step_and_done_line_and_shows_live_preview(page):
     box = page.locator("#say-box")
     expect(box).to_be_focused()
     expect(page.locator("#say-panel")).to_be_visible()
+    expect(page.locator("#say-syntax")).to_be_visible()
+    expect(page.locator("#say-syntax")).to_contain_text("Renew the passport")
+    expect(page.locator("#say-syntax")).to_contain_text("PREFIX")
 
-    page.keyboard.type("Book ferry tickets >fri !12 mar #travel")
+    page.keyboard.type("Book ferry tickets >fri !20270312 #travel")
     reads = page.locator("#say-reads")
     expect(reads).to_contain_text("hard date Fri 12 Mar")
     expect(reads).to_contain_text("#travel")
@@ -238,13 +241,18 @@ def test_i_edits_a_task_and_emptying_removes_it_with_undo(page):
     page.keyboard.press("i")
     box = page.locator("#say-box")
     hints = page.locator("#say-live-hints")
+    syntax = page.locator("#say-syntax")
     expect(box).to_be_focused()
     expect(hints).to_be_visible()
     expect(hints).to_contain_text("Enter saves")
+    expect(syntax).to_be_visible()
+    expect(syntax).to_contain_text("Renew the passport")
+    expect(syntax).not_to_contain_text("PREFIX")
 
-    # Typing ` >` shows contextual due-date hints, and clicking a chip inserts it live.
+    # Typing ` >` shows contextual due-date hints, highlights DUE in syntax, and clicking inserts.
     box.fill("Renamed in the centred bar >")
     expect(hints).to_contain_text("due:")
+    expect(syntax.locator(".syn-part.syn-due.match")).to_be_visible()
     hints.locator('button[data-insert=">fri"]').click()
     expect(box).to_have_value("Renamed in the centred bar >fri ")
     expect(page.locator("#say-reads")).to_contain_text("later this week")
@@ -313,22 +321,20 @@ def test_p_due_and_s_step_and_T_now_and_t_still_today(page):
 # --- command palette (`>` / `?`) & settings dialog ----------------------------------
 
 
-def test_command_palette_searches_shortcuts_syntax_and_runs_on_enter(page):
+def test_command_palette_searches_shortcuts_and_runs_on_enter(page):
     panel = page.locator("#say-panel")
     box = page.locator("#say-box")
     expect(panel).to_be_hidden()
 
-    # Pressing `?` opens the centred combo box in `>` command mode with man-page line syntax.
+    # Pressing `?` opens the centred combo box in `>` command mode (shortcuts only, no syntax box).
     page.keyboard.press("?")
     expect(panel).to_be_visible()
     expect(box).to_have_value(">")
-    expect(panel.locator("[data-syntax]")).to_be_visible()
-    expect(panel.locator("[data-syntax]")).to_contain_text("Renew the passport")
+    expect(page.locator("#say-syntax")).to_be_hidden()
     expect(panel.locator('[data-cmd="now"]')).to_be_visible()
 
-    # Typing a syntax term filters shortcuts and highlights the matching token in the anatomy.
+    # Typing a keyword filters shortcuts and highlights the top match.
     page.keyboard.type("deadline")
-    expect(panel.locator(".syn-part.syn-hard.match")).to_be_visible()
     expect(panel.locator('[data-cmd="due"].active')).to_be_visible()
 
     # First Esc clears the filter back to `>`; second Esc closes the bar.

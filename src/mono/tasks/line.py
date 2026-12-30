@@ -35,6 +35,7 @@ MONTHS = (
 _TAG_START = re.compile(r"^#([^\W\d_][\w-]*)$", re.UNICODE)
 _OFFSET = re.compile(r"^(\+)?(\d{1,3}) ?(d|w|m|y|days?|weeks?|months?|years?)?$")
 _ISO = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
+_COMPACT_ISO = re.compile(r"^(\d{4})(\d{2})(\d{2})$")
 _DM = re.compile(r"^(\d{1,2})(?:st|nd|rd|th)? ?([a-z]{3,9})(?: (\d{4}))?$")
 _MD = re.compile(r"^([a-z]{3,9}) ?(\d{1,2})(?:st|nd|rd|th)?(?:,? (\d{4}))?$")
 _DAY_ONLY = re.compile(r"^(\d{1,2})(?:st|nd|rd|th)?$")
@@ -122,7 +123,7 @@ def read_day(words: str, today: date) -> date | None:
     if s in ("eom", "end of month"):
         return date(today.year, today.month, calendar.monthrange(today.year, today.month)[1])
 
-    m = _ISO.fullmatch(s)
+    m = _ISO.fullmatch(s) or _COMPACT_ISO.fullmatch(s)
     if m:
         return _real(int(m[1]), int(m[2]), int(m[3]))
 

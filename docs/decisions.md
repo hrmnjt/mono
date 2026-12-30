@@ -125,9 +125,9 @@ keep private information away from models and out of version control.
   at the bottom right (this week as tall shaded columns, last and next week as
   thin shaded lines; clicking a day opens that day alone).
 - **One centred bar** at the top handles adding (`n`), searching (`/`),
-  searching/running shortcuts and viewing line syntax (`>` or `?`), editing
-  (`i`), setting due dates (`p`) and adding steps (`s`), showing live how it
-  reads the line before Enter.
+  searching/running shortcuts (`>` or `?`), editing (`i`), setting due dates
+  (`p`) and adding steps (`s`), showing live parse chips, clickable hints, and
+  the man-page line syntax anatomy while adding or editing tasks.
 - **Settings is a dialog** (`,`, closed with `Esc`), holding tunable day
   counts, palette, and appearance. Undo leaves the header and appears in the
   toast after changes (and via `u`/`U`). The Audit log (`/log`) is a page of

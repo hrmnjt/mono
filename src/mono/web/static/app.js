@@ -87,7 +87,7 @@
     if (s === "next year") return `${y + 1}-01-01`;
     if (s === "eom" || s === "end of month") return iso(utc(y, mo, 0));
 
-    m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+    m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s) || /^(\d{4})(\d{2})(\d{2})$/.exec(s);
     if (m) return real(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 
     const wd = named(DAYS, s);
@@ -294,6 +294,7 @@
   const sayHead = $("say-head");
   const sayReads = $("say-reads");
   const sayLiveHints = $("say-live-hints");
+  const saySyntax = $("say-syntax");
   const sayForm = $("say-form");
   const unansweredBox = $("unanswered");
 
@@ -303,13 +304,13 @@
   const PLACEHOLDER = {
     new: "A line for today, or: Book the flights >fri #work",
     find: "words, #tags, line number, or > for commands",
-    keys: "> search shortcuts or line syntax (Enter runs)",
+    keys: "> search shortcuts & actions (Enter runs)",
     edit: "The line",
-    due: "fri, +3, 12 jan, maybe",
+    due: "fri, +3, 12 jan, 20260315, maybe",
     step: "A step",
   };
   const HINT = {
-    due: "Type the day: fri, +3, 12 jan, mar, maybe. End with ! for a hard date.",
+    due: "Type the day: fri, +3, 12 jan, 20260315, mar, maybe. End with ! for a hard date.",
     step: "Enter adds the step and waits for the next. Esc leaves.",
     stepEdit: "Enter saves. An empty line removes the step.",
   };
@@ -338,17 +339,17 @@
   ];
 
   const SYNTAX_PARTS = [
-    { token: "Renew the passport", role: "task", cls: "syn-text", terms: "line title text task" },
-    { token: "#personal", role: "tag", cls: "syn-tag", terms: "tag tags label category filter #" },
-    { token: ">fri", role: "due", cls: "syn-due", terms: "due date day schedule when later maybe >" },
-    { token: "!12 mar", role: "hard date", cls: "syn-hard", terms: "hard deadline due date urgent !" },
-    { token: "every year", role: "repeat", cls: "syn-every", terms: "repeat recurring every daily weekly monthly yearly" },
+    { id: "text", token: "Renew the passport", role: "task", cls: "syn-text" },
+    { id: "tag", token: "#personal", role: "tag", cls: "syn-tag" },
+    { id: "due", token: ">fri", role: "due", cls: "syn-due" },
+    { id: "hard", token: "!12 mar", role: "hard date", cls: "syn-hard" },
+    { id: "every", token: "every year", role: "repeat", cls: "syn-every" },
   ];
 
   const SYNTAX_NOTES = [
-    { head: "PREFIX", body: "- text adds a step · x text logs done today", terms: "prefix step subtask checklist - done log x" },
-    { head: "DAYS", body: "today · tomorrow · fri · +3 · 2w · 12 jan · mar · next week · weekend · eom · maybe", terms: "day days date natural relative tomorrow weekend eom maybe" },
-    { head: "REPEAT", body: "every day · every week · every 2 weeks · every fri · every month on the 15th · every year", terms: "repeat every recurring weekly monthly yearly" },
+    { id: "prefix", head: "PREFIX", body: "- text adds a step · x text logs done today", onlyNew: true },
+    { id: "days", head: "DAYS", body: "today · tomorrow · fri · +3 · 2w · 12 jan · 20260315 · weekend · eom · maybe" },
+    { id: "repeat", head: "REPEAT", body: "every day · every week · every 2 weeks · every fri · every month on the 15th · every year" },
   ];
 
   let cursor = null;       // 't:<taskId>' or 's:<taskId>:<stepId>'
@@ -1081,28 +1082,40 @@
     return scored.map((s) => s.cmd);
   }
 
-  function buildSyntaxBox(raw) {
-    const tokens = raw.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const filtering = tokens.length > 0;
-    const partHits = SYNTAX_PARTS.map((p) => {
-      if (!filtering) return false;
-      const hay = `${p.token} ${p.role} ${p.terms}`.toLowerCase();
-      return tokens.every((t) => hay.includes(t));
-    });
-    const noteHits = SYNTAX_NOTES.map((n) => {
-      if (!filtering) return false;
-      const hay = `${n.head} ${n.body} ${n.terms}`.toLowerCase();
-      return tokens.every((t) => hay.includes(t));
-    });
-    const generalHit = filtering && tokens.every((t) => "line syntax grammar man format example".includes(t));
-    const anyHit = partHits.some(Boolean) || noteHits.some(Boolean) || generalHit;
-    if (filtering && !anyHit) return null;
+  function activeSyntaxFocus() {
+    if (!mode) return null;
+    const isNew = mode.kind === "new";
+    const raw = sayBox.value;
+    const trimmed = raw.trim();
+    const now = meta().today;
+    const pos = document.activeElement === sayBox && sayBox.selectionStart != null ? sayBox.selectionStart : raw.length;
+    const before = raw.slice(0, pos);
+    let m;
+    if ((m = /(?:^|\s)>([^\s]*)$/.exec(before)) && !readWhen(m[1], now)) return { part: "due", note: "days" };
+    if ((m = /(?:^|\s)!([^\s]*)$/.exec(before)) && !readDay(m[1], now)) return { part: "hard", note: "days" };
+    if ((m = /(?:^|\s)#([\p{L}\p{N}_-]*)$/u.exec(before))) {
+      const part = m[1].toLowerCase();
+      if (!part || !meta().tags.some((t) => t.toLowerCase() === part)) return { part: "tag", note: null };
+    }
+    if (/(?:^|\s)every(?:\s+[^\s>!]*)?$/i.test(before) && !readLine(trimmed, now).every) {
+      return { part: "every", note: "repeat" };
+    }
+    if (isNew && /^(?:-\s|x\s)/i.test(trimmed)) return { part: null, note: "prefix" };
+    return null;
+  }
 
-    const lineNodes = SYNTAX_PARTS.map((p, idx) => {
+  function drawSyntaxBox() {
+    if (!saySyntax) return;
+    const isTaskLine = mode && (mode.kind === "new" || (mode.kind === "edit" && !mode.stepId));
+    if (!isTaskLine) {
+      saySyntax.hidden = true;
+      return;
+    }
+    const isNew = mode.kind === "new";
+    const focus = activeSyntaxFocus();
+    const lineNodes = SYNTAX_PARTS.map((p) => {
       const cls = ["syn-part", p.cls];
-      if (filtering && !generalHit) {
-        cls.push(partHits[idx] ? "match" : "dim");
-      }
+      if (focus) cls.push(focus.part === p.id ? "match" : "dim");
       return el(
         "div",
         { class: cls.join(" ") },
@@ -1110,12 +1123,10 @@
         el("span", { class: "syn-role", text: p.role })
       );
     });
-
-    const noteNodes = SYNTAX_NOTES.map((n, idx) => {
+    const visibleNotes = SYNTAX_NOTES.filter((n) => isNew || !n.onlyNew);
+    const noteNodes = visibleNotes.map((n) => {
       const cls = ["syn-note"];
-      if (filtering && !generalHit) {
-        cls.push(noteHits[idx] ? "match" : "dim");
-      }
+      if (focus) cls.push(focus.note === n.id ? "match" : "dim");
       return el(
         "div",
         { class: cls.join(" ") },
@@ -1123,19 +1134,26 @@
         el("span", { text: n.body })
       );
     });
+    const synopsis = isNew
+      ? "[x | -] <text> [#tag ...] [>day | >maybe] [!deadline] [every <rule>]"
+      : "<text> [#tag ...] [>day | >maybe] [!deadline] [every <rule>]";
 
-    return el(
-      "div",
-      { class: "syn-box", "data-syntax": "1" },
+    fill(
+      saySyntax,
       el(
         "div",
-        { class: "syn-synopsis" },
-        el("span", { class: "syn-label", text: "LINE SYNTAX" }),
-        el("code", { text: "[x | -] <text> [#tag ...] [>day | >maybe] [!deadline] [every <rule>]" })
-      ),
-      el("div", { class: "syn-line" }, ...lineNodes),
-      el("div", { class: "syn-notes" }, ...noteNodes)
+        { class: "syn-box", "data-syntax": "1" },
+        el(
+          "div",
+          { class: "syn-synopsis" },
+          el("span", { class: "syn-label", text: "LINE SYNTAX" }),
+          el("code", { text: synopsis })
+        ),
+        el("div", { class: "syn-line" }, ...lineNodes),
+        el("div", { class: "syn-notes" }, ...noteNodes)
+      )
     );
+    saySyntax.hidden = false;
   }
 
   function runCommand(cmd) {
@@ -1150,7 +1168,6 @@
     const list = matchCommands(raw);
     if (cmdIdx >= list.length) cmdIdx = list.length ? list.length - 1 : -1;
     const filtering = raw.length > 0;
-    const syntaxBox = buildSyntaxBox(raw);
 
     const listEl = list.length
       ? el(
@@ -1182,14 +1199,10 @@
             );
           })
         )
-      : (!syntaxBox ? el("div", { class: "cmd-empty", text: `No shortcut or syntax matches \u201c${raw}\u201d.` }) : null);
+      : el("div", { class: "cmd-empty", text: `No shortcut matches \u201c${raw}\u201d.` });
 
     sayReads.classList.add("cmd-view");
-    if (filtering) {
-      fill(sayReads, listEl, syntaxBox);
-    } else {
-      fill(sayReads, syntaxBox, listEl);
-    }
+    fill(sayReads, listEl);
     const activeRow = sayReads.querySelector(".cmd-row.active");
     if (activeRow) activeRow.scrollIntoView({ block: "nearest" });
   }
@@ -1238,6 +1251,7 @@
     );
     if (mode.kind === "keys") {
       if (sayLiveHints) sayLiveHints.hidden = true;
+      if (saySyntax) saySyntax.hidden = true;
       drawKeysPanel();
       return;
     }
@@ -1251,6 +1265,7 @@
       })
     );
     drawLiveHints();
+    drawSyntaxBox();
   }
 
   function startBar(kind, value) {
@@ -1318,6 +1333,7 @@
     markCal();
     sayReads.classList.remove("cmd-view");
     if (sayLiveHints) sayLiveHints.hidden = true;
+    if (saySyntax) saySyntax.hidden = true;
     sayPanel.hidden = true;
     sayBar.classList.remove("on");
     sayBox.placeholder = IDLE;

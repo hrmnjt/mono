@@ -402,6 +402,7 @@ body.app-page {
   background: var(--accent);
 }
 .hint-gap { flex: 1; }
+#say-syntax[hidden] { display: none; }
 
 /* Command & shortcut palette (`>`) + man-page line anatomy inside #say-panel */
 #say-reads.cmd-view {
