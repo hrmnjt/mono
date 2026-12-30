@@ -11,6 +11,7 @@
     <form id="say-form" method="post" action="/tasks">
       <input id="say-box" class="input" name="line" type="text" value="{{ query }}" placeholder="Find or add a task…" autocomplete="off" spellcheck="false" aria-label="Find, or write a line">
       <span class="say-hints" aria-hidden="true"><kbd class="kbd">/</kbd> find <kbd class="kbd">n</kbd> new <kbd class="kbd">&gt;</kbd> keys</span>
+      <button type="button" class="btn mobile-new" data-size="sm" data-do="new">+ New</button>
       <button type="submit" class="btn no-js-only" data-size="sm">Add</button>
     </form>
     <div id="say-panel" class="card" hidden>
@@ -30,6 +31,14 @@
 {% include "_desk.html" %}
 
 <p id="unanswered" class="alert banner" data-variant="destructive" role="alert" hidden>mono did not answer. Reload the page.</p>
+
+<nav id="mobile-dock" class="mobile-dock" aria-label="Task actions">
+  <button type="button" class="dock-btn" data-dock-place data-do="today">Today</button>
+  <button type="button" class="dock-btn" data-dock-golden data-do="golden">★ Gold</button>
+  <button type="button" class="dock-btn" data-do="due">Date</button>
+  <button type="button" class="dock-btn" data-do="step">Step</button>
+  <button type="button" class="dock-btn" data-do="edit">Edit</button>
+</nav>
 
 <dialog id="settings" class="dialog mono-dialog" aria-labelledby="settings-title">
   <div>

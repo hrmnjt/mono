@@ -468,8 +468,26 @@ def test_a_key_press_never_waits_for_a_slow_server(page, site):
 def test_phone_viewport_renders_cleanly_without_horizontal_overflow(new_page):
     p = new_page(viewport={"width": 390, "height": 844})
     p.goto("/")
+    expect(p.locator("#bubbled")).to_be_visible()
     expect(p.locator("#today")).to_be_visible()
     expect(p.locator("#say-box")).to_be_visible()
+    expect(p.locator("#mobile-dock")).to_be_visible()
+
+    # Bubbled up sits above Today on mobile so deadlines are immediately visible.
+    bubbled_y = p.locator("#bubbled").bounding_box()["y"]
+    today_y = p.locator("#today").bounding_box()["y"]
+    assert bubbled_y < today_y
+
+    # Mobile dock toggles Golden Ticket on a tapped task in Maybe and pulls it to Today.
+    dentist = p.locator('[data-row][data-text="Call the bank about the card limit"]')
+    dentist.click()
+    expect(p.locator("#mobile-dock [data-dock-place]")).to_have_text("Today")
+    p.locator("#mobile-dock [data-dock-golden]").click()
+    caught_up(p)
+    expect(
+        p.locator('li.task[data-golden="1"]', has_text="Call the bank about the card limit")
+    ).to_be_visible()
+
     overflow = p.evaluate("document.documentElement.scrollWidth > window.innerWidth")
     assert overflow is False
 

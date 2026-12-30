@@ -486,6 +486,31 @@
 
   // ------------------------------------------------------------------ cursor & movement
 
+  function syncMobileDock() {
+    const dock = $("mobile-dock");
+    if (!dock) return;
+    const c = current();
+    const openTask = Boolean(c && !c.isStep && !c.isDone);
+    const placeBtn = dock.querySelector("[data-dock-place]");
+    if (placeBtn) {
+      const inToday = Boolean(openTask && c.place === "today");
+      placeBtn.dataset.do = inToday ? "park" : "today";
+      placeBtn.textContent = inToday ? "Maybe" : "Today";
+      placeBtn.disabled = !openTask;
+    }
+    const goldBtn = dock.querySelector("[data-dock-golden]");
+    if (goldBtn) {
+      const isGold = Boolean(openTask && c.row.dataset.golden === "1");
+      goldBtn.classList.toggle("is-active", isGold);
+      goldBtn.disabled = !openTask;
+    }
+    for (const btn of dock.querySelectorAll('[data-do="due"], [data-do="step"]')) {
+      btn.disabled = !openTask;
+    }
+    const editBtn = dock.querySelector('[data-do="edit"]');
+    if (editBtn) editBtn.disabled = !c;
+  }
+
   function setCursor(key, scroll) {
     cursor = key;
     const st = stream();
@@ -497,6 +522,7 @@
       r.classList.add("focus");
       if (scroll) r.scrollIntoView({ block: "nearest" });
     }
+    syncMobileDock();
   }
 
   function ensureCursor(preferredIndex, scroll) {
