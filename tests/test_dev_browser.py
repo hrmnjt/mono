@@ -144,7 +144,8 @@ def test_the_strip_leads_to_audit_log_and_reset_keeps_comments(page, site):
     expect(page.locator("main.log")).to_be_visible()
 
     page.once("dialog", lambda dialog: dialog.accept())
-    page.locator(".dev-reset").click()
+    with page.expect_navigation():
+        page.locator(".dev-reset").click()
     expect(page).to_have_url("/log")
     expect(page.locator(".dev-count")).to_have_text("1 comment")
     assert [one["text"] for one in dev.read(site.kept)] == ["Kept across reset"]

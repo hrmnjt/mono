@@ -299,16 +299,52 @@ def test_p_due_and_s_step_and_T_now_and_t_still_today(page):
     expect(page.locator("#week")).to_contain_text("Book the dentist")
 
 
-# --- keys dialog & settings dialog ---------------------------------------------------
+# --- command palette (`>` / `?`) & settings dialog ----------------------------------
 
 
-def test_question_mark_opens_keys_dialog_and_esc_closes_it(page):
-    dlg = page.locator("dialog#keys")
-    expect(dlg).to_be_hidden()
+def test_command_palette_searches_shortcuts_syntax_and_runs_on_enter(page):
+    panel = page.locator("#say-panel")
+    box = page.locator("#say-box")
+    expect(panel).to_be_hidden()
+
+    # Pressing `?` opens the centred combo box in `>` command mode with man-page line syntax.
     page.keyboard.press("?")
-    expect(dlg).to_be_visible()
+    expect(panel).to_be_visible()
+    expect(box).to_have_value(">")
+    expect(panel.locator("[data-syntax]")).to_be_visible()
+    expect(panel.locator("[data-syntax]")).to_contain_text("Renew the passport")
+    expect(panel.locator('[data-cmd="now"]')).to_be_visible()
+
+    # Typing a syntax term filters shortcuts and highlights the matching token in the anatomy.
+    page.keyboard.type("deadline")
+    expect(panel.locator(".syn-part.syn-hard.match")).to_be_visible()
+    expect(panel.locator('[data-cmd="due"].active')).to_be_visible()
+
+    # First Esc clears the filter back to `>`; second Esc closes the bar.
     page.keyboard.press("Escape")
-    expect(dlg).to_be_hidden()
+    expect(box).to_have_value(">")
+    expect(panel).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(panel).to_be_hidden()
+
+    # VS Code style: typing `>` inside Find mode enters command lookup, and Enter runs the action.
+    page.keyboard.press("/")
+    page.keyboard.type(">settings")
+    expect(panel.locator('[data-cmd="settings"].active')).to_be_visible()
+    page.keyboard.press("Enter")
+    expect(panel).to_be_hidden()
+    expect(page.locator("dialog#settings")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("dialog#settings")).to_be_hidden()
+
+    # Backspacing `>` inside command mode returns smoothly to Find mode.
+    page.keyboard.press(">")
+    expect(box).to_have_value(">")
+    page.keyboard.press("Backspace")
+    expect(box).to_have_value("")
+    expect(panel.locator('[data-say="find"]')).to_have_attribute("aria-pressed", "true")
+    page.keyboard.press("Escape")
+    expect(panel).to_be_hidden()
 
 
 def test_settings_dialog_changes_settings_and_persists(page):
