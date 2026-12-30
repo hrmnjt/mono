@@ -1,6 +1,5 @@
-"""The store, its migrations (including upgrading from before the rebuild), backups, and copies."""
+"""The store, its schema and migrations, backups, and copies."""
 
-import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -17,122 +16,28 @@ from tests.conftest import TODAY, Client
 from tests.test_places import CLI, make
 
 
-def schema(conn) -> list[tuple]:
-    rows = conn.execute("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name")
-    return [tuple(row) for row in rows] + [("version", db.version(conn))]
-
-
-def _insert_v5_task(
-    conn, task_id, text, area, *, status="open", do_on=None, parked=0, deadline=None, tags=()
-):
-    """Insert a task + change log row in a schema-v5 store, exactly as mono before rebuild did."""
-    tags_json = json.dumps(list(tags), ensure_ascii=False)
-    closed_on = TODAY.isoformat() if status in ("done", "dropped") else None
-    conn.execute(
-        "INSERT INTO tasks (id, text, area, status, do_on, parked, deadline, repeat, "
-        "repeat_phrase, series, tags, source, source_key, closed_on) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, 'manual', NULL, ?)",
-        (task_id, text, area, status, do_on, parked, deadline, tags_json, closed_on),
-    )
-    after = {
-        "text": text,
-        "area": area,
-        "status": status,
-        "do_on": do_on,
-        "parked": parked,
-        "deadline": deadline,
-        "repeat": None,
-        "repeat_phrase": None,
-        "series": None,
-        "tags": tags_json,
-        "source": "manual",
-        "source_key": None,
-        "closed_on": closed_on,
-    }
-    conn.execute(
-        "INSERT INTO changes (at, task_id, kind, before, after, source, grp, undoes) "
-        "VALUES (?, ?, 'create', NULL, ?, 'user:web', ?, NULL)",
-        (
-            "2026-12-10T09:00:00+00:00",
-            task_id,
-            json.dumps(after, ensure_ascii=False),
-            store.new_id(),
-        ),
-    )
-
-
-def test_a_fresh_data_home_and_an_upgraded_one_end_with_the_same_schema(tmp_path):
-    assert len(db.MIGRATIONS) >= 6
-    fresh, upgraded = tmp_path / "fresh", tmp_path / "upgraded"
-    for home in (fresh, upgraded):
-        homes.create(home)
-
-    # The upgraded home was written by schema version 5 (before the rebuild).
-    t_recent = store.new_id()
-    t_stale = store.new_id()
-    t_hard = store.new_id()
-    t_parked = store.new_id()
-    t_done = store.new_id()
-    t_void = store.new_id()
-    with db.open_db(upgraded, migrations=db.MIGRATIONS[:-1]) as old:
-        assert db.version(old) == len(db.MIGRATIONS) - 1
-        with db.transaction(old):
-            _insert_v5_task(
-                old, t_recent, "Recent work task", "work", do_on="2026-12-19", tags=("urgent",)
-            )
-            _insert_v5_task(old, t_stale, "Undated comb task", "personal", do_on=None)
-            _insert_v5_task(
-                old, t_hard, "Old with deadline", "work", do_on="2026-11-01", deadline="2026-12-23"
-            )
-            _insert_v5_task(old, t_parked, "Parked idea", "personal", parked=1, tags=("personal",))
-            _insert_v5_task(
-                old, t_done, "Finished earlier", "work", status="done", do_on="2026-12-21"
-            )
-            _insert_v5_task(old, t_void, "Undone task", "work", status="void")
-            old.execute("INSERT INTO settings (key, value) VALUES ('area', 'work')")
-    old.close()
-    assert list((upgraded / "backups").iterdir()) == []
-
-    with db.session(fresh) as new, db.session(upgraded) as conn:
-        assert schema(conn) == schema(new)
-        assert db.version(conn) == len(db.MIGRATIONS)
-        assert store.replay(conn) == store.snapshot(conn)
+def test_a_fresh_store_starts_at_version_one_and_enforces_its_invariants(tmp_path):
+    assert len(db.MIGRATIONS) == 1
+    fresh = tmp_path / "fresh"
+    homes.create(fresh)
+    with db.session(fresh) as conn:
+        assert db.version(conn) == 1
         assert db.sound(conn)
+        assert list((fresh / "backups").iterdir()) == []
 
-        # Every task kept its text, got a running short number, and kept its area as a tag.
-        recent = store.get(conn, t_recent)
-        assert recent.num == 1 and set(recent.tags) == {"urgent", "work"}
-        stale = store.get(conn, t_stale)
-        assert stale.num == 2 and stale.tags == ("personal",)
-        parked = store.get(conn, t_parked)
-        assert parked.tags == ("personal",)  # no duplicate tag when area was already in tags
-        assert parked.parked_by == "hand"
-        assert store.get(conn, t_done).status == "done"
-        assert store.get(conn, t_void).status == "void"
+        tid = make(conn, "Kept whole", do_on=TODAY)
+        with pytest.raises(sqlite3.IntegrityError, match="tasks are never deleted"):
+            conn.execute("DELETE FROM tasks WHERE id = ?", (tid,))
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            conn.execute("UPDATE changes SET kind = 'other'")
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            conn.execute("DELETE FROM changes")
 
-        # Undated comb tasks sit in Maybe automatically, and dated tasks age normally.
-        assert store.open_day(conn, TODAY) == []
-        assert store.place_of(store.get(conn, t_stale), TODAY) == "maybe"
-        assert store.place_of(store.get(conn, t_recent), TODAY) == "today"
-        assert store.place_of(store.get(conn, t_hard), TODAY) == "today"
-        assert store.replay(conn) == store.snapshot(conn)
-
-        # Pressing undo reverses the user's last decision, not migration-6.
-        undone = store.undo(conn, CLI)
-        assert undone is not None and undone.kind == "create"
-
-    # A backup exists from before the upgrade, at the old version, with all tasks intact.
-    [copy] = (upgraded / "backups").glob(f"before-migration-{len(db.MIGRATIONS)}-*.db")
-    before = sqlite3.connect(copy)
-    assert before.execute("PRAGMA user_version").fetchone()[0] == len(db.MIGRATIONS) - 1
-    assert before.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 6
-    before.close()
-    assert copy.stat().st_mode & 0o777 == 0o600
-    assert list((fresh / "backups").iterdir()) == []
-
-    with db.session(upgraded):
-        pass
-    assert len(list((upgraded / "backups").iterdir())) == 1
+        # At most one open task can be pinned as Now.
+        other = make(conn, "Second task", do_on=TODAY)
+        conn.execute("UPDATE tasks SET pinned = 1 WHERE id = ?", (tid,))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE tasks SET pinned = 1 WHERE id = ?", (other,))
 
 
 def test_a_store_from_a_newer_mono_is_refused(home, run):

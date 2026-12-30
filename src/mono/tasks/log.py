@@ -25,7 +25,6 @@ DID = {
     "next": "next one made",
     "undo": "undone",
     "redo": "put back",
-    "migrate": "upgraded",
 }
 BY = {
     "user:web": "in the pages",
@@ -37,13 +36,11 @@ BY = {
 NAMES = {
     "num": "number",
     "text": "text",
-    "area": "area",
     "status": "status",
     "do_on": "day",
     "parked": "maybe",
     "deadline": "hard date",
     "repeat": "repeat",
-    "repeat_phrase": "repeat as written",
     "series": "series",
     "tags": "tags",
     "steps": "steps",
@@ -52,7 +49,6 @@ NAMES = {
     "parked_by": "how in maybe",
     "parked_on": "in maybe since",
     "source": "came from",
-    "source_key": "place in the notes",
     "closed_on": "closed on",
 }
 # What a new task says of itself when the field holds this: nothing worth a line.
@@ -64,7 +60,7 @@ PLAIN = {
     "steps": "[]",
     "source": "manual",
 }
-IDS = ("series", "source_key", "num", "touched_on")
+IDS = ("series", "num", "touched_on")
 
 
 @dataclass(frozen=True)

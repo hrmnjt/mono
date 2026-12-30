@@ -1,8 +1,4 @@
-"""The export: every task, its change log, seen days and settings in one JSON file.
-
-Restores v4 exports verbatim, and also upgrades v1-v3 exports from before the
-one-page rebuild without losing tasks, tags, or history.
-"""
+"""The export: every task, its change log, seen days and settings in one JSON file."""
 
 import json
 import os
@@ -14,7 +10,7 @@ from mono.core.home import EXPORT_DIR, in_git_work_tree
 from mono.core.safe import SafeError
 from mono.tasks import store
 
-FORMAT, VERSION = "mono-tasks", 4
+FORMAT, VERSION = "mono-tasks", 1
 _CHANGE = ("seq", "at", "task_id", "kind", "before", "after", "source", "grp", "undoes")
 
 
@@ -50,82 +46,9 @@ def full(conn: sqlite3.Connection) -> dict:
     }
 
 
-def _restore_legacy(conn: sqlite3.Connection, data: dict) -> tuple[int, int]:
-    """Restore a v1-v3 export by adding short numbers, area->tag, and a migration change group."""
-    task_columns = ("id", *store.FIELDS)
-    last_at: dict[str, str] = {}
-    for ch in data["changes"]:
-        tid = ch["task_id"]
-        if tid not in last_at or ch["at"] > last_at[tid]:
-            last_at[tid] = ch["at"]
-
-    old_tags_by_id: dict[str, str] = {}
-    upgraded_tasks: list[dict] = []
-    for num, raw in enumerate(data["tasks"], start=1):
-        area = raw["area"]  # required in v1-v3 exports
-        tags = list(raw["tags"])
-        old_tags_by_id[raw["id"]] = store.stored(tags)
-        if area and area not in tags:
-            tags.append(area)
-        parked = bool(raw["parked"])
-        last_day = last_at.get(raw["id"], "")[:10] or None
-        upgraded = raw | {
-            "num": num,
-            "tags": tags,
-            "steps": [],
-            "touched_on": raw.get("do_on") or last_day,
-            "pinned": False,
-            "parked_by": "hand" if parked else None,
-            "parked_on": last_day if parked else None,
-        }
-        upgraded_tasks.append(upgraded)
-
-    with db.transaction(conn):
-        for task in upgraded_tasks:
-            values = [store.stored(task[name]) for name in task_columns]
-            conn.execute(_insert("tasks", task_columns), values)
-        for change in data["changes"]:
-            row = change | {"before": _text(change["before"]), "after": _text(change["after"])}
-            conn.execute(_insert("changes", _CHANGE), [row[name] for name in _CHANGE])
-        next_seq = (conn.execute("SELECT COALESCE(MAX(seq), 0) FROM changes").fetchone()[0]) + 1
-        for task in upgraded_tasks:
-            after = {
-                "num": task["num"],
-                "tags": store.stored(task["tags"]),
-                "steps": store.stored(task["steps"]),
-                "touched_on": task["touched_on"],
-                "pinned": 0,
-                "parked_by": task["parked_by"],
-                "parked_on": task["parked_on"],
-            }
-            at = last_at.get(task["id"], clock.now().isoformat())
-            conn.execute(
-                _insert("changes", _CHANGE),
-                [
-                    next_seq,
-                    at,
-                    task["id"],
-                    "migrate",
-                    json.dumps({"tags": old_tags_by_id[task["id"]]}, ensure_ascii=False),
-                    json.dumps(after, ensure_ascii=False),
-                    "auto",
-                    "migration-6",
-                    None,
-                ],
-            )
-            next_seq += 1
-        if store.replay(conn) != store.snapshot(conn):
-            raise SafeError("the export disagrees with its own change log")
-    return len(upgraded_tasks), len(data["changes"])
-
-
 def restore(conn: sqlite3.Connection, data) -> tuple[int, int]:
     """Load a full export into an empty store: the same tasks and the same log."""
-    if (
-        not isinstance(data, dict)
-        or data.get("format") != FORMAT
-        or data.get("version") not in range(1, VERSION + 1)
-    ):
+    if not isinstance(data, dict) or data.get("format") != FORMAT or data.get("version") != VERSION:
         raise SafeError("that file is not a mono tasks export this version can read")
     if conn.execute("SELECT 1 FROM tasks LIMIT 1").fetchone():
         raise SafeError("this data home already has tasks; restore into a new, empty one")
@@ -142,8 +65,6 @@ def restore(conn: sqlite3.Connection, data) -> tuple[int, int]:
                 or (change.get("before") is not None and not isinstance(change.get("before"), dict))
             ):
                 raise SafeError("that export is damaged or incomplete; nothing was restored")
-        if data["version"] < 4:
-            return _restore_legacy(conn, data)
         task_columns = ("id", *store.FIELDS)
         with db.transaction(conn):
             for task in data["tasks"]:

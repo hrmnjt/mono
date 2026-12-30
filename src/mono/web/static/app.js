@@ -242,7 +242,7 @@
     if (node) node.replaceChildren(...kids.flat(Infinity).filter(Boolean));
   }
 
-  // ------------------------------------------------------------------ subpages (/closed, /log, /edit)
+  // ------------------------------------------------------------------ subpages (/log, /edit)
 
   if (!document.body.classList.contains("app-page")) {
     let idx = 0;
