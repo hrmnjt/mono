@@ -114,7 +114,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             day_rows = None
             total_shown = sum(len(v) for v in sections.values())
 
-        until = store.week_end(today, s["week_starts"])
+        until = store.week_end(today)
         bubbles = view.bubbled_up(conn, today, query)
         cal = view.calendar_data(conn, today, span=span, pick=pick, query=query)
         messages = said()
@@ -132,8 +132,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             "bubbles": bubbles,
             "cal": cal,
             "settings": s,
-            "settings_spec": cfg.SETTINGS,
-            "theme": cfg.THEME_ATTR[s["theme"]],
+            "dials": cfg.DIALS,
             "palette": cfg.PALETTE_ATTR[s["palette"]],
             "all_tags": store.all_tags(conn),
             "flash": messages,
@@ -204,7 +203,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 "today": today,
                 "log": log.page(conn, before),
                 "fold": log.FOLD,
-                "theme": cfg.theme_attr(conn),
                 "palette": cfg.palette_attr(conn),
                 "flash": said(),
                 "redo": store.redoable(conn) is not None,
@@ -258,7 +256,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 )
                 task = store.get(conn, task_id)
                 today = clock.today()
-                until = store.week_end(today, cfg.values(conn)["week_starts"])
+                until = store.week_end(today)
                 if kind == "step":
                     say(f"Step added to {task.num} · {text}", can_undo=True)
                 elif kind == "done":
@@ -291,7 +289,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                         say(f"Maybe · {was.text}", can_undo=True)
                     else:
                         d = date.fromisoformat(result)
-                        until = store.week_end(today, cfg.values(conn)["week_starts"])
+                        until = store.week_end(today)
                         if d == today:
                             say(f"Today · {was.text}", can_undo=True)
                         else:
@@ -372,7 +370,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 "row": row,
                 "next": request.query_params.get("next") or "",
                 "back_url": back,
-                "theme": cfg.theme_attr(conn),
                 "palette": cfg.palette_attr(conn),
                 "flash": said(),
             }

@@ -35,7 +35,7 @@ names another folder. mono refuses a folder inside a git repository.
 
 ## Use it
 
-Open <http://127.0.0.1:8321/>. Press `?` for all keys, `,` for settings.
+Open <http://127.0.0.1:8321/>. Press `?` for all keys, `.` for settings.
 
 | Keys | What they do |
 | --- | --- |
@@ -46,7 +46,7 @@ Open <http://127.0.0.1:8321/>. Press `?` for all keys, `,` for settings.
 | `n` `s` `i` | New line, add step, edit line (empty removes) |
 | `/` `Tab` `Esc` | Find (words, `#tags`, task number), swap new/find, back |
 | `u` `U` | Undo, redo |
-| `>` `?` `,` `L` | Command palette & line syntax, Settings (Nord / Gruvbox), Audit log |
+| `>` `?` `.` `L` | Command palette, Settings dials & palette (Nord / Gruvbox), Audit log |
 
 `mono` alone lists every command.
 

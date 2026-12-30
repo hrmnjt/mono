@@ -894,7 +894,6 @@ def places(
     """Every task sorted into today, done_today, week, maybe, and (when searching) past."""
     s = cfg.values(conn)
     seen = seen_days(conn)
-    week_starts = s["week_starts"]
     near = s["near"]
 
     out: dict[str, list[Task]] = {
@@ -909,7 +908,7 @@ def places(
     for t in tasks:
         if query and not matches_query(t, query):
             continue
-        p = place_of(t, today, week_starts)
+        p = place_of(t, today)
         if p == "today":
             out["today"].append(t)
         elif p == "week":
@@ -973,12 +972,11 @@ def closed(conn: sqlite3.Connection, today: date) -> list[Task]:
 
 def rows_for(conn: sqlite3.Connection, tasks: list[Task], today: date) -> list[Row]:
     """Attach age, moved count, deadline distance, and editable one-line text to tasks."""
-    s = cfg.values(conn)
     seen = seen_days(conn)
     moved = moved_counts(conn, [t.id for t in tasks])
     out: list[Row] = []
     for t in tasks:
-        p = place_of(t, today, s["week_starts"])
+        p = place_of(t, today)
         d_in = (t.deadline - today).days if t.deadline is not None else None
         editable = lines.write_line(
             t.text,

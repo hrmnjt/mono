@@ -6,23 +6,6 @@
 
   document.documentElement.classList.remove("no-js");
 
-  // Sync Basecoat's `.dark` class from data-theme + OS preference across all pages.
-  const darkMedia = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
-  function applyTheme(choice) {
-    const html = document.documentElement;
-    if (choice !== undefined) {
-      if (choice) html.setAttribute("data-theme", choice);
-      else html.removeAttribute("data-theme");
-    }
-    const mode = html.getAttribute("data-theme") || "";
-    const isDark = mode === "dark" || (!mode && Boolean(darkMedia && darkMedia.matches));
-    html.classList.toggle("dark", isDark);
-  }
-  applyTheme();
-  if (darkMedia && darkMedia.addEventListener) {
-    darkMedia.addEventListener("change", () => applyTheme());
-  }
-
   // ------------------------------------------------------------------ line parser
 
   const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -334,7 +317,7 @@
     { id: "open", group: "Move", keys: ["l", "→"], title: "Open steps", detail: "expand focused task's steps", terms: "expand unfold subtask checklist" },
     { id: "shut", group: "Move", keys: ["h", "←"], title: "Close steps", detail: "collapse focused task's steps", terms: "collapse fold subtask checklist" },
     { id: "find", group: "See", keys: ["/"], title: "Find", detail: "words, #tags, or task number", terms: "search filter tag lookup" },
-    { id: "settings", group: "See", keys: [","], title: "Settings", detail: "days, palette (Nord / Gruvbox), theme", terms: "preferences theme palette nord gruvbox dark light week" },
+    { id: "settings", group: "See", keys: ["."], title: "Settings", detail: "dials and palette (Nord / Gruvbox)", terms: "preferences theme palette nord gruvbox dial days" },
     { id: "log", group: "See", keys: ["L"], title: "Audit log", detail: "full change history", terms: "history changes audit activity" },
   ];
 
@@ -377,7 +360,7 @@
     const d = desk();
     return {
       today: d.dataset.today,
-      weekStarts: Number(d.dataset.weekStarts || 6),
+      weekStarts: 6,
       life: Number(d.dataset.life || 7),
       soon: Number(d.dataset.soon || 7),
       near: Number(d.dataset.near || 3),
@@ -642,7 +625,6 @@
 
     pick = freshDesk.dataset.pick || "";
     span = Number(freshDesk.dataset.span || 0);
-    applyTheme(freshDesk.dataset.theme || "");
     if (freshDesk.dataset.palette) {
       document.documentElement.setAttribute("data-palette", freshDesk.dataset.palette);
     }
@@ -1565,7 +1547,7 @@
     d: "done", " ": "done", r: "reopen",
     n: "new", s: "step", i: "edit", Enter: "edit",
     u: "undo", U: "redo",
-    "/": "find", "?": "keys", ">": "keys", ",": "settings", L: "log",
+    "/": "find", "?": "keys", ">": "keys", ".": "settings", L: "log",
   };
 
   // ------------------------------------------------------------------ listeners
@@ -1574,7 +1556,7 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const dialog = document.querySelector("dialog[open]");
     if (dialog) {
-      if (e.key === "," && dialog.id === "settings") { e.preventDefault(); dialog.close(); }
+      if (e.key === "." && dialog.id === "settings") { e.preventDefault(); dialog.close(); }
       return;
     }
     const on = e.target instanceof Element ? e.target : null;
@@ -1645,17 +1627,73 @@
     }
   }
 
-  $("settings").addEventListener("change", (e) => {
-    const on = e.target;
-    if (!(on instanceof HTMLInputElement || on instanceof HTMLSelectElement)) return;
-    if (on.dataset.set) {
-      if (on.dataset.set === "theme") {
-        applyTheme(["", "light", "dark"][Number(on.value)] || "");
-      } else if (on.dataset.set === "palette") {
-        document.documentElement.setAttribute("data-palette", ["nord", "gruvbox"][Number(on.value)] || "nord");
+  function setDialValue(key, rawValue) {
+    const val = Number(rawValue);
+    if (key === "palette") {
+      const name = ["nord", "gruvbox"][val] || "nord";
+      document.documentElement.setAttribute("data-palette", name);
+      for (const btn of $("settings").querySelectorAll('[data-set="palette"]')) {
+        const active = Number(btn.dataset.val) === val;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-checked", String(active));
       }
-      enqueue("/settings", { key: on.dataset.set, value: on.value }, { stay: true });
+      enqueue("/settings", { key, value: String(val) }, { stay: true });
+      return;
     }
+    const card = $("settings").querySelector(`[data-dial="${CSS.escape(key)}"]`);
+    if (card) {
+      const stops = (card.dataset.stops || "").split(",").map(Number);
+      const shortUnit = card.dataset.short || "";
+      const idx = Math.max(0, stops.indexOf(val));
+      card.dataset.idx = String(idx);
+      const readout = card.querySelector(".dial-value");
+      if (readout) readout.textContent = `${val}${shortUnit}`;
+      const face = card.querySelector(".dial-face");
+      if (face) {
+        const label = card.querySelector(".dial-name")?.textContent || key;
+        face.setAttribute("aria-label", `${label}: ${val}${shortUnit}. Click to turn dial.`);
+      }
+      for (const btn of card.querySelectorAll(".dial-stop")) {
+        const active = Number(btn.dataset.val) === val;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-checked", String(active));
+      }
+    }
+    enqueue("/settings", { key, value: String(val) }, { stay: true });
+  }
+
+  $("settings").addEventListener("click", (e) => {
+    const on = e.target instanceof Element ? e.target : null;
+    if (!on) return;
+    const stopBtn = on.closest("[data-set][data-val]");
+    if (stopBtn) {
+      e.preventDefault();
+      setDialValue(stopBtn.dataset.set, stopBtn.dataset.val);
+      return;
+    }
+    const faceBtn = on.closest("[data-dial-step]");
+    if (faceBtn) {
+      e.preventDefault();
+      const key = faceBtn.dataset.dialStep;
+      const card = faceBtn.closest("[data-dial]");
+      const stops = (card?.dataset.stops || "").split(",").map(Number);
+      if (!stops.length) return;
+      const cur = Number(card.dataset.idx || 0);
+      const next = (cur + 1) % stops.length;
+      setDialValue(key, stops[next]);
+    }
+  });
+
+  $("settings").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const card = e.target instanceof Element ? e.target.closest("[data-dial]") : null;
+    if (!card) return;
+    e.preventDefault();
+    const stops = (card.dataset.stops || "").split(",").map(Number);
+    const cur = Number(card.dataset.idx || 0);
+    const step = e.key === "ArrowRight" ? 1 : -1;
+    const next = Math.max(0, Math.min(stops.length - 1, cur + step));
+    if (next !== cur) setDialValue(card.dataset.dial, stops[next]);
   });
 
   sayForm.addEventListener("submit", (e) => { e.preventDefault(); submitBar(); });

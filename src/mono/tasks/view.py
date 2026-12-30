@@ -129,7 +129,7 @@ def calendar_data(
     query: str = "",
 ) -> CalendarView:
     """Three weeks for the bottom-right calendar: last week, tall week, next week."""
-    week_starts = cfg.values(conn)["week_starts"]
+    week_starts = cfg.WEEK_STARTS
     this_week = store.week_end(today, week_starts) - timedelta(days=6)
     tall_start = this_week + timedelta(days=span * 7)
 

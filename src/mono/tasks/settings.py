@@ -1,23 +1,9 @@
-"""Settings: values that would otherwise be in code.
-
-Adding a setting is one entry in SETTINGS below. The settings dialog renders
-from this tuple, and the store persists overrides in the `settings` table.
-"""
+"""Settings: opinionated dials and palette, persisted in the `settings` table."""
 
 import sqlite3
 from dataclasses import dataclass
 
-WEEKDAYS = (
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-)
-THEMES = ("System", "Light", "Dark")
-THEME_ATTR = ("", "light", "dark")
+WEEK_STARTS = 6  # Saturday
 PALETTES = ("Nord", "Gruvbox")
 PALETTE_ATTR = ("nord", "gruvbox")
 
@@ -28,54 +14,49 @@ class Setting:
     name: str
     default: int
     unit: str = ""
-    min: int = 0
-    max: int = 60
+    short_unit: str = ""
+    stops: tuple[int, ...] = ()
     choices: tuple[str, ...] = ()
 
     def clamp(self, value: int) -> int:
         if self.choices:
             return value if 0 <= value < len(self.choices) else self.default
-        return max(self.min, min(self.max, value))
+        if self.stops:
+            return min(self.stops, key=lambda stop: (abs(stop - value), stop))
+        return value
 
 
 SETTINGS: tuple[Setting, ...] = (
     Setting(
         "life",
-        "A line leaves for maybe after",
+        "Leaves for maybe",
         7,
         unit="days passed over",
-        min=1,
-        max=60,
+        short_unit="d",
+        stops=(3, 7, 14, 30),
     ),
     Setting(
         "soon",
-        "A hard date is named on the left",
+        "Hard date on the left",
         7,
         unit="days before",
-        min=0,
-        max=60,
+        short_unit="d",
+        stops=(3, 7, 14, 30),
     ),
     Setting(
         "near",
-        "A hard date rises to the top of today",
+        "Hard date rises to Today",
         3,
         unit="days before",
-        min=0,
-        max=60,
+        short_unit="d",
+        stops=(1, 3, 5, 7),
     ),
     Setting(
         "full",
-        "Today is called full past",
+        "Today feels full past",
         7,
         unit="open lines",
-        min=1,
-        max=60,
-    ),
-    Setting(
-        "week_starts",
-        "The week starts over on",
-        6,
-        choices=WEEKDAYS,
+        stops=(5, 7, 10, 15),
     ),
     Setting(
         "palette",
@@ -83,14 +64,9 @@ SETTINGS: tuple[Setting, ...] = (
         0,
         choices=PALETTES,
     ),
-    Setting(
-        "theme",
-        "Appearance",
-        0,
-        choices=THEMES,
-    ),
 )
 
+DIALS: tuple[Setting, ...] = tuple(s for s in SETTINGS if s.stops)
 SETTING_BY_KEY = {s.key: s for s in SETTINGS}
 
 
@@ -100,7 +76,7 @@ def _stored(conn: sqlite3.Connection) -> dict[str, str]:
 
 
 def values(conn: sqlite3.Connection) -> dict[str, int]:
-    """Every numeric setting, with its default where none is stored."""
+    """Every setting, with its default where none is stored."""
     saved = _stored(conn)
     out: dict[str, int] = {}
     for item in SETTINGS:
@@ -113,7 +89,7 @@ def values(conn: sqlite3.Connection) -> dict[str, int]:
 
 
 def set_value(conn: sqlite3.Connection, key: str, raw: int) -> tuple[Setting, int] | None:
-    """Save one setting, clamped to its range. Returns (setting, clamped) or None if unknown."""
+    """Save one setting, snapped to its allowed stops or choices."""
     item = SETTING_BY_KEY.get(key)
     if item is None:
         return None
@@ -124,11 +100,6 @@ def set_value(conn: sqlite3.Connection, key: str, raw: int) -> tuple[Setting, in
         (f"set.{key}", str(clamped)),
     )
     return item, clamped
-
-
-def theme_attr(conn: sqlite3.Connection) -> str:
-    """Theme attribute for <html>: '', 'light', or 'dark'."""
-    return THEME_ATTR[values(conn)["theme"]]
 
 
 def palette_attr(conn: sqlite3.Connection) -> str:

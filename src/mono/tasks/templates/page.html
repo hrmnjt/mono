@@ -22,7 +22,7 @@
   </div>
   <div class="tools">
     <button type="button" class="btn" data-variant="ghost" data-size="sm" data-do="keys"><kbd class="kbd">?</kbd> keys</button>
-    <button type="button" class="btn" data-variant="ghost" data-size="sm" data-do="settings"><kbd class="kbd">,</kbd> settings</button>
+    <button type="button" class="btn" data-variant="ghost" data-size="sm" data-do="settings"><kbd class="kbd">.</kbd> settings</button>
     <a class="btn" data-variant="ghost" data-size="sm" href="/log" data-do="log"><kbd class="kbd">L</kbd> log</a>
   </div>
 </header>
@@ -38,24 +38,52 @@
       <button type="button" class="btn" data-variant="ghost" data-size="sm" data-close><kbd class="kbd">Esc</kbd> close</button>
     </header>
     <section class="dlg-body">
-      <h3>Days, numbers &amp; appearance</h3>
-      <div id="set-list" class="sets">
-        {% for item in settings_spec %}
-        <label class="set">
-          <span>{{ item.name }}</span>
-          {% if item.choices %}
-          <select class="select" data-set="{{ item.key }}" name="{{ item.key }}">
-            {% for choice in item.choices %}
-            <option value="{{ loop.index0 }}"{% if settings[item.key] == loop.index0 %} selected{% endif %}>{{ choice }}</option>
+      <h3>Dials</h3>
+      <div id="set-list" class="dial-grid">
+        {% for item in dials %}
+        {% set cur = settings[item.key] %}
+        {% set idx = item.stops.index(cur) if cur in item.stops else 0 %}
+        <div class="dial-card" data-dial="{{ item.key }}" data-idx="{{ idx }}" data-stops="{{ item.stops|join(',') }}" data-short="{{ item.short_unit }}">
+          <div class="dial-head">
+            <span class="dial-name">{{ item.name }}</span>
+            <span class="dial-unit">{{ item.unit }}</span>
+          </div>
+          <button type="button" class="dial-face" data-dial-step="{{ item.key }}" aria-label="{{ item.name }}: {{ cur }}{{ item.short_unit }}. Click to turn dial.">
+            <svg class="dial-svg" viewBox="0 0 120 74" aria-hidden="true">
+              <path class="dial-track" d="M 18.2 44.4 A 44 44 0 0 1 101.8 44.4" />
+              <path class="dial-arc" d="M 18.2 44.4 A 44 44 0 0 1 101.8 44.4" />
+              <circle class="dial-tick" cx="18.2" cy="44.4" r="2.6" />
+              <circle class="dial-tick" cx="42.1" cy="17.8" r="2.6" />
+              <circle class="dial-tick" cx="77.9" cy="17.8" r="2.6" />
+              <circle class="dial-tick" cx="101.8" cy="44.4" r="2.6" />
+              <g class="dial-needle">
+                <line x1="60" y1="58" x2="60" y2="21" />
+              </g>
+              <circle class="dial-pivot" cx="60" cy="58" r="4" />
+            </svg>
+            <span class="dial-value">{{ cur }}{{ item.short_unit }}</span>
+          </button>
+          <div class="dial-stops" role="radiogroup" aria-label="{{ item.name }}">
+            {% for stop in item.stops %}
+            <button type="button" class="dial-stop{% if stop == cur %} active{% endif %}" role="radio" aria-checked="{{ 'true' if stop == cur else 'false' }}" data-set="{{ item.key }}" data-val="{{ stop }}">{{ stop }}{{ item.short_unit }}</button>
             {% endfor %}
-          </select>
-          {% else %}
-          <input class="input" type="number" inputmode="numeric" data-set="{{ item.key }}" name="{{ item.key }}" min="{{ item.min }}" max="{{ item.max }}" value="{{ settings[item.key] }}">
-          {% endif %}
-          <span class="set-meta">{% if item.unit %}{{ item.unit }} · {% endif %}<span class="quiet">default {% if item.choices %}{{ item.choices[item.default] }}{% else %}{{ item.default }}{% endif %}</span></span>
-        </label>
+          </div>
+        </div>
         {% endfor %}
       </div>
+
+      <h3>Palette</h3>
+      <div class="palette-pick" role="radiogroup" aria-label="Palette">
+        <button type="button" class="palette-card{% if palette == 'nord' %} active{% endif %}" role="radio" aria-checked="{{ 'true' if palette == 'nord' else 'false' }}" data-set="palette" data-val="0">
+          <span class="palette-swatches nord" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="palette-meta"><strong>Nord</strong><span>cool · polar night</span></span>
+        </button>
+        <button type="button" class="palette-card{% if palette == 'gruvbox' %} active{% endif %}" role="radio" aria-checked="{{ 'true' if palette == 'gruvbox' else 'false' }}" data-set="palette" data-val="1">
+          <span class="palette-swatches gruvbox" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="palette-meta"><strong>Gruvbox</strong><span>warm · hrmnjt.dev</span></span>
+        </button>
+      </div>
+
       <div class="again">
         <form method="post" action="/settings" class="inline-form">
           <input type="hidden" name="reset" value="1">

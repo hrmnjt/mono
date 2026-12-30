@@ -165,15 +165,15 @@ def test_calendar_day_view_shows_that_day_alone(client, conn):
 
 
 def test_settings_endpoints(client, conn):
-    assert 'data-palette="nord"' in client.get("/").text
+    home = client.get("/").text
+    assert 'class="no-js dark"' in home and 'data-palette="nord"' in home
+    assert client.post("/settings", {"key": "life", "value": "14"}).status == 303
+    assert cfg.values(conn)["life"] == 14
     assert client.post("/settings", {"key": "life", "value": "12"}).status == 303
-    assert cfg.values(conn)["life"] == 12
+    assert cfg.values(conn)["life"] == 14  # snapped to nearest dial stop
     assert client.post("/settings", {"key": "palette", "value": "1"}).status == 303
     assert cfg.palette_attr(conn) == "gruvbox"
     assert 'data-palette="gruvbox"' in client.get("/").text
-    assert client.post("/settings", {"key": "theme", "value": "2"}).status == 303
-    dark_page = client.get("/").text
-    assert 'class="no-js dark"' in dark_page and 'data-theme="dark"' in dark_page
 
     assert client.post("/settings", {"reset": "1"}).status == 303
     assert cfg.values(conn)["life"] == 7
