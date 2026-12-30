@@ -10,7 +10,7 @@
   <div id="say" class="say">
     <form id="say-form" method="post" action="/tasks">
       <input id="say-box" class="input" name="line" type="text" value="{{ query }}" placeholder="Find or add a task…" autocomplete="off" spellcheck="false" aria-label="Find, or write a line">
-      <span class="say-hints" aria-hidden="true"><kbd class="kbd">/</kbd> find <kbd class="kbd">n</kbd> new</span>
+      <span class="say-hints" aria-hidden="true"><kbd class="kbd">/</kbd> find <kbd class="kbd">n</kbd> new <kbd class="kbd">&gt;</kbd> keys</span>
       <button type="submit" class="btn no-js-only" data-size="sm">Add</button>
     </form>
     <div id="say-panel" class="card" hidden>
@@ -28,69 +28,6 @@
 {% include "_desk.html" %}
 
 <p id="unanswered" class="alert banner" data-variant="destructive" role="alert" hidden>mono did not answer. Reload the page.</p>
-
-<dialog id="keys" class="dialog mono-dialog mono-dialog-wide" aria-labelledby="keys-title">
-  <div>
-    <header class="dlg-head">
-      <h2 id="keys-title">Keyboard shortcuts</h2>
-      <button type="button" class="btn" data-variant="ghost" data-size="sm" data-close><kbd class="kbd">Esc</kbd> close</button>
-    </header>
-    <section class="dlg-body">
-      <div class="cols">
-        <section>
-          <h3>Move</h3>
-          <dl>
-            <div><dt><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd></dt><dd>down, up</dd></div>
-            <div><dt><kbd class="kbd">[</kbd> <kbd class="kbd">]</kbd></dt><dd>previous / next place (or day)</dd></div>
-            <div><dt><kbd class="kbd">g</kbd></dt><dd>to today</dd></div>
-            <div><dt><kbd class="kbd">m</kbd></dt><dd>to maybe</dd></div>
-            <div><dt><kbd class="kbd">l</kbd> <kbd class="kbd">h</kbd></dt><dd>open / close a task's steps</dd></div>
-          </dl>
-        </section>
-        <section>
-          <h3>Decide</h3>
-          <dl>
-            <div><dt><kbd class="kbd">t</kbd></dt><dd>today; on an aged line: still today, fresh again</dd></div>
-            <div><dt><kbd class="kbd">p</kbd></dt><dd>due: type a day or <code>maybe</code></dd></div>
-            <div><dt><kbd class="kbd">d</kbd></dt><dd>done, reopen, or tick a step</dd></div>
-            <div><dt><kbd class="kbd">T</kbd></dt><dd>now: pin to the top card</dd></div>
-          </dl>
-        </section>
-        <section>
-          <h3>Write</h3>
-          <dl>
-            <div><dt><kbd class="kbd">n</kbd></dt><dd>new line; Enter adds and waits for the next</dd></div>
-            <div><dt><kbd class="kbd">s</kbd></dt><dd>add a step to this task</dd></div>
-            <div><dt><kbd class="kbd">i</kbd></dt><dd>edit line; empty it to remove</dd></div>
-            <div><dt><kbd class="kbd">u</kbd> <kbd class="kbd">U</kbd></dt><dd>undo, redo</dd></div>
-          </dl>
-        </section>
-        <section>
-          <h3>See</h3>
-          <dl>
-            <div><dt><kbd class="kbd">/</kbd></dt><dd>find by words, <code>#tags</code>, or task number</dd></div>
-            <div><dt><kbd class="kbd">Tab</kbd></dt><dd>in bar: swap new line and find</dd></div>
-            <div><dt><kbd class="kbd">Esc</kbd></dt><dd>leave bar, day view, or filter</dd></div>
-            <div><dt><kbd class="kbd">?</kbd></dt><dd>these shortcuts</dd></div>
-            <div><dt><kbd class="kbd">,</kbd></dt><dd>settings</dd></div>
-            <div><dt><kbd class="kbd">L</kbd></dt><dd>the audit log</dd></div>
-          </dl>
-        </section>
-      </div>
-      <h3>What a line can say</h3>
-      <dl class="says">
-        <div><dt>Book the flights &gt;fri</dt><dd>Comes up on Friday (Later this week, or Maybe when past this week).</dd></div>
-        <div><dt>Renew the passport !12 mar</dt><dd>A hard date. Named on the left as it nears, rises to the top, and never drifts to Maybe.</dd></div>
-        <div><dt>Water the plants &gt;sat every week</dt><dd>Repeats on completion with its steps unticked.</dd></div>
-        <div><dt>Learn to sail &gt;maybe</dt><dd>No day — goes straight to Maybe.</dd></div>
-        <div><dt>Call the bank #personal</dt><dd>Free-word tags; find narrows by them.</dd></div>
-        <div><dt>- Find the old statement</dt><dd>Adds a step to the task just added (or focused).</dd></div>
-        <div><dt>x Posted the notes</dt><dd>Logs something already done today.</dd></div>
-        <div><dt>today, tomorrow, fri, +3, 2w, 12 jan, mar, next week, weekend, eom</dt><dd>Natural days accepted after <code>&gt;</code>, <code>!</code>, and <kbd class="kbd">p</kbd>.</dd></div>
-      </dl>
-    </section>
-  </div>
-</dialog>
 
 <dialog id="settings" class="dialog mono-dialog" aria-labelledby="settings-title">
   <div>

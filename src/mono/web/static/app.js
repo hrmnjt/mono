@@ -301,7 +301,8 @@
   const TITLE = { edit: "Edit", due: "Due", step: "A step of" };
   const PLACEHOLDER = {
     new: "A line for today, or: Book the flights >fri #work",
-    find: "words, #tags, or the number of a line",
+    find: "words, #tags, line number, or > for commands",
+    keys: "> search shortcuts or line syntax (Enter runs)",
     edit: "The line",
     due: "fri, +3, 12 jan, maybe",
     step: "A step",
@@ -312,8 +313,46 @@
     stepEdit: "Enter saves. An empty line removes the step.",
   };
 
+  const COMMANDS = [
+    { id: "done", group: "Decide", keys: ["d"], title: "Done / reopen / tick step", detail: "toggle focused line or step", terms: "complete finish check tick close reopen toggle" },
+    { id: "today", group: "Decide", keys: ["t"], title: "Today / still today", detail: "bring to today or reset age", terms: "fresh reset age unpark restore bubble" },
+    { id: "due", group: "Decide", keys: ["p"], title: "Set due date or maybe", detail: "day, maybe, or ! for hard date", terms: "defer postpone snooze schedule reschedule date deadline park maybe later" },
+    { id: "now", group: "Decide", keys: ["T"], title: "Pin as Now", detail: "pin focused task to top card", terms: "pin focus top star highlight current" },
+    { id: "new", group: "Write", keys: ["n"], title: "New line", detail: "add a task (Enter waits for next)", terms: "add create task insert" },
+    { id: "step", group: "Write", keys: ["s"], title: "Add a step", detail: "checklist step on focused task", terms: "subtask checklist child item todo" },
+    { id: "edit", group: "Write", keys: ["i"], title: "Edit or remove line", detail: "empty line removes", terms: "delete remove rename change update drop" },
+    { id: "undo", group: "Write", keys: ["u"], title: "Undo", detail: "reverse last task change", terms: "revert back cancel" },
+    { id: "redo", group: "Write", keys: ["U"], title: "Redo", detail: "reapply undone change", terms: "again forward" },
+    { id: "down", group: "Move", keys: ["j", "↓"], title: "Move down", detail: "next row", terms: "next cursor" },
+    { id: "up", group: "Move", keys: ["k", "↑"], title: "Move up", detail: "previous row", terms: "prev previous cursor" },
+    { id: "home", group: "Move", keys: ["g"], title: "Go to Today", detail: "jump to today or leave day view", terms: "top start today home" },
+    { id: "maybe", group: "Move", keys: ["m"], title: "Go to Maybe", detail: "jump to maybe", terms: "someday backlog later" },
+    { id: "back", group: "Move", keys: ["["], title: "Previous place or day", detail: "previous section or day", terms: "prev section calendar" },
+    { id: "on", group: "Move", keys: ["]"], title: "Next place or day", detail: "next section or day", terms: "next section calendar" },
+    { id: "open", group: "Move", keys: ["l", "→"], title: "Open steps", detail: "expand focused task's steps", terms: "expand unfold subtask checklist" },
+    { id: "shut", group: "Move", keys: ["h", "←"], title: "Close steps", detail: "collapse focused task's steps", terms: "collapse fold subtask checklist" },
+    { id: "find", group: "See", keys: ["/"], title: "Find", detail: "words, #tags, or task number", terms: "search filter tag lookup" },
+    { id: "settings", group: "See", keys: [","], title: "Settings", detail: "days, palette (Nord / Gruvbox), theme", terms: "preferences theme palette nord gruvbox dark light week" },
+    { id: "log", group: "See", keys: ["L"], title: "Audit log", detail: "full change history", terms: "history changes audit activity" },
+  ];
+
+  const SYNTAX_PARTS = [
+    { token: "Renew the passport", role: "task", cls: "syn-text", terms: "line title text task" },
+    { token: "#personal", role: "tag", cls: "syn-tag", terms: "tag tags label category filter #" },
+    { token: ">fri", role: "due", cls: "syn-due", terms: "due date day schedule when later maybe >" },
+    { token: "!12 mar", role: "hard date", cls: "syn-hard", terms: "hard deadline due date urgent !" },
+    { token: "every year", role: "repeat", cls: "syn-every", terms: "repeat recurring every daily weekly monthly yearly" },
+  ];
+
+  const SYNTAX_NOTES = [
+    { head: "PREFIX", body: "- text adds a step · x text logs done today", terms: "prefix step subtask checklist - done log x" },
+    { head: "DAYS", body: "today · tomorrow · fri · +3 · 2w · 12 jan · mar · next week · weekend · eom · maybe", terms: "day days date natural relative tomorrow weekend eom maybe" },
+    { head: "REPEAT", body: "every day · every week · every 2 weeks · every fri · every month on the 15th · every year", terms: "repeat every recurring weekly monthly yearly" },
+  ];
+
   let cursor = null;       // 't:<taskId>' or 's:<taskId>:<stepId>'
   let mode = null;         // { kind, key, taskId, stepId, label, was, span }
+  let cmdIdx = -1;         // selected command index in `>` keys mode
   let find = "";           // active search text
   let pick = "";           // selected calendar ISO day or ''
   let span = 0;            // calendar week offset
@@ -877,9 +916,149 @@
     ].filter(Boolean);
   }
 
+  function cmdQuery() {
+    return sayBox.value.replace(/^>\s*/, "").trim();
+  }
+
+  function matchCommands(raw) {
+    const q = raw.trim();
+    const low = q.toLowerCase();
+    const tokens = low.split(/\s+/).filter(Boolean);
+    if (!tokens.length) return COMMANDS;
+    const scored = [];
+    for (let i = 0; i < COMMANDS.length; i++) {
+      const cmd = COMMANDS[i];
+      const exactKey = q.length === 1 && cmd.keys.includes(q);
+      const hay = `${cmd.title} ${cmd.detail} ${cmd.group} ${cmd.terms} ${cmd.keys.join(" ")}`.toLowerCase();
+      if (!exactKey && !tokens.every((t) => hay.includes(t))) continue;
+      let score = 20;
+      if (exactKey) score = 100;
+      else if (cmd.title.toLowerCase().startsWith(low)) score = 80;
+      else if (cmd.title.toLowerCase().includes(low)) score = 60;
+      else if (cmd.keys.some((k) => k.toLowerCase() === low)) score = 50;
+      scored.push({ cmd, score, i });
+    }
+    scored.sort((a, b) => b.score - a.score || a.i - b.i);
+    return scored.map((s) => s.cmd);
+  }
+
+  function buildSyntaxBox(raw) {
+    const tokens = raw.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const filtering = tokens.length > 0;
+    const partHits = SYNTAX_PARTS.map((p) => {
+      if (!filtering) return false;
+      const hay = `${p.token} ${p.role} ${p.terms}`.toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    });
+    const noteHits = SYNTAX_NOTES.map((n) => {
+      if (!filtering) return false;
+      const hay = `${n.head} ${n.body} ${n.terms}`.toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    });
+    const generalHit = filtering && tokens.every((t) => "line syntax grammar man format example".includes(t));
+    const anyHit = partHits.some(Boolean) || noteHits.some(Boolean) || generalHit;
+    if (filtering && !anyHit) return null;
+
+    const lineNodes = SYNTAX_PARTS.map((p, idx) => {
+      const cls = ["syn-part", p.cls];
+      if (filtering && !generalHit) {
+        cls.push(partHits[idx] ? "match" : "dim");
+      }
+      return el(
+        "div",
+        { class: cls.join(" ") },
+        el("span", { class: "syn-tok", text: p.token }),
+        el("span", { class: "syn-role", text: p.role })
+      );
+    });
+
+    const noteNodes = SYNTAX_NOTES.map((n, idx) => {
+      const cls = ["syn-note"];
+      if (filtering && !generalHit) {
+        cls.push(noteHits[idx] ? "match" : "dim");
+      }
+      return el(
+        "div",
+        { class: cls.join(" ") },
+        el("span", { class: "syn-label", text: n.head }),
+        el("span", { text: n.body })
+      );
+    });
+
+    return el(
+      "div",
+      { class: "syn-box", "data-syntax": "1" },
+      el(
+        "div",
+        { class: "syn-synopsis" },
+        el("span", { class: "syn-label", text: "LINE SYNTAX" }),
+        el("code", { text: "[x | -] <text> [#tag ...] [>day | >maybe] [!deadline] [every <rule>]" })
+      ),
+      el("div", { class: "syn-line" }, ...lineNodes),
+      el("div", { class: "syn-notes" }, ...noteNodes)
+    );
+  }
+
+  function runCommand(cmd) {
+    if (!cmd) return;
+    const fn = act[cmd.id];
+    leaveBar();
+    if (fn) fn();
+  }
+
+  function drawKeysPanel() {
+    const raw = cmdQuery();
+    const list = matchCommands(raw);
+    if (cmdIdx >= list.length) cmdIdx = list.length ? list.length - 1 : -1;
+    const filtering = raw.length > 0;
+    const syntaxBox = buildSyntaxBox(raw);
+
+    const listEl = list.length
+      ? el(
+          "div",
+          { class: filtering ? "cmd-list" : "cmd-list two-col", role: "listbox", "aria-label": "Shortcuts and commands" },
+          ...list.map((cmd, idx) => {
+            const active = idx === cmdIdx;
+            return el(
+              "button",
+              {
+                type: "button",
+                class: active ? "cmd-row active" : "cmd-row",
+                role: "option",
+                "aria-selected": String(active),
+                "data-cmd": cmd.id,
+              },
+              el(
+                "span",
+                { class: "cmd-main" },
+                el("span", { class: "cmd-title", text: cmd.title }),
+                el("span", { class: "cmd-detail", text: cmd.detail })
+              ),
+              el(
+                "span",
+                { class: "cmd-keys" },
+                ...cmd.keys.map((k) => el("kbd", { class: "kbd", text: k })),
+                active ? el("span", { class: "cmd-run", text: "Enter \u21b5" }) : null
+              )
+            );
+          })
+        )
+      : (!syntaxBox ? el("div", { class: "cmd-empty", text: `No shortcut or syntax matches \u201c${raw}\u201d.` }) : null);
+
+    sayReads.classList.add("cmd-view");
+    if (filtering) {
+      fill(sayReads, listEl, syntaxBox);
+    } else {
+      fill(sayReads, syntaxBox, listEl);
+    }
+    const activeRow = sayReads.querySelector(".cmd-row.active");
+    if (activeRow) activeRow.scrollIntoView({ block: "nearest" });
+  }
+
   function readNow() {
     if (!mode) return [];
     const v = sayBox.value;
+    if (mode.kind === "keys") return [];
     if (mode.kind === "new") return readingOf(v, true);
     if (mode.kind === "find") return findReading();
     if (mode.kind === "due") return readDue(v);
@@ -903,14 +1082,26 @@
         el("kbd", { class: "kbd", text: key }),
         " " + word
       );
+    const tail =
+      mode.kind === "keys"
+        ? [
+            el("span", { class: "badge", "data-variant": "secondary", text: "> commands" }),
+            el("span", { class: "quiet", text: "\u2191\u2193 pick \u00b7 Enter runs" }),
+          ]
+        : [el("span", { class: "quiet", text: "Tab switches \u00b7 > commands" })];
     fill(
       sayHead,
       mode.taskId
         ? el("span", { class: "about", text: `${mode.stepId ? "Edit a step of" : TITLE[mode.kind]} \u00b7 ${mode.label}` })
-        : [tab("new", "n", "new line"), tab("find", "/", "find"), el("span", { class: "quiet", text: "Tab switches" })],
+        : [tab("new", "n", "new line"), tab("find", "/", "find"), ...tail],
       el("span", { class: "gap" }),
       el("span", { class: "quiet" }, el("kbd", { class: "kbd", text: "Esc" }), " back")
     );
+    if (mode.kind === "keys") {
+      drawKeysPanel();
+      return;
+    }
+    sayReads.classList.remove("cmd-view");
     fill(
       sayReads,
       (reading || []).map(([text, kind]) => {
@@ -922,7 +1113,7 @@
   }
 
   function startBar(kind, value) {
-    const own = kind === "new" || kind === "find";
+    const own = kind === "new" || kind === "find" || kind === "keys";
     const c = current();
     if (!own) {
       if (!c) return;
@@ -941,6 +1132,7 @@
       span,
     };
     ghost = null;
+    cmdIdx = -1;
     if (kind === "step") {
       openSteps.add(c.taskId);
       applyOpenSteps();
@@ -950,9 +1142,12 @@
         ? value
         : kind === "find"
           ? find
-          : kind === "edit"
-            ? c.isStep ? c.text : c.line
-            : "";
+          : kind === "keys"
+            ? ">"
+            : kind === "edit"
+              ? c.isStep ? c.text : c.line
+              : "";
+    if (kind === "keys" && cmdQuery()) cmdIdx = 0;
     sayBox.placeholder = PLACEHOLDER[kind];
     sayPanel.hidden = false;
     sayBar.classList.add("on");
@@ -964,7 +1159,7 @@
 
   function swapBar(kind) {
     if (!mode || mode.taskId || mode.kind === kind) return sayBox.focus();
-    const words = sayBox.value;
+    const words = mode.kind === "keys" ? sayBox.value.replace(/^>\s*/, "") : sayBox.value;
     if (mode.kind === "find") {
       const was = mode.was;
       mode = null;
@@ -977,7 +1172,9 @@
   function leaveBar() {
     mode = null;
     ghost = null;
+    cmdIdx = -1;
     markCal();
+    sayReads.classList.remove("cmd-view");
     sayPanel.hidden = true;
     sayBar.classList.remove("on");
     sayBox.placeholder = IDLE;
@@ -995,6 +1192,11 @@
   function submitBar() {
     if (!mode) return;
     const v = sayBox.value;
+    if (mode.kind === "keys") {
+      const list = matchCommands(cmdQuery());
+      if (cmdIdx >= 0 && list[cmdIdx]) runCommand(list[cmdIdx]);
+      return;
+    }
     if (mode.kind === "find") {
       clearTimeout(findTimer);
       const q = v.trim();
@@ -1172,7 +1374,10 @@
 
     undo() { enqueue("/undo", {}, { stay: true }); },
     redo() { enqueue("/redo", {}, { stay: true }); },
-    keys() { $("keys").showModal(); },
+    keys() {
+      if (mode && mode.kind === "keys") shutBar();
+      else startBar("keys", ">");
+    },
     settings() { $("settings").showModal(); },
     log() { location.assign("/log"); },
     defaults() {
@@ -1201,7 +1406,7 @@
     d: "done", " ": "done", r: "reopen",
     n: "new", s: "step", i: "edit", Enter: "edit",
     u: "undo", U: "redo",
-    "/": "find", "?": "keys", ",": "settings", L: "log",
+    "/": "find", "?": "keys", ">": "keys", ",": "settings", L: "log",
   };
 
   // ------------------------------------------------------------------ listeners
@@ -1210,7 +1415,6 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const dialog = document.querySelector("dialog[open]");
     if (dialog) {
-      if (e.key === "?" && dialog.id === "keys") { e.preventDefault(); dialog.close(); }
       if (e.key === "," && dialog.id === "settings") { e.preventDefault(); dialog.close(); }
       return;
     }
@@ -1255,6 +1459,14 @@
     const sayEl = on.closest("[data-say]");
     if (sayEl) { e.preventDefault(); swapBar(sayEl.dataset.say); return; }
 
+    const cmdEl = on.closest("[data-cmd]");
+    if (cmdEl) {
+      e.preventDefault();
+      const cmd = COMMANDS.find((c) => c.id === cmdEl.dataset.cmd);
+      if (cmd) runCommand(cmd);
+      return;
+    }
+
     const closeEl = on.closest("[data-close]");
     if (closeEl) { closeEl.closest("dialog").close(); return; }
 
@@ -1285,7 +1497,32 @@
   sayBox.addEventListener("input", () => {
     if (!mode) return;
     if (mode.kind === "find") {
+      if (sayBox.value.startsWith(">")) {
+        clearTimeout(findTimer);
+        if (find !== mode.was) {
+          find = mode.was;
+          applyLocalFilter(find);
+        }
+        mode.kind = "keys";
+        cmdIdx = cmdQuery() ? 0 : -1;
+        sayBox.placeholder = PLACEHOLDER.keys;
+        drawSay();
+        return;
+      }
       narrow(sayBox.value, false);
+      return;
+    }
+    if (mode.kind === "keys") {
+      if (!sayBox.value.startsWith(">")) {
+        mode.kind = "find";
+        cmdIdx = -1;
+        sayBox.placeholder = PLACEHOLDER.find;
+        narrow(sayBox.value, false);
+        drawSay(findReading());
+        return;
+      }
+      cmdIdx = cmdQuery() ? 0 : -1;
+      drawSay();
       return;
     }
     drawSay(readNow());
@@ -1295,15 +1532,38 @@
     if (!(e.target instanceof Element && e.target.closest("button"))) e.preventDefault();
   });
   sayBox.addEventListener("keydown", (e) => {
+    if (mode && mode.kind === "keys" && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      const list = matchCommands(cmdQuery());
+      if (!list.length) return;
+      if (e.key === "ArrowDown") {
+        cmdIdx = cmdIdx < list.length - 1 ? cmdIdx + 1 : 0;
+      } else {
+        cmdIdx = cmdIdx > 0 ? cmdIdx - 1 : (cmdQuery() ? list.length - 1 : -1);
+      }
+      drawKeysPanel();
+      return;
+    }
     if (e.key === "Enter") { e.preventDefault(); submitBar(); }
-    else if (e.key === "Escape") { e.preventDefault(); shutBar(); }
-    else if (e.key === "Tab") {
+    else if (e.key === "Escape") {
+      e.preventDefault();
+      if (mode && mode.kind === "keys" && sayBox.value.length > 1) {
+        sayBox.value = ">";
+        cmdIdx = -1;
+        drawSay();
+      } else {
+        shutBar();
+      }
+    } else if (e.key === "Tab") {
       e.preventDefault();
       if (mode && !mode.taskId) swapBar(mode.kind === "new" ? "find" : "new");
     }
   });
   document.addEventListener("pointerdown", (e) => {
-    if (mode && e.target instanceof Element && !sayBar.contains(e.target)) shutBar();
+    if (!mode || !(e.target instanceof Element)) return;
+    if (sayBar.contains(e.target)) return;
+    if (mode.kind === "keys" && e.target.closest('[data-do="keys"]')) return;
+    shutBar();
   });
 
   // ------------------------------------------------------------------ init

@@ -32,7 +32,8 @@ def test_root_renders_one_page_with_three_places_bubbled_up_and_calendar(client,
     assert 'id="bubbled"' in html
     assert 'id="cal"' in html
     assert 'id="say-box"' in html
-    assert 'id="keys"' in html
+    assert 'data-do="keys"' in html
+    assert 'id="keys"' not in html
     assert 'id="settings"' in html
     # No tabs, no undo button in header, no footer.
     assert "nav.pages" not in html
