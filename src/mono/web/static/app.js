@@ -360,7 +360,7 @@
     const d = desk();
     return {
       today: d.dataset.today,
-      weekStarts: 6,
+      until: d.dataset.until,
       life: Number(d.dataset.life || 7),
       soon: Number(d.dataset.soon || 7),
       near: Number(d.dataset.near || 3),
@@ -370,8 +370,7 @@
   }
 
   function weekEnd() {
-    const m = meta();
-    return addDays(m.today, (m.weekStarts + 6 - weekdayOf(m.today)) % 7);
+    return meta().until;
   }
 
   function rows() {

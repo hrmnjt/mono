@@ -129,8 +129,7 @@ def calendar_data(
     query: str = "",
 ) -> CalendarView:
     """Three weeks for the bottom-right calendar: last week, tall week, next week."""
-    week_starts = cfg.WEEK_STARTS
-    this_week = store.week_end(today, week_starts) - timedelta(days=6)
+    this_week = store.week_end(today) - timedelta(days=6)
     tall_start = this_week + timedelta(days=span * 7)
 
     marks: dict[date, list[int]] = {}  # day -> [open, done, hard]
@@ -185,7 +184,7 @@ def calendar_data(
         title, range_text, is_current = _week_label(start, this_week)
         return CalWeek(title=title, range_text=range_text, is_current=is_current, days=tuple(cells))
 
-    letters = tuple(WEEKDAY_LETTERS[(week_starts + i) % 7] for i in range(7))
+    letters = tuple(WEEKDAY_LETTERS[(store.WEEK_STARTS + i) % 7] for i in range(7))
     return CalendarView(
         span=span,
         weekday_letters=letters,
