@@ -4,16 +4,20 @@ One private place for my tasks. It runs on this machine only, puts everything
 on one page with three places, and lets neglected tasks rise and then drift
 out of the way by themselves.
 
-- **One page, three places:** Today, Later this week (starting over on
-  Saturday), and Maybe for everything else.
-- **Bubbling up and drifting:** tasks passed over in Today rise up and say for
-  how many opened days, then move to Maybe by themselves unless they have a
-  hard date. What has bubbled up sits on the left; a three-week calendar sits
-  at the bottom right.
-- **One centred bar:** add (`n`), search (`/`), and command/shortcut lookup
-  (`>` or `?`), with natural dates (`>fri`), hard dates (`!12 mar`), repeats
-  (`>sat every week`), free `#tags`, steps (`- step`), and already-done lines
-  (`x done`).
+- **One page, two places:** **Today** (your focused ~5-item plan for today) and
+  **Maybe** (your infinite pool of everything else). New tasks land in Maybe by
+  default; press `t` to pull what you want into Today.
+- **One date = deadline:** give a task a deadline (`>fri`, `>12 mar`,
+  `>20260315`, or `>sat every week`). Approaching deadlines warn you on the
+  left and appear on the 3-week calendar; when a deadline arrives (or passes),
+  the task enters Today automatically and never drifts away.
+- **Golden Tickets (`T`) & gentle drift:** press `T` on any task (in Today or
+  Maybe) to give it a Golden Ticket — highlighted in gold and floated straight
+  to the top. Untouched Today tasks without an arrived deadline drift quietly
+  back to Maybe after 7 opened days.
+- **One centred bar:** add (`n`), search (`/` — words, `#tags`, `*` for Golden
+  Tickets), and command lookup (`>` or `?`), with steps (`- step`) and
+  already-done lines (`x done`).
 - **Every change is logged and can be undone.** Nothing is ever deleted, and
   the Audit log (`/log`, key `L`) shows every change on its own page.
 
@@ -35,16 +39,16 @@ names another folder. mono refuses a folder inside a git repository.
 
 ## Use it
 
-Open <http://127.0.0.1:8321/>. Press `?` for all keys, `.` for settings.
+Open <http://127.0.0.1:8321/>. Press `?` or `>` for commands, `.` for settings.
 
 | Keys | What they do |
 | --- | --- |
 | `j` `k` | Move down, up |
-| `[` `]` `g` `m` | Previous/next place (or day), Today, Maybe |
+| `[` `]` `g` `m` | Previous/next place (or day), jump to Today, jump to Maybe |
 | `l` `h` | Open/close a task's steps |
-| `t` `p` `d` `T` | Today (or still today), due, done/reopen/tick, pin as Now |
-| `n` `s` `i` | New line, add step, edit line (empty removes) |
-| `/` `Tab` `Esc` | Find (words, `#tags`, task number), swap new/find, back |
+| `t` `M` `p` `d` `T` | Pull to Today, send to Maybe, deadline, done/reopen, Golden Ticket |
+| `n` `s` `i` | New line (to Maybe; `>today` for Today), add step, edit line |
+| `/` `Tab` `Esc` | Find (words, `#tags`, `*` golden, number), swap new/find, back |
 | `u` `U` | Undo, redo |
 | `>` `?` `.` `L` | Command palette, Settings dials & palette (Nord / Gruvbox), Audit log |
 

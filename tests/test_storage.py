@@ -25,7 +25,7 @@ def test_a_fresh_store_starts_at_version_one_and_enforces_its_invariants(tmp_pat
         assert db.sound(conn)
         assert list((fresh / "backups").iterdir()) == []
 
-        tid = make(conn, "Kept whole", do_on=TODAY)
+        tid = make(conn, "Kept whole", in_today=True)
         with pytest.raises(sqlite3.IntegrityError, match="tasks are never deleted"):
             conn.execute("DELETE FROM tasks WHERE id = ?", (tid,))
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
@@ -33,11 +33,10 @@ def test_a_fresh_store_starts_at_version_one_and_enforces_its_invariants(tmp_pat
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             conn.execute("DELETE FROM changes")
 
-        # At most one open task can be pinned as Now.
-        other = make(conn, "Second task", do_on=TODAY)
-        conn.execute("UPDATE tasks SET pinned = 1 WHERE id = ?", (tid,))
-        with pytest.raises(sqlite3.IntegrityError):
-            conn.execute("UPDATE tasks SET pinned = 1 WHERE id = ?", (other,))
+        # Multiple open tasks can hold Golden Tickets simultaneously.
+        other = make(conn, "Second task", in_today=True, golden=True)
+        conn.execute("UPDATE tasks SET golden = 1 WHERE id = ?", (tid,))
+        assert store.get(conn, tid).golden and store.get(conn, other).golden
 
 
 def test_a_store_from_a_newer_mono_is_refused(home, run):
@@ -49,7 +48,7 @@ def test_a_store_from_a_newer_mono_is_refused(home, run):
 
 
 def test_backup_makes_a_consistent_copy_for_the_owner_alone(home, run, conn):
-    task = make(conn, "Kept safe", do_on=TODAY)
+    task = make(conn, "Kept safe", in_today=True)
     result = run("backup", home=home)
     assert result.code == 0 and result.out.startswith("Backed up to backups/mono-")
     assert "A copy elsewhere, encrypted, is yours to arrange." in result.out
@@ -92,7 +91,7 @@ def test_showing_a_page_makes_one_backup_a_day(home, conn, monkeypatch):
     assert client.get("/").status == 200
     assert copies(home) == []
 
-    make(conn, "Kept safe", do_on=TODAY)
+    make(conn, "Kept safe", in_today=True)
     assert client.get("/").status == 200
     assert copies(home) == ["mono-20261221T090000.000000Z.db"]
     for minutes in (1, 600, 1439):
@@ -117,7 +116,7 @@ def test_showing_a_page_makes_one_backup_a_day(home, conn, monkeypatch):
 def test_a_daily_backup_that_fails_is_said_on_the_page_and_stops_nothing(
     home, conn, monkeypatch, run
 ):
-    make(conn, "Kept safe", do_on=TODAY)
+    make(conn, "Kept safe", in_today=True)
 
     def full_disk(home):
         raise OSError("mzqleakdisk: no space left on device")
@@ -134,7 +133,7 @@ def test_a_daily_backup_that_fails_is_said_on_the_page_and_stops_nothing(
 
 def test_serve_makes_the_days_backup_as_it_starts(home, conn, run, monkeypatch):
     monkeypatch.setattr(cli.web, "server", lambda home, port: SimpleNamespace(run=lambda: None))
-    make(conn, "Kept safe", do_on=TODAY)
+    make(conn, "Kept safe", in_today=True)
     first = run("serve", home=home)
     assert first.code == 0 and "Made today's backup in backups/ in the data home." in first.out
     assert len(copies(home)) == 1
@@ -161,8 +160,8 @@ def raw(home, sql: str) -> list[tuple]:
 @pytest.fixture
 def lived(home):
     with db.session(home) as conn:
-        first = make(conn, f"Renew the passport {MARK}", do_on=TODAY)
-        make(conn, f"Renew the passport {MARK}", do_on=TODAY, tags=["personal"])
+        first = make(conn, f"Renew the passport {MARK}", in_today=True)
+        make(conn, f"Renew the passport {MARK}", in_today=True, tags=["personal"])
         store.act(conn, first, "due", CLI, on=TODAY + timedelta(days=7))
     return home
 

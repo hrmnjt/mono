@@ -31,11 +31,11 @@ def test_an_empty_log_says_so(client):
 
 def test_every_change_is_there_newest_first_under_its_day(client, conn, at):
     at("09:05", TODAY - timedelta(days=2))
-    task = store.add(conn, "Renew the car registration", CLI, do_on=TODAY, tags=["personal"])
+    task = store.add(conn, "Renew the car registration", CLI, in_today=True, tags=["personal"])
     at("18:40", TODAY - timedelta(days=1))
     store.act(conn, task, "due", WEB, on=TODAY + timedelta(days=1))
     at("07:15")
-    store.act(conn, task, "park", WEB)
+    store.act(conn, task, "maybe", WEB)
     at("07:20")
     store.act(conn, task, "today", CLI)
     page = client.get("/log").text
@@ -43,26 +43,26 @@ def test_every_change_is_there_newest_first_under_its_day(client, conn, at):
     g = groups(page)
     assert len(g) == 4
     assert "07:20 on the command line moved 1 Renew the car registration" in g[0]
-    assert "07:15 in the pages put in maybe 1 Renew the car registration" in g[1]
+    assert "07:15 in the pages sent to maybe 1 Renew the car registration" in g[1]
     assert "18:40 in the pages moved 1 Renew the car registration" in g[2]
     assert "09:05 on the command line added 1 Renew the car registration" in g[3]
 
 
 def test_a_day_is_the_day_on_the_wall_here_and_another_year_is_named(client, conn, at):
     at("00:30", date(2025, 12, 31))
-    store.add(conn, "Book the venue", CLI, do_on=TODAY)
+    store.add(conn, "Book the venue", CLI, in_today=True)
     page = client.get("/log").text
     assert days(page) == ["Wednesday 31 December 2025"] and "00:30" in groups(page)[0]
 
 
 def test_automatic_drift_appears_in_the_log(client, conn, monkeypatch):
-    t = store.add(conn, "Forgotten chore", CLI, do_on=TODAY)
+    t = store.add(conn, "Forgotten chore", CLI, in_today=True)
     store.open_day(conn, TODAY)
     for k in range(1, 8):
         d = TODAY + timedelta(days=k)
         monkeypatch.setattr(clock, "today", lambda d=d: d)
         store.open_day(conn, d)
-    assert store.get(conn, t).parked is True
+    assert store.get(conn, t).in_today is False
     page = client.get("/log").text
     assert "automatically" in page and "went to maybe" in page and "Forgotten chore" in page
 
@@ -112,7 +112,7 @@ def test_a_page_ends_between_two_decisions_and_the_next_goes_further_back(
 ):
     for n in range(7):
         task = make(
-            conn, f"Stretch {n}", do_on=TODAY, repeat={"every": "day"}, series=store.new_id()
+            conn, f"Stretch {n}", deadline=TODAY, repeat={"every": "day"}, series=store.new_id()
         )
         store.act(conn, task, "done", WEB)
     whole = store.history

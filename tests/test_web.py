@@ -1,4 +1,4 @@
-"""The web app, through its HTTP endpoints: one page, three places, one bar, settings."""
+"""The web app, through its HTTP endpoints: Today & Maybe, 1 deadline, Golden Tickets, settings."""
 
 import gzip
 import re
@@ -15,19 +15,19 @@ def texts(html: str) -> list[str]:
     return re.findall(r'<span class="ink">(.*?)</span>', html)
 
 
-# --- the main page: three places, bubbled up, calendar, one bar, no tabs -------------
+# --- the main page: two places, bubbled up, calendar, one bar, no tabs ---------------
 
 
-def test_root_renders_one_page_with_three_places_bubbled_up_and_calendar(client, conn):
-    make(conn, "Today task", do_on=TODAY, tags=["work"])
-    make(conn, "Week task", do_on=TODAY + timedelta(days=2), tags=["personal"])
-    make(conn, "Maybe task", parked=True, tags=["ideas"])
+def test_root_renders_one_page_with_two_places_bubbled_up_and_calendar(client, conn):
+    make(conn, "Today task", in_today=True, tags=["work"])
+    make(conn, "Maybe task", deadline=TODAY + timedelta(days=2), tags=["personal"])
+    make(conn, "Undated idea", tags=["ideas"])
 
     page = client.get("/")
     assert page.status == 200
     html = page.text
     assert 'id="today"' in html
-    assert 'id="week"' in html
+    assert 'id="week"' not in html
     assert 'id="maybe"' in html
     assert 'id="bubbled"' in html
     assert 'id="cal"' in html
@@ -38,19 +38,24 @@ def test_root_renders_one_page_with_three_places_bubbled_up_and_calendar(client,
     # No tabs, no undo button in header, no footer.
     assert "nav.pages" not in html
     assert "<footer" not in html
-    assert "Today task" in html and "Week task" in html and "Maybe task" in html
+    assert "Today task" in html and "Maybe task" in html and "Undated idea" in html
 
 
-def test_adding_via_one_line_bar_handles_dates_hard_dates_tags_steps_and_done(client, conn):
-    resp = client.post("/tasks", {"line": "Book the flights >fri !12 mar #work #travel"})
+def test_adding_via_one_line_bar_handles_maybe_today_deadlines_tags_steps_and_done(client, conn):
+    resp = client.post("/tasks", {"line": "Book the flights >20270312 #work #travel"})
     assert resp.status == 303 and resp.headers["location"] == "/"
     tasks = store.all_tasks(conn)
     assert len(tasks) == 1
     t = tasks[0]
     assert t.text == "Book the flights"
-    assert t.do_on.isoformat() == "2026-12-25"
+    assert t.in_today is False
     assert t.deadline.isoformat() == "2027-03-12"
     assert t.tags == ("work", "travel")
+
+    # Add straight to Today with `>today`
+    resp_today = client.post("/tasks", {"line": "Call dentist >today"})
+    assert resp_today.status == 303
+    assert [x for x in store.all_tasks(conn) if x.text == "Call dentist"][0].in_today is True
 
     # Add a step using `- ...` with context_task_id
     resp2 = client.post("/tasks", {"line": "- Compare airlines", "context_task_id": t.id})
@@ -67,31 +72,34 @@ def test_adding_via_one_line_bar_handles_dates_hard_dates_tags_steps_and_done(cl
 def test_adding_while_filtered_to_a_tag_inherits_that_tag(client, conn):
     client.post("/tasks", {"line": "Call the dentist", "default_tags": "personal"})
     t = store.all_tasks(conn)[0]
-    assert t.tags == ("personal",)
+    assert t.tags == ("personal",) and t.in_today is False
 
 
-def test_actions_today_now_due_done_reopen_and_edit(client, conn):
-    t = make(
-        conn, "Call the bank", do_on=TODAY - timedelta(days=3), touched_on=TODAY - timedelta(days=3)
-    )
+def test_actions_today_golden_due_maybe_done_reopen_and_edit(client, conn):
+    t = make(conn, "Call the bank", in_today=True, touched_on=TODAY - timedelta(days=3))
     # Still today refreshes touched_on
     assert client.post(f"/tasks/{t}/act", {"action": "today"}).status == 303
-    assert store.get(conn, t).do_on == TODAY and store.get(conn, t).touched_on == TODAY
+    assert store.get(conn, t).in_today is True and store.get(conn, t).touched_on == TODAY
 
-    # Pin as Now
-    assert client.post(f"/tasks/{t}/act", {"action": "now"}).status == 303
-    assert store.get(conn, t).pinned is True
+    # Toggle Golden Ticket
+    assert client.post(f"/tasks/{t}/act", {"action": "golden"}).status == 303
+    assert store.get(conn, t).golden is True
+    assert client.post(f"/tasks/{t}/act", {"action": "golden"}).status == 303
+    assert store.get(conn, t).golden is False
 
-    # Due with natural words + hard date
-    assert client.post(f"/tasks/{t}/act", {"action": "due", "when": "fri!"}).status == 303
+    # Set deadline with natural words
+    assert client.post(f"/tasks/{t}/act", {"action": "due", "when": "fri"}).status == 303
     moved = store.get(conn, t)
-    assert moved.do_on.isoformat() == "2026-12-25"
     assert moved.deadline.isoformat() == "2026-12-25"
-    assert moved.pinned is False
 
-    # Due -> maybe
-    assert client.post(f"/tasks/{t}/act", {"action": "due", "when": "maybe"}).status == 303
-    assert store.get(conn, t).parked is True
+    # Send to Maybe preserves deadline
+    assert client.post(f"/tasks/{t}/act", {"action": "maybe"}).status == 303
+    parked = store.get(conn, t)
+    assert parked.in_today is False and parked.deadline.isoformat() == "2026-12-25"
+
+    # Clear deadline via `p` -> `clear`
+    assert client.post(f"/tasks/{t}/act", {"action": "due", "when": "clear"}).status == 303
+    assert store.get(conn, t).deadline is None
 
     # Done & reopen
     client.post(f"/tasks/{t}/act", {"action": "today"})
@@ -101,15 +109,15 @@ def test_actions_today_now_due_done_reopen_and_edit(client, conn):
     assert store.get(conn, t).status == "open"
 
     # Edit via one line, then empty line drops (removes) it
-    client.post(f"/tasks/{t}/edit", {"line": "Call the credit union #money"})
+    client.post(f"/tasks/{t}/edit", {"line": "Call the credit union >today #money"})
     edited = store.get(conn, t)
-    assert edited.text == "Call the credit union" and edited.tags == ("money",)
+    assert edited.text == "Call the credit union" and edited.tags == ("money",) and edited.in_today
     client.post(f"/tasks/{t}/edit", {"line": "   "})
     assert store.get(conn, t).status == "dropped"
 
 
 def test_step_endpoints_add_toggle_edit_and_remove(client, conn):
-    t = make(conn, "Plan trip", do_on=TODAY)
+    t = make(conn, "Plan trip", in_today=True)
     client.post(f"/tasks/{t}/steps", {"text": "Book train"})
     step = store.get(conn, t).steps[0]
     assert step.text == "Book train" and step.done is False
@@ -124,15 +132,14 @@ def test_step_endpoints_add_toggle_edit_and_remove(client, conn):
     assert store.get(conn, t).steps == ()
 
 
-def test_find_uses_post_and_matches_words_tags_numbers_steps_and_done_earlier(client, conn):
-    t1 = make(conn, "Buy oat milk", do_on=TODAY, tags=["groceries"])
+def test_find_uses_post_and_matches_words_tags_golden_numbers_steps_and_done_earlier(client, conn):
+    t1 = make(conn, "Buy oat milk", in_today=True, golden=True, tags=["groceries"])
     store.add_step(conn, t1, "Check fridge first", "user:web")
-    make(conn, "File quarterly taxes", do_on=TODAY, tags=["money"])
+    make(conn, "File quarterly taxes", in_today=True, tags=["money"])
     make(
         conn,
         "Old closed task",
         status="done",
-        do_on=TODAY - timedelta(days=5),
         closed_on=TODAY - timedelta(days=5),
     )
 
@@ -140,6 +147,10 @@ def test_find_uses_post_and_matches_words_tags_numbers_steps_and_done_earlier(cl
     r_tag = client.post("/find", {"q": "#mon"})
     assert r_tag.status == 200
     assert "File quarterly taxes" in r_tag.text and "Buy oat milk" not in r_tag.text
+
+    # Find Golden Tickets via `*`
+    r_gold = client.post("/find", {"q": "*"})
+    assert "Buy oat milk" in r_gold.text and "File quarterly taxes" not in r_gold.text
 
     # Find by step word
     r_step = client.post("/find", {"q": "fridge"})
@@ -157,8 +168,8 @@ def test_find_uses_post_and_matches_words_tags_numbers_steps_and_done_earlier(cl
 
 def test_calendar_day_view_shows_that_day_alone(client, conn):
     tomorrow = TODAY + timedelta(days=1)
-    make(conn, "Today only", do_on=TODAY)
-    make(conn, "Tomorrow only", do_on=tomorrow)
+    make(conn, "Today only", in_today=True)
+    make(conn, "Tomorrow only", deadline=tomorrow)
     page = client.get(f"/?day={tomorrow.isoformat()}").text
     assert 'id="day"' in page
     assert "Tomorrow only" in page and "Today only" not in page
@@ -181,7 +192,7 @@ def test_settings_endpoints(client, conn):
 
 
 def test_prefer_headers_for_queued_script_writes(client, conn):
-    t = make(conn, "Fast write", do_on=TODAY)
+    t = make(conn, "Fast write", in_today=True)
     minimal = client.post(
         f"/tasks/{t}/act", {"action": "done"}, headers={"prefer": "return=minimal"}
     )
@@ -194,7 +205,7 @@ def test_prefer_headers_for_queued_script_writes(client, conn):
 
 
 def test_audit_log_is_a_standalone_page_and_closed_page_is_gone(client, conn):
-    t = make(conn, "Closed item", do_on=TODAY)
+    t = make(conn, "Closed item", in_today=True)
     client.post(f"/tasks/{t}/act", {"action": "done"})
     main = client.get("/").text
     assert 'href="/log"' in main
@@ -206,9 +217,9 @@ def test_audit_log_is_a_standalone_page_and_closed_page_is_gone(client, conn):
 
 
 def test_a_page_is_sent_packed_small_and_escapes_html(client, conn):
-    make(conn, 'See <script>alert(1)</script> & "now"', do_on=TODAY)
+    make(conn, 'See <script>alert(1)</script> & "now"', in_today=True)
     for n in range(25):
-        make(conn, f"Task number {n}", do_on=TODAY)
+        make(conn, f"Task number {n}", in_today=True)
     plain = client.get("/")
     assert "<script>alert" not in plain.text
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in plain.text
@@ -218,7 +229,7 @@ def test_a_page_is_sent_packed_small_and_escapes_html(client, conn):
 
 
 def test_no_page_loads_or_posts_to_another_host_or_uses_inline_scripts_or_styles(client, conn):
-    t = make(conn, "With a link https://example.com/form", do_on=TODAY)
+    t = make(conn, "With a link https://example.com/form", in_today=True)
     for url in ("/", "/log", f"/tasks/{t}/edit", "/nowhere"):
         html = client.get(url).text
         targets = re.findall(r'(?:src|href|action)="([^"]*)"', html)
@@ -228,7 +239,7 @@ def test_no_page_loads_or_posts_to_another_host_or_uses_inline_scripts_or_styles
 
 
 def test_a_failure_behind_a_page_shows_the_safe_error_page(client, conn, home):
-    make(conn, "Private secret task", do_on=TODAY)
+    make(conn, "Private secret task", in_today=True)
     conn.execute("ALTER TABLE tasks RENAME COLUMN text TO body")
     resp = client.get("/")
     assert resp.status == 500

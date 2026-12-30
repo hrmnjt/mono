@@ -1,10 +1,11 @@
 """One task is one line of text. Read a line into its parts, and write it back.
 
 Signs in any order:
-  >fri         the day it comes up ('>maybe' for no day, '>15 jan!' for day + hard date)
-  >sat every week   a day and a repeat rule ('>every friday' works too)
-  !15 jan      a hard date (deadline)
-  #work        a tag (as many as you like; '#42' stays as text)
+  >fri              a deadline ('>20260315', '>12 mar', '!12 mar' also accepted)
+  >sat every week   a deadline and repeat rule ('>every friday' works too)
+  >today            put straight into Today (without setting a deadline)
+  >maybe            send back to Maybe (the default for new lines)
+  #work             a tag (as many as you like; '#42' stays as text)
 
 Pure date and string parsing: no store, no clock, no I/O.
 """
@@ -48,15 +49,17 @@ class When:
     day: date | None
     repeat: dict | None = None
     maybe: bool = False
+    in_today: bool = False
+    clear: bool = False
 
 
 @dataclass(frozen=True)
 class Parsed:
     text: str
-    day: date | None
     deadline: date | None
     repeat: dict | None
     tags: tuple[str, ...]
+    in_today: bool
     maybe: bool
     unread: tuple[str, ...]
 
@@ -210,12 +213,17 @@ def _rule_for(unit: str, anchor: date, n: int = 1) -> dict:
 
 
 def read_when(words: str, today: date) -> When | None:
-    """What follows '>': a day, a day and repeat rule, a repeat rule alone, or 'maybe'."""
+    """What follows '>': a deadline day, repeat rule, 'today', 'maybe', or 'clear'."""
     s = " ".join(words.strip().split())
     if not s:
         return None
-    if s.lower() in ("maybe", "someday", "?"):
-        return When(day=None, repeat=None, maybe=True)
+    low = s.lower()
+    if low in ("maybe", "someday", "?"):
+        return When(day=None, maybe=True)
+    if low in ("clear", "none", "no date", "-"):
+        return When(day=None, clear=True)
+    if low in ("today", "tod", "now"):
+        return When(day=None, in_today=True)
     m = _EVERY_SPLIT.fullmatch(s)
     if not m:
         day = read_day(s, today)
@@ -231,20 +239,22 @@ def read_when(words: str, today: date) -> When | None:
     if parsed is None:
         return None
     rule, start_day = parsed
-    # If the user did not specify an explicit start day, adjust weekday rule to match.
     if not prefix and rule["every"] == "week" and rule["weekday"] != today.weekday():
         delta = (rule["weekday"] - today.weekday()) % 7
         start_day = today + timedelta(days=delta)
     return When(day=start_day, repeat=rule)
 
 
-def read_due(value: str, today: date) -> tuple[When | None, bool]:
-    """Read the `p` (due) bar: a day or maybe, with trailing `!` for a hard date."""
+def read_due(value: str, today: date) -> When | None:
+    """Read the `p` (deadline) bar: a deadline day (with optional repeat), 'maybe', or 'clear'."""
     s = value.strip()
-    hard = s.endswith("!")
-    if hard:
+    if not s:
+        return None
+    if s.endswith("!"):
         s = s[:-1].strip()
-    return (read_when(s, today) if s else None), hard
+    if s.lower() in ("today", "tod", "now"):
+        return When(day=today)
+    return read_when(s, today)
 
 
 def is_tag(word: str) -> str | None:
@@ -254,14 +264,14 @@ def is_tag(word: str) -> str | None:
 
 
 def read_line(line: str, today: date) -> Parsed:
-    """Parse one line of task text into text, day, hard date, repeat rule, and tags."""
+    """Parse one line of task text into text, deadline, repeat, tags, and Today/Maybe choice."""
     words = line.strip().split()
     text_parts: list[str] = []
     tags: list[str] = []
     unread: list[str] = []
-    day: date | None = None
     deadline: date | None = None
     repeat_rule: dict | None = None
+    in_today = False
     maybe = False
 
     def is_sign(w: str) -> bool:
@@ -288,31 +298,33 @@ def read_line(line: str, today: date) -> Parsed:
 
             got: When | None = None
             took = 0
-            bang = False
             for n in range(len(run), 0, -1):
                 candidate = " ".join(run[:n])
-                bang = sign == ">" and candidate.endswith("!")
-                if bang:
+                if candidate.endswith("!"):
                     candidate = candidate[:-1]
-                if sign == ">":
-                    got = read_when(candidate, today)
-                else:
+                if sign == "!":
                     d = read_day(candidate, today)
                     got = When(day=d) if d is not None else None
+                else:
+                    got = read_when(candidate, today)
                 if got is not None:
                     took = n
                     break
 
             if got is not None:
-                if sign == "!":
-                    deadline = got.day
+                if got.in_today:
+                    in_today = True
+                    maybe = False
+                elif got.maybe:
+                    maybe = True
+                    in_today = False
+                elif got.clear:
+                    deadline = None
+                    repeat_rule = None
                 else:
-                    day = got.day
-                    maybe = got.maybe
+                    deadline = got.day
                     if got.repeat is not None:
                         repeat_rule = got.repeat
-                    if bang and got.day is not None:
-                        deadline = got.day
                 i += took - (1 if own else 0) + 1
                 continue
 
@@ -324,10 +336,10 @@ def read_line(line: str, today: date) -> Parsed:
 
     return Parsed(
         text=" ".join(text_parts),
-        day=day,
         deadline=deadline,
         repeat=repeat_rule,
         tags=tuple(tags),
+        in_today=in_today,
         maybe=maybe,
         unread=tuple(unread),
     )
@@ -341,27 +353,22 @@ def write_day(day: date, today: date) -> str:
 
 def write_line(
     text: str,
-    day: date | None,
-    parked: bool,
+    in_today: bool,
     deadline: date | None,
     repeat_rule: dict | None,
     tags: tuple[str, ...],
     today: date,
-    is_up: bool = False,
 ) -> str:
     """Format a task as an editable one-line string that reads back to the same task."""
-    shown_day = today if (is_up and day is not None and day < today) else day
     out = text
-    usual = deadline or today
-    if parked or shown_day is None:
-        out += " >maybe"
-    elif repeat_rule:
-        day_part = "" if shown_day == today else f"{write_day(shown_day, today)} "
-        out += f" >{day_part}{repeats.short_phrase(repeat_rule)}"
-    elif shown_day != usual:
-        out += f" >{'today' if shown_day == today else write_day(shown_day, today)}"
+    if in_today and (deadline is None or deadline > today):
+        out += " >today"
     if deadline is not None:
-        out += f" !{write_day(deadline, today)}"
+        day_str = write_day(deadline, today)
+        if repeat_rule:
+            out += f" >{day_str} {repeats.short_phrase(repeat_rule)}"
+        else:
+            out += f" >{day_str}"
     if tags:
         out += "".join(f" #{t}" for t in tags)
     return out

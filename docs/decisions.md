@@ -60,28 +60,28 @@ keep private information away from models and out of version control.
   a status (`open`, `done`, `dropped`, `void`), and dates.
 - **Tags replace the area switch.** Filtering is by `#tag` typed in the
   search bar, and a task added while filtered to a tag inherits that tag.
-- **The day to act is not the hard date.** `do_on` is the day a task comes up,
-  and setting a new due day moves it. `deadline` is a hard date (`!12 mar`),
-  and nothing moves it. `parked` means put in Maybe with no day.
-- **Three places on one page:** Today, Later this week, and Maybe for
-  everything else. A task's place is worked out from its day and is not
-  stored. The week starts over on Saturday. A task
-  dated past this week waits in Maybe, showing its day, until its week comes.
-- **Ageing and bubbling up.** A task open in Today ages by one day for each
-  calendar day on which mono was opened (`seen_days`), so a week away ages
-  nothing, and reloading or opening multiple tabs never counts a day twice.
-  Passed-over tasks rise up Today and say how many days they have been passed
-  over. After 7 such days (configurable) a task without a hard date drifts to
-  Maybe by itself, recorded in the change log as automatic. Any change to a
-  task, ticking a step, or pressing `t` ("still today") resets its count.
-  A task with a hard date never drifts to Maybe.
-- **One task is Now.** `T` pins one task at the top of Today in a "Now" box
-  with its steps open; with none pinned, whatever presses hardest takes that
-  spot.
-- **One line of text carries everything.** `>fri` names the day, `!12 mar` a
-  hard date, `>sat every week` a repeat, `>maybe` no day, `#tag` a tag,
-  `- step` a step, and `x already done` something already done today. Editing
-  (`i`) edits the task's line; emptying the line drops the task.
+- **One date = deadline.** A task has one optional date (`deadline`, written
+  `>fri`, `>12 mar`, or `>20260315`), plus a boolean `in_today`. There is no
+  separate start date vs hard date. When a task's deadline arrives or passes
+  (`deadline <= today`), it enters Today automatically and never drifts away.
+- **Two places on one page: Today and Maybe.** New tasks land in Maybe by
+  default (add `>today` to put one straight into Today). Planning Today means
+  pulling your ~5 focus tasks from Maybe with `t` (and sending them back with
+  `M`, keeping any future deadline).
+- **Golden Tickets (`T`, Fizzy-style).** Any open task — in Today or in Maybe —
+  can hold a Golden Ticket (`golden = 1`, multiple allowed). Golden Tickets
+  highlight in gold and float straight to the top of their section, replacing
+  manual drag-sorting and the single `Now` pin. Search supports `*` / `golden`.
+- **Ageing and bubbling up.** A task pulled into Today without an arrived
+  deadline ages by one day for each calendar day on which mono was opened
+  (`seen_days`), so a week away ages nothing. After 7 opened days (dial in `.`
+  Settings) it drifts back to Maybe by itself (`source = 'auto'`, keeping any
+  future deadline). Any edit, step tick, Golden Ticket toggle, or pressing `t`
+  ("still today") resets its count.
+- **One line of text carries everything.** `>12 mar` / `>20260315` sets a
+  deadline, `>today` puts straight into Today, `>sat every week` repeats,
+  `#tag` tags, `- step` adds a step, and `x already done` logs something done
+  today. Editing (`i`) edits the task's line; emptying the line drops the task.
 - **Nothing is deleted.** Dropping (or emptying a line while editing) is the
   delete. A task whose creation is undone stays in the table as `void`.
 - **Every change is logged and can be undone.** Tasks change through

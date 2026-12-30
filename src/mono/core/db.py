@@ -28,24 +28,21 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     (  # 1: tasks, append-only change log, settings, and opened days
         """
         CREATE TABLE tasks (
-            id            TEXT PRIMARY KEY,
-            num           INTEGER NOT NULL UNIQUE,
-            text          TEXT NOT NULL CHECK (length(text) > 0),
-            status        TEXT NOT NULL CHECK (status IN ('open', 'done', 'dropped', 'void')),
-            do_on         TEXT,
-            parked        INTEGER NOT NULL DEFAULT 0 CHECK (parked IN (0, 1)),
-            deadline      TEXT,
-            repeat        TEXT,
-            series        TEXT,
-            tags          TEXT NOT NULL DEFAULT '[]',
-            steps         TEXT NOT NULL DEFAULT '[]',
-            touched_on    TEXT,
-            pinned        INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
-            parked_by     TEXT CHECK (parked_by IS NULL OR parked_by IN ('hand', 'itself')),
-            parked_on     TEXT,
-            source        TEXT NOT NULL DEFAULT 'manual',
-            closed_on     TEXT,
-            CHECK (parked = 0 OR do_on IS NULL),
+            id         TEXT PRIMARY KEY,
+            num        INTEGER NOT NULL UNIQUE,
+            text       TEXT NOT NULL CHECK (length(text) > 0),
+            status     TEXT NOT NULL CHECK (status IN ('open', 'done', 'dropped', 'void')),
+            in_today   INTEGER NOT NULL DEFAULT 0 CHECK (in_today IN (0, 1)),
+            deadline   TEXT,
+            repeat     TEXT,
+            series     TEXT,
+            tags       TEXT NOT NULL DEFAULT '[]',
+            steps      TEXT NOT NULL DEFAULT '[]',
+            golden     INTEGER NOT NULL DEFAULT 0 CHECK (golden IN (0, 1)),
+            touched_on TEXT,
+            left_on    TEXT,
+            source     TEXT NOT NULL DEFAULT 'manual',
+            closed_on  TEXT,
             CHECK ((status IN ('done', 'dropped')) = (closed_on IS NOT NULL))
         ) STRICT
         """,
@@ -54,11 +51,6 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         """
         CREATE UNIQUE INDEX one_open_task_per_series ON tasks (series)
         WHERE series IS NOT NULL AND status = 'open'
-        """,
-        # At most one open task is pinned as Now.
-        """
-        CREATE UNIQUE INDEX one_pinned_task ON tasks ((pinned = 1))
-        WHERE pinned = 1 AND status = 'open'
         """,
         """
         CREATE TRIGGER tasks_are_never_deleted BEFORE DELETE ON tasks

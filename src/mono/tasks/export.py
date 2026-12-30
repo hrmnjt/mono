@@ -20,8 +20,8 @@ def full(conn: sqlite3.Connection) -> dict:
     with db.reading(conn):
         for row in conn.execute("SELECT * FROM tasks ORDER BY rowid"):
             task = {"id": row["id"]} | {name: row[name] for name in store.FIELDS}
-            task["parked"] = bool(task["parked"])
-            task["pinned"] = bool(task["pinned"])
+            task["in_today"] = bool(task["in_today"])
+            task["golden"] = bool(task["golden"])
             task["tags"] = json.loads(task["tags"])
             task["steps"] = json.loads(task["steps"])
             task["repeat"] = json.loads(task["repeat"]) if task["repeat"] else None

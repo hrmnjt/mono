@@ -14,10 +14,10 @@ DID = {
     "edit": "changed",
     "move": "moved",
     "stay": "kept for today",
-    "park": "put in maybe",
+    "park": "sent to maybe",
     "drift": "went to maybe",
-    "pin": "set as now",
-    "unpin": "unpinned",
+    "golden": "golden ticket",
+    "ungolden": "removed golden ticket",
     "step": "updated steps",
     "done": "done",
     "drop": "dropped",
@@ -37,25 +37,23 @@ NAMES = {
     "num": "number",
     "text": "text",
     "status": "status",
-    "do_on": "day",
-    "parked": "maybe",
-    "deadline": "hard date",
+    "in_today": "today",
+    "deadline": "deadline",
     "repeat": "repeat",
     "series": "series",
     "tags": "tags",
     "steps": "steps",
+    "golden": "golden ticket",
     "touched_on": "touched",
-    "pinned": "now",
-    "parked_by": "how in maybe",
-    "parked_on": "in maybe since",
+    "left_on": "left for maybe on",
     "source": "came from",
     "closed_on": "closed on",
 }
 # What a new task says of itself when the field holds this: nothing worth a line.
 PLAIN = {
     "status": "open",
-    "parked": 0,
-    "pinned": 0,
+    "in_today": 0,
+    "golden": 0,
     "tags": "[]",
     "steps": "[]",
     "source": "manual",
@@ -96,7 +94,7 @@ def shown(field: str, value) -> str:
     """A field's value as the page says it."""
     if value is None:
         return "nothing"
-    if field in ("parked", "pinned"):
+    if field in ("in_today", "golden"):
         return "yes" if value else "no"
     try:
         if field == "repeat":

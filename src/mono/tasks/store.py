@@ -1,4 +1,4 @@
-"""Tasks: the model, the one write function, undo/redo, ageing, drift, and the three places."""
+"""Tasks: the model, the one write function, undo/redo, ageing, drift, Today & Maybe."""
 
 import json
 import re
@@ -14,25 +14,23 @@ from mono.tasks import line as lines
 from mono.tasks import repeat as repeats
 from mono.tasks import settings as cfg
 
-PLACES = ("today", "week", "maybe")
-WEEK_STARTS = 6  # Saturday (Sunday=0 .. Saturday=6)
+PLACES = ("today", "maybe")
+WEEK_STARTS = 6  # Saturday (Sunday=0 .. Saturday=6, used by the 3-week calendar)
 RECENT_DRIFT_DAYS = 7  # a task that drifted to Maybe is named on the left for this many days
 CLOSED_FOR = 14  # days a closed task is shown by `mono tasks list --place closed`
 FIELDS = (
     "num",
     "text",
     "status",
-    "do_on",
-    "parked",
+    "in_today",
     "deadline",
     "repeat",
     "series",
     "tags",
     "steps",
+    "golden",
     "touched_on",
-    "pinned",
-    "parked_by",
-    "parked_on",
+    "left_on",
     "source",
     "closed_on",
 )
@@ -64,17 +62,15 @@ class Task:
     num: int
     text: str
     status: str
-    do_on: date | None
-    parked: bool
+    in_today: bool
     deadline: date | None
     repeat: dict | None
     series: str | None
     tags: tuple[str, ...]
     steps: tuple[Step, ...]
+    golden: bool
     touched_on: date | None
-    pinned: bool
-    parked_by: str | None
-    parked_on: date | None
+    left_on: date | None
     source: str
     closed_on: date | None
 
@@ -91,17 +87,15 @@ class Task:
             num=int(row["num"]),
             text=row["text"],
             status=row["status"],
-            do_on=day(row["do_on"]),
-            parked=bool(row["parked"]),
+            in_today=bool(row["in_today"]),
             deadline=day(row["deadline"]),
             repeat=json.loads(row["repeat"]) if row["repeat"] else None,
             series=row["series"],
             tags=tuple(json.loads(row["tags"])),
             steps=steps,
+            golden=bool(row["golden"]),
             touched_on=day(row["touched_on"]),
-            pinned=bool(row["pinned"]),
-            parked_by=row["parked_by"],
-            parked_on=day(row["parked_on"]),
+            left_on=day(row["left_on"]),
             source=row["source"],
             closed_on=day(row["closed_on"]),
         )
@@ -218,7 +212,11 @@ def _reverse(conn: sqlite3.Connection, group: str, kind: str, source: str) -> No
     reversal = []
     for step in steps:
         # A creation has nothing before it, and nothing is ever deleted, so the task becomes void.
-        back = json.loads(step["before"]) if step["before"] else {"status": "void", "pinned": 0}
+        back = (
+            json.loads(step["before"])
+            if step["before"]
+            else {"status": "void", "in_today": 0, "golden": 0}
+        )
         reversal.append((step["task_id"], kind, back))
     write(conn, reversal, source, undoes=group)
 
@@ -228,11 +226,7 @@ def _decision(conn: sqlite3.Connection, group: str) -> Undone:
         "SELECT task_id, kind, source FROM changes WHERE grp = ? ORDER BY seq", (group,)
     ).fetchall()
     kind = "import" if steps[0]["source"] == "import" else steps[0]["kind"]
-    # For a pin group that unpinned the old task first, name the newly pinned task.
-    chosen = next((s["task_id"] for s in steps if s["kind"] == "pin"), steps[0]["task_id"])
-    if any(s["kind"] == "pin" for s in steps):
-        kind = "pin"
-    return Undone(kind, len({step["task_id"] for step in steps}), chosen)
+    return Undone(kind, len({step["task_id"] for step in steps}), steps[0]["task_id"])
 
 
 def undo(conn: sqlite3.Connection, source: str) -> Undone | None:
@@ -330,45 +324,48 @@ def week_end(today: date) -> date:
 
 
 def is_up(task: Task, today: date) -> bool:
-    """Whether an open task is up today (due today or earlier, and not parked)."""
-    return (
-        task.status == "open" and not task.parked and task.do_on is not None and task.do_on <= today
-    )
+    """Whether an open task is in Today (pulled in, or its deadline has arrived / passed)."""
+    if task.status != "open":
+        return False
+    return task.in_today or (task.deadline is not None and task.deadline <= today)
+
+
+def has_arrived_deadline(task: Task, today: date) -> bool:
+    """Whether an open task's deadline is today or already passed."""
+    return task.status == "open" and task.deadline is not None and task.deadline <= today
 
 
 def place_of(task: Task, today: date) -> str:
-    """Where a task sits: today, week, maybe, or its closed status."""
+    """Where a task sits: today, maybe, or its closed status."""
     if task.status != "open":
         return task.status
-    if task.parked or task.do_on is None or task.do_on > week_end(today):
-        return "maybe"
-    return "today" if task.do_on <= today else "week"
+    return "today" if is_up(task, today) else "maybe"
 
 
 def age(task: Task, today: date, seen: tuple[date, ...]) -> int:
-    """Days mono was opened since this task came up or was last touched."""
-    if not is_up(task, today) or task.do_on is None:
+    """Opened days passed over while in Today (arrived deadlines do not age out)."""
+    if not is_up(task, today) or has_arrived_deadline(task, today):
         return 0
-    since = max(task.touched_on, task.do_on) if task.touched_on else task.do_on
+    since = task.touched_on or today
     return sum(1 for d in seen if since < d <= today)
 
 
-def pressure(task: Task, today: date, seen: tuple[date, ...], near: int) -> int:
-    """How strongly a task rises up Today: near hard dates first, then days passed over."""
-    if task.deadline is not None and (task.deadline - today).days <= near:
+def pressure(task: Task, today: date, seen: tuple[date, ...]) -> int:
+    """How strongly a task rises in Today: arrived deadlines first, then days passed over."""
+    if task.deadline is not None and task.deadline <= today:
         return 100 - (task.deadline - today).days
     return age(task, today, seen)
 
 
 def drift(conn: sqlite3.Connection, today: date) -> list[str]:
-    """Move open tasks passed over for `life` seen days (with no hard date) to Maybe."""
+    """Move open Today tasks passed over for `life` seen days to Maybe (keeping deadlines)."""
     life = cfg.values(conn)["life"]
     seen = seen_days(conn)
-    rows = conn.execute("SELECT * FROM tasks WHERE status = 'open' AND parked = 0").fetchall()
+    rows = conn.execute("SELECT * FROM tasks WHERE status = 'open' AND in_today = 1").fetchall()
     changes: list[tuple[str, str, dict]] = []
     for row in rows:
         task = Task.from_row(row)
-        if not is_up(task, today) or task.deadline is not None:
+        if has_arrived_deadline(task, today):
             continue
         if age(task, today, seen) < life:
             continue
@@ -377,11 +374,9 @@ def drift(conn: sqlite3.Connection, today: date) -> list[str]:
                 task.id,
                 "drift",
                 {
-                    "do_on": None,
-                    "parked": True,
-                    "pinned": False,
-                    "parked_by": "itself",
-                    "parked_on": today,
+                    "in_today": False,
+                    "golden": False,
+                    "left_on": today,
                 },
             )
         )
@@ -418,29 +413,21 @@ def fields(text: str, **given) -> dict:
     new = {
         "text": text,
         "status": "open",
-        "do_on": None,
-        "parked": False,
+        "in_today": False,
         "deadline": None,
         "repeat": None,
         "series": None,
         "tags": [],
         "steps": [],
+        "golden": False,
         "touched_on": today,
-        "pinned": False,
-        "parked_by": None,
-        "parked_on": None,
+        "left_on": None,
         "source": "manual",
         "closed_on": None,
     }
     merged = new | given
     if "tags" in merged:
         merged["tags"] = _clean_tags(merged["tags"])
-    if merged["parked"]:
-        merged["do_on"] = None
-        if not merged.get("parked_by"):
-            merged["parked_by"] = "hand"
-        if not merged.get("parked_on"):
-            merged["parked_on"] = today
     return merged
 
 
@@ -448,44 +435,33 @@ def add(
     conn: sqlite3.Connection,
     text: str,
     source: str,
-    do_on: date | None = None,
+    in_today: bool = False,
     deadline: date | None = None,
     tags: tuple[str, ...] | list[str] = (),
-    parked: bool = False,
     repeat_rule: dict | None = None,
     steps: list[dict] | None = None,
     touched_on: date | None = None,
-    pinned: bool = False,
+    golden: bool = False,
     done: bool = False,
 ) -> str:
-    """Add a new task. It is for today unless `do_on`, `deadline`, or `parked` says otherwise."""
+    """Add a new task. Lands in Maybe by default unless `in_today` or `deadline <= today`."""
     today = clock.today()
     task_id = new_id()
-    day = None if parked else (do_on or deadline or today)
-    series = new_id() if repeat_rule else None
+    series = new_id() if (repeat_rule and not done) else None
     extra: dict = {
-        "do_on": today if done else day,
-        "parked": False if done else parked,
+        "in_today": False if done else in_today,
         "deadline": None if done else deadline,
-        "repeat": None if (done or parked) else repeat_rule,
-        "series": None if (done or parked) else series,
+        "repeat": None if done else repeat_rule,
+        "series": series,
         "tags": list(tags),
         "steps": steps or [],
         "touched_on": touched_on or today,
-        "pinned": False if done else pinned,
+        "golden": False if done else golden,
         "status": "done" if done else "open",
         "closed_on": today if done else None,
     }
-    if parked and not done:
-        extra["parked_by"] = "hand"
-        extra["parked_on"] = today
     new = fields(text, **extra)
-    changes: list[tuple[str, str, dict]] = []
-    if new["pinned"]:
-        for row in conn.execute("SELECT id FROM tasks WHERE pinned = 1 AND status = 'open'"):
-            changes.append((row["id"], "unpin", {"pinned": False}))
-    changes.append((task_id, "create", new))
-    write(conn, changes, source)
+    write(conn, [(task_id, "create", new)], source)
     return task_id
 
 
@@ -496,7 +472,7 @@ def add_line(
     default_tags: tuple[str, ...] = (),
     context_task_id: str | None = None,
 ) -> tuple[str, str, str]:
-    """Handle one line typed in the top bar: a task, `- a step`, or `x already done`.
+    """Handle one line typed in the top bar: a task (Maybe by default), `- step`, or `x done`.
 
     Returns (kind, task_id, description_text) where kind is 'step', 'done', or 'task'.
     """
@@ -521,10 +497,9 @@ def add_line(
         conn,
         parsed.text,
         source,
-        do_on=None if parsed.maybe else parsed.day,
+        in_today=parsed.in_today and not logged,
         deadline=parsed.deadline,
         tags=tags,
-        parked=parsed.maybe and not logged,
         repeat_rule=parsed.repeat,
         done=logged,
     )
@@ -537,8 +512,8 @@ def act(
     action: str,
     source: str,
     on: date | None = None,
-    hard: bool = False,
     repeat_rule: dict | None = None,
+    clear_deadline: bool = False,
 ) -> date | None:
     """One decision about one task. Closing a repeating task creates its next occurrence."""
     today, task = clock.today(), get(conn, task_id)
@@ -548,10 +523,8 @@ def act(
         back: dict = {
             "status": "open",
             "closed_on": None,
-            "do_on": today,
-            "parked": False,
-            "parked_by": None,
-            "parked_on": None,
+            "in_today": True,
+            "left_on": None,
             "touched_on": today,
         }
         others = "SELECT 1 FROM tasks WHERE series = ? AND status = 'open'"
@@ -564,20 +537,22 @@ def act(
         raise SafeError("that task is not open", task=task.id)
 
     if action in ("done", "drop"):
-        closed = {
+        closed_fields = {
             "status": "done" if action == "done" else "dropped",
             "closed_on": today,
-            "pinned": False,
+            "in_today": False,
+            "golden": False,
         }
-        changes: list[tuple[str, str, dict]] = [(task.id, action, closed)]
+        changes: list[tuple[str, str, dict]] = [(task.id, action, closed_fields)]
         following_day: date | None = None
         if task.repeat:
-            after = max(today, task.do_on or today)
+            after = max(today, task.deadline or today)
             following_day = repeats.next_after(task.repeat, after)
             unticked = [{"id": new_step_id(), "text": s.text, "done": False} for s in task.steps]
             following = fields(
                 task.text,
-                do_on=following_day,
+                in_today=False,
+                deadline=following_day,
                 repeat=task.repeat,
                 series=task.series,
                 tags=list(task.tags),
@@ -589,7 +564,7 @@ def act(
         write(conn, changes, source)
         return following_day
 
-    if action == "park":
+    if action in ("park", "maybe"):
         write(
             conn,
             [
@@ -597,11 +572,8 @@ def act(
                     task.id,
                     "park",
                     {
-                        "do_on": None,
-                        "parked": True,
-                        "pinned": False,
-                        "parked_by": "hand",
-                        "parked_on": today,
+                        "in_today": False,
+                        "left_on": None,
                         "touched_on": today,
                     },
                 )
@@ -619,10 +591,8 @@ def act(
                     task.id,
                     kind,
                     {
-                        "do_on": today,
-                        "parked": False,
-                        "parked_by": None,
-                        "parked_on": None,
+                        "in_today": True,
+                        "left_on": None,
                         "touched_on": today,
                     },
                 )
@@ -631,44 +601,50 @@ def act(
         )
         return None
 
-    if action == "now":
-        changes = []
-        for row in conn.execute(
-            "SELECT id FROM tasks WHERE pinned = 1 AND status = 'open' AND id != ?",
-            (task.id,),
-        ):
-            changes.append((row["id"], "unpin", {"pinned": False}))
-        changes.append(
-            (
-                task.id,
-                "pin",
-                {
-                    "do_on": today,
-                    "parked": False,
-                    "parked_by": None,
-                    "parked_on": None,
-                    "touched_on": today,
-                    "pinned": True,
-                },
-            )
+    if action in ("golden", "now"):
+        next_gold = not task.golden
+        write(
+            conn,
+            [
+                (
+                    task.id,
+                    "golden" if next_gold else "ungolden",
+                    {
+                        "golden": next_gold,
+                        "touched_on": today,
+                    },
+                )
+            ],
+            source,
         )
-        write(conn, changes, source)
         return None
 
     if action in ("due", "pick"):
+        if clear_deadline:
+            write(
+                conn,
+                [
+                    (
+                        task.id,
+                        "move",
+                        {
+                            "deadline": None,
+                            "repeat": None,
+                            "series": None,
+                            "touched_on": today,
+                        },
+                    )
+                ],
+                source,
+            )
+            return None
         if on is None or on < today:
             raise SafeError("pick a day that is today or later")
         update: dict = {
-            "do_on": on,
-            "parked": False,
-            "parked_by": None,
-            "parked_on": None,
+            "deadline": on,
+            "left_on": None,
             "touched_on": today,
         }
-        if on > today:
-            update["pinned"] = False
-        if hard:
-            update["deadline"] = on
         if repeat_rule is not None:
             update["repeat"] = repeat_rule
             update["series"] = task.series or new_id()
@@ -679,15 +655,18 @@ def act(
 
 
 def due_text(conn: sqlite3.Connection, task_id: str, raw: str, source: str) -> str:
-    """Apply a natural due string (`fri`, `+3`, `12 mar!`, `maybe`, `sat every week`)."""
+    """Apply a natural deadline string (`fri`, `+3`, `20260315`, `maybe`, `clear`)."""
     today = clock.today()
-    when, hard = lines.read_due(raw, today)
+    when = lines.read_due(raw, today)
     if when is None:
         raise SafeError("that is not a day mono can read")
     if when.maybe:
-        act(conn, task_id, "park", source)
+        act(conn, task_id, "maybe", source)
         return "maybe"
-    act(conn, task_id, "due", source, on=when.day, hard=hard, repeat_rule=when.repeat)
+    if when.clear:
+        act(conn, task_id, "due", source, clear_deadline=True)
+        return "clear"
+    act(conn, task_id, "due", source, on=when.day, repeat_rule=when.repeat)
     assert when.day is not None
     return when.day.isoformat()
 
@@ -709,33 +688,15 @@ def edit_line(conn: sqlite3.Connection, task_id: str, raw: str, source: str) -> 
         "tags": _clean_tags(parsed.tags),
         "touched_on": today,
     }
-    if not parsed.maybe and parsed.repeat != task.repeat:
+    if parsed.repeat != task.repeat:
         update["repeat"] = parsed.repeat
         if parsed.repeat is not None and not task.series:
             update["series"] = new_id()
+        elif parsed.repeat is None:
+            update["series"] = None
     if task.status == "open":
-        if parsed.maybe:
-            update |= {
-                "do_on": None,
-                "parked": True,
-                "pinned": False,
-                "parked_by": "hand",
-                "parked_on": today,
-            }
-        else:
-            day = parsed.day or parsed.deadline or today
-            if day == today and is_up(task, today):
-                # Keep original overdue day or refresh to today? Touching refreshes age to 0.
-                update |= {"do_on": today, "parked": False, "parked_by": None, "parked_on": None}
-            else:
-                update |= {
-                    "do_on": day,
-                    "parked": False,
-                    "parked_by": None,
-                    "parked_on": None,
-                }
-                if day > today:
-                    update["pinned"] = False
+        update["in_today"] = parsed.in_today and not parsed.maybe
+        update["left_on"] = None
     write(conn, [(task.id, "edit", update)], source)
     return "saved"
 
@@ -870,15 +831,20 @@ def done_order(conn: sqlite3.Connection, task_ids: list[str]) -> dict[str, int]:
 
 
 def matches_query(task: Task, query: str) -> bool:
-    """Whether `task` matches a search query of words, `#tag` prefixes, and task numbers."""
+    """Whether `task` matches a search query of words, `#tag` prefixes, `*`/golden, or number."""
     words: list[str] = []
     tags: list[str] = []
+    want_golden = False
     for token in query.strip().lower().split():
-        if token.startswith("#"):
+        if token in ("*", "golden"):
+            want_golden = True
+        elif token.startswith("#"):
             if len(token) > 1:
                 tags.append(token[1:])
         else:
             words.append(token)
+    if want_golden and not task.golden:
+        return False
     if not all(any(t.startswith(part) for t in task.tags) for part in tags):
         return False
     lower_text = task.text.lower()
@@ -892,15 +858,12 @@ def places(
     today: date,
     query: str = "",
 ) -> dict[str, list[Task]]:
-    """Every task sorted into today, done_today, week, maybe, and (when searching) past."""
-    s = cfg.values(conn)
+    """Every task sorted into today, done_today, maybe, and (when searching) past."""
     seen = seen_days(conn)
-    near = s["near"]
 
     out: dict[str, list[Task]] = {
         "today": [],
         "done_today": [],
-        "week": [],
         "maybe": [],
         "past": [],
     }
@@ -912,8 +875,6 @@ def places(
         p = place_of(t, today)
         if p == "today":
             out["today"].append(t)
-        elif p == "week":
-            out["week"].append(t)
         elif p == "maybe":
             out["maybe"].append(t)
         elif p == "done":
@@ -922,16 +883,14 @@ def places(
             elif query:
                 out["past"].append(t)
 
-    out["today"].sort(key=lambda t: (-int(t.pinned), -pressure(t, today, seen, near), rank[t.id]))
+    out["today"].sort(key=lambda t: (-int(t.golden), -pressure(t, today, seen), rank[t.id]))
     order = done_order(conn, [t.id for t in out["done_today"] + out["past"]])
     out["done_today"].sort(key=lambda t: order.get(t.id, rank[t.id]))
-    out["week"].sort(key=lambda t: (t.do_on or date.max, rank[t.id]))
     out["maybe"].sort(
         key=lambda t: (
-            t.do_on is None,
-            -(t.parked_on.toordinal() if t.parked_on else 0)
-            if t.do_on is None
-            else t.do_on.toordinal(),
+            -int(t.golden),
+            t.deadline is None,
+            t.deadline.toordinal() if t.deadline else 0,
             rank[t.id],
         )
     )
@@ -948,16 +907,11 @@ def places(
 def day_view(
     conn: sqlite3.Connection, day: date, today: date, query: str = ""
 ) -> dict[str, list[Task]]:
-    """What one calendar day holds: open due on it, hard dates on it, and done on it."""
+    """What one calendar day holds: open deadlines on it, and tasks done on it."""
     tasks = [t for t in all_tasks(conn) if not query or matches_query(t, query)]
-    open_list = [t for t in tasks if t.status == "open" and t.do_on == day and day > today]
-    hard_list = [
-        t
-        for t in tasks
-        if t.status == "open" and t.deadline == day and not (t.do_on == day and day > today)
-    ]
+    deadlines = [t for t in tasks if t.status == "open" and t.deadline == day]
     done_list = [t for t in tasks if t.status == "done" and t.closed_on == day]
-    return {"open": open_list, "hard": hard_list, "done": done_list}
+    return {"deadlines": deadlines, "done": done_list}
 
 
 def closed(conn: sqlite3.Connection, today: date) -> list[Task]:
@@ -981,13 +935,11 @@ def rows_for(conn: sqlite3.Connection, tasks: list[Task], today: date) -> list[R
         d_in = (t.deadline - today).days if t.deadline is not None else None
         editable = lines.write_line(
             t.text,
-            t.do_on,
-            t.parked,
+            t.in_today,
             t.deadline,
             t.repeat,
             t.tags,
             today,
-            is_up=is_up(t, today),
         )
         out.append(
             Row(

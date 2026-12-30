@@ -24,15 +24,22 @@ def random_action(conn, rng: random.Random) -> bool:
     closed = [task for task in tasks if task.status in ("done", "dropped")]
     roll = rng.random()
     if roll < 0.18 or not still_open:
-        on = TODAY + timedelta(days=rng.randint(0, 40)) if rng.random() < 0.6 else None
+        dl = TODAY + timedelta(days=rng.randint(0, 40)) if rng.random() < 0.5 else None
         tags = rng.sample(["work", "personal", "money", "home"], rng.randint(0, 2))
-        store.add(conn, f"Task {rng.randint(0, 10**6)}", CLI, do_on=on, tags=tags)
+        store.add(
+            conn,
+            f"Task {rng.randint(0, 10**6)}",
+            CLI,
+            in_today=rng.random() < 0.4,
+            deadline=dl,
+            tags=tags,
+        )
     elif roll < 0.45:
         t = rng.choice(still_open)
-        choice = rng.choice(["today", "park", "now", "due"])
+        choice = rng.choice(["today", "maybe", "golden", "due"])
         if choice == "due":
             on = TODAY + timedelta(days=rng.randint(0, 60))
-            store.act(conn, t.id, "due", CLI, on=on, hard=rng.random() < 0.2)
+            store.act(conn, t.id, "due", CLI, on=on)
         else:
             store.act(conn, t.id, choice, CLI)
     elif roll < 0.62:
@@ -56,7 +63,7 @@ def random_action(conn, rng: random.Random) -> bool:
 def test_undoing_everything_returns_the_start_and_every_past_state_can_be_rebuilt(conn, seed):
     rng = random.Random(seed)
     for n in range(5):
-        make(conn, f"Start {n}", do_on=TODAY - timedelta(days=n), parked=False)
+        make(conn, f"Start {n}", in_today=n % 2 == 0, deadline=TODAY + timedelta(days=n))
     start = store.snapshot(conn)
     moments = [(last_seq(conn), start)]
     undoable = 0
@@ -90,9 +97,9 @@ def test_undo_reverses_the_latest_group_not_yet_undone_as_a_new_group(conn):
     assert store.undo(conn, CLI)[:2] == ("done", 1)
     assert store.get(conn, b).status == "open"
     assert store.undo(conn, CLI)[:2] == ("move", 1)
-    assert store.get(conn, a).do_on == TODAY
-    store.act(conn, a, "park", CLI)
-    assert store.undo(conn, CLI)[:2] == ("park", 1)
+    assert store.get(conn, a).deadline is None
+    store.act(conn, a, "today", CLI)
+    assert store.undo(conn, CLI)[:2] == ("move", 1)
     assert store.undo(conn, CLI)[:2] == ("create", 1)
     assert store.get(conn, b).status == "void"
     assert store.undo(conn, CLI)[:2] == ("create", 1)
@@ -124,11 +131,11 @@ def test_a_new_decision_ends_what_redo_can_put_back(conn):
     b = store.add(conn, "Second", CLI)
     store.act(conn, a, "due", CLI, on=TODAY + timedelta(days=7))
     store.undo(conn, CLI)
-    store.act(conn, b, "park", CLI)
+    store.act(conn, b, "today", CLI)
     assert store.redoable(conn) is None and store.redo(conn, CLI) is None
-    assert store.get(conn, a).do_on == TODAY
-    assert store.undo(conn, CLI)[:2] == ("park", 1)
-    assert store.redo(conn, CLI)[:2] == ("park", 1)
+    assert store.get(conn, a).deadline is None
+    assert store.undo(conn, CLI)[:2] == ("move", 1)
+    assert store.redo(conn, CLI)[:2] == ("move", 1)
     assert store.redo(conn, CLI) is None
 
 
@@ -137,7 +144,7 @@ def test_any_run_of_decisions_undos_and_redos_walks_one_line_of_states(conn, see
     rng = random.Random(1000 + seed)
     line = [store.snapshot(conn)]
     for n in range(4):
-        make(conn, f"Start {n}", do_on=TODAY - timedelta(days=n), parked=False)
+        make(conn, f"Start {n}", in_today=n % 2 == 0, deadline=TODAY + timedelta(days=n))
         line.append(store.snapshot(conn))
 
     def same(then: dict) -> bool:
@@ -185,14 +192,17 @@ def test_the_log_cannot_be_rewritten_and_tasks_cannot_be_deleted(conn):
 def test_the_command_line_calls_the_same_functions(home, run):
     added = run("tasks", "add", "Renew", "the", "passport", "#personal", home=home)
     assert added.code == 0 and "Added #1" in added.out
-    listing = run("tasks", "list", "--place", "today", home=home).out
+    listing = run("tasks", "list", "--place", "maybe", home=home).out
     assert "#1" in listing and "Renew the passport" in listing and "#personal" in listing
 
+    assert run("tasks", "today", "1", home=home).code == 0
     assert run("tasks", "step", "1", "Get photos", home=home).code == 0
     assert "0/1 steps" in run("tasks", "list", "--place", "today", home=home).out
 
     assert run("tasks", "due", "1", "--days", "3", home=home).code == 0
-    assert "2026-12-24" in run("tasks", "list", "--place", "week", home=home).out
+    assert "2026-12-24" in run("tasks", "list", "--place", "today", home=home).out
+    assert run("tasks", "maybe", "1", home=home).code == 0
+    assert "2026-12-24" in run("tasks", "list", "--place", "maybe", home=home).out
 
     assert run("tasks", "done", "1", home=home).code == 0
     assert "done 2026-12-21" in run("tasks", "list", "--place", "closed", home=home).out

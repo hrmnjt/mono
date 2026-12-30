@@ -117,23 +117,26 @@
 
   function readWhen(words, now) {
     const s = words.trim().replace(/\s+/g, " ");
-    if (/^(maybe|someday|\?)$/i.test(s)) return { day: null, every: null, maybe: true };
+    if (!s) return null;
+    if (/^(maybe|someday|\?)$/i.test(s)) return { day: null, every: null, maybe: true, inToday: false, clear: false };
+    if (/^(clear|none|no date|-)$/i.test(s)) return { day: null, every: null, maybe: false, inToday: false, clear: true };
+    if (/^(today|tod|now)$/i.test(s)) return { day: null, every: null, maybe: false, inToday: true, clear: false };
     const m = /^(.*?) ?\bevery (.+)$/i.exec(s);
     if (!m) {
       const day = readDay(s, now);
-      return day ? { day, every: null, maybe: false } : null;
+      return day ? { day, every: null, maybe: false, inToday: false, clear: false } : null;
     }
     const rule = readEvery(m[2]);
     if (!rule) return null;
     let day = now;
     if (m[1]) day = readDay(m[1], now);
     else if (rule.weekday != null && rule.weekday !== weekdayOf(now)) day = readDay(DAYS[rule.weekday], now);
-    return day ? { day, every: { n: rule.n, unit: rule.unit }, maybe: false } : null;
+    return day ? { day, every: { n: rule.n, unit: rule.unit }, maybe: false, inToday: false, clear: false } : null;
   }
 
   function readLine(line, now) {
     const words = line.trim().split(/\s+/).filter(Boolean);
-    const out = { text: "", day: null, hard: null, every: null, tags: [], maybe: false, unread: [] };
+    const out = { text: "", deadline: null, every: null, tags: [], inToday: false, maybe: false, unread: [] };
     const text = [];
     const isSign = (w) => w[0] === ">" || w[0] === "!" || w[0] === "#";
 
@@ -151,22 +154,24 @@
         for (let j = i + 1; j < words.length && run.length < 6 && !isSign(words[j]); j++) run.push(words[j]);
         let got = null;
         let took = 0;
-        let bang = false;
         for (let n = run.length; n > 0 && !got; n--) {
           let s = run.slice(0, n).join(" ");
-          bang = sign === ">" && s.endsWith("!");
-          if (bang) s = s.slice(0, -1);
-          if (sign === ">") got = readWhen(s, now);
-          else { const day = readDay(s, now); got = day ? { day } : null; }
+          if (s.endsWith("!")) s = s.slice(0, -1);
+          if (sign === "!") {
+            const day = readDay(s, now);
+            got = day ? { day, every: null, maybe: false, inToday: false, clear: false } : null;
+          } else {
+            got = readWhen(s, now);
+          }
           took = n;
         }
         if (got) {
-          if (sign === "!") out.hard = got.day;
+          if (got.inToday) { out.inToday = true; out.maybe = false; }
+          else if (got.maybe) { out.maybe = true; out.inToday = false; }
+          else if (got.clear) { out.deadline = null; out.every = null; }
           else {
-            out.day = got.day;
-            out.maybe = Boolean(got.maybe);
+            out.deadline = got.day;
             if (got.every) out.every = got.every;
-            if (bang) out.hard = got.day;
           }
           i += took - (own ? 1 : 0);
           continue;
@@ -283,40 +288,41 @@
 
   const PATIENCE = 20000;
   const IDLE = "Find or add a task…";
-  const TITLE = { edit: "Edit", due: "Due", step: "A step of" };
+  const TITLE = { edit: "Edit", due: "Deadline", step: "A step of" };
   const PLACEHOLDER = {
-    new: "A line for today, or: Book the flights >fri #work",
-    find: "words, #tags, line number, or > for commands",
+    new: "Goes to Maybe, or: Book flights >12 mar #travel",
+    find: "words, #tags, * for golden tickets, or > for commands",
     keys: "> search shortcuts & actions (Enter runs)",
     edit: "The line",
-    due: "fri, +3, 12 jan, 20260315, maybe",
+    due: "fri, +3, 12 jan, 20260315, maybe, clear",
     step: "A step",
   };
   const HINT = {
-    due: "Type the day: fri, +3, 12 jan, 20260315, mar, maybe. End with ! for a hard date.",
+    due: "Set deadline: fri, +3, 12 jan, 20260315, sat every week. Type maybe to unplan, clear to remove deadline.",
     step: "Enter adds the step and waits for the next. Esc leaves.",
     stepEdit: "Enter saves. An empty line removes the step.",
   };
 
   const COMMANDS = [
     { id: "done", group: "Decide", keys: ["d"], title: "Done / reopen / tick step", detail: "toggle focused line or step", terms: "complete finish check tick close reopen toggle" },
-    { id: "today", group: "Decide", keys: ["t"], title: "Today / still today", detail: "bring to today or reset age", terms: "fresh reset age unpark restore bubble" },
-    { id: "due", group: "Decide", keys: ["p"], title: "Set due date or maybe", detail: "day, maybe, or ! for hard date", terms: "defer postpone snooze schedule reschedule date deadline park maybe later" },
-    { id: "now", group: "Decide", keys: ["T"], title: "Pin as Now", detail: "pin focused task to top card", terms: "pin focus top star highlight current" },
-    { id: "new", group: "Write", keys: ["n"], title: "New line", detail: "add a task (Enter waits for next)", terms: "add create task insert" },
+    { id: "today", group: "Decide", keys: ["t"], title: "Pull to Today / still today", detail: "plan for Today or reset age", terms: "plan focus fresh reset age unpark restore bubble" },
+    { id: "park", group: "Decide", keys: ["M"], title: "Send back to Maybe", detail: "unplan from Today (keeps deadline)", terms: "maybe park unplan defer postpone later" },
+    { id: "due", group: "Decide", keys: ["p"], title: "Set or clear deadline", detail: "date, repeat, clear, or maybe", terms: "deadline date schedule reschedule defer postpone maybe clear" },
+    { id: "golden", group: "Decide", keys: ["T"], title: "Toggle Golden Ticket", detail: "highlight gold & float to top", terms: "golden ticket star pin priority focus top highlight" },
+    { id: "new", group: "Write", keys: ["n"], title: "New line", detail: "add to Maybe (or >today)", terms: "add create task insert" },
     { id: "step", group: "Write", keys: ["s"], title: "Add a step", detail: "checklist step on focused task", terms: "subtask checklist child item todo" },
     { id: "edit", group: "Write", keys: ["i"], title: "Edit or remove line", detail: "empty line removes", terms: "delete remove rename change update drop" },
     { id: "undo", group: "Write", keys: ["u"], title: "Undo", detail: "reverse last task change", terms: "revert back cancel" },
     { id: "redo", group: "Write", keys: ["U"], title: "Redo", detail: "reapply undone change", terms: "again forward" },
     { id: "down", group: "Move", keys: ["j", "↓"], title: "Move down", detail: "next row", terms: "next cursor" },
     { id: "up", group: "Move", keys: ["k", "↑"], title: "Move up", detail: "previous row", terms: "prev previous cursor" },
-    { id: "home", group: "Move", keys: ["g"], title: "Go to Today", detail: "jump to today or leave day view", terms: "top start today home" },
-    { id: "maybe", group: "Move", keys: ["m"], title: "Go to Maybe", detail: "jump to maybe", terms: "someday backlog later" },
+    { id: "home", group: "Move", keys: ["g"], title: "Go to Today", detail: "jump to Today or leave day view", terms: "top start today home" },
+    { id: "maybe", group: "Move", keys: ["m"], title: "Go to Maybe", detail: "jump to Maybe pool", terms: "someday backlog later" },
     { id: "back", group: "Move", keys: ["["], title: "Previous place or day", detail: "previous section or day", terms: "prev section calendar" },
     { id: "on", group: "Move", keys: ["]"], title: "Next place or day", detail: "next section or day", terms: "next section calendar" },
     { id: "open", group: "Move", keys: ["l", "→"], title: "Open steps", detail: "expand focused task's steps", terms: "expand unfold subtask checklist" },
     { id: "shut", group: "Move", keys: ["h", "←"], title: "Close steps", detail: "collapse focused task's steps", terms: "collapse fold subtask checklist" },
-    { id: "find", group: "See", keys: ["/"], title: "Find", detail: "words, #tags, or task number", terms: "search filter tag lookup" },
+    { id: "find", group: "See", keys: ["/"], title: "Find", detail: "words, #tags, * golden, or task number", terms: "search filter tag lookup golden" },
     { id: "settings", group: "See", keys: ["."], title: "Settings", detail: "dials and palette (Nord / Gruvbox)", terms: "preferences theme palette nord gruvbox dial days" },
     { id: "log", group: "See", keys: ["L"], title: "Audit log", detail: "full change history", terms: "history changes audit activity" },
   ];
@@ -324,14 +330,14 @@
   const SYNTAX_PARTS = [
     { id: "text", token: "Renew the passport", role: "task", cls: "syn-text" },
     { id: "tag", token: "#personal", role: "tag", cls: "syn-tag" },
-    { id: "due", token: ">fri", role: "due", cls: "syn-due" },
-    { id: "hard", token: "!12 mar", role: "hard date", cls: "syn-hard" },
+    { id: "hard", token: ">12 mar", role: "deadline", cls: "syn-hard" },
     { id: "every", token: "every year", role: "repeat", cls: "syn-every" },
   ];
 
   const SYNTAX_NOTES = [
     { id: "prefix", head: "PREFIX", body: "- text adds a step · x text logs done today", onlyNew: true },
-    { id: "days", head: "DAYS", body: "today · tomorrow · fri · +3 · 2w · 12 jan · 20260315 · weekend · eom · maybe" },
+    { id: "place", head: "PLACE", body: "default is Maybe · add >today to put straight into Today" },
+    { id: "days", head: "DATES", body: "today · tomorrow · fri · +3 · 2w · 12 jan · 20260315 · eom" },
     { id: "repeat", head: "REPEAT", body: "every day · every week · every 2 weeks · every fri · every month on the 15th · every year" },
   ];
 
@@ -360,17 +366,11 @@
     const d = desk();
     return {
       today: d.dataset.today,
-      until: d.dataset.until,
       life: Number(d.dataset.life || 7),
       soon: Number(d.dataset.soon || 7),
-      near: Number(d.dataset.near || 3),
-      full: Number(d.dataset.full || 7),
+      full: Number(d.dataset.full || 5),
       tags: (d.dataset.tags || "").split(/\s+/).filter(Boolean),
     };
-  }
-
-  function weekEnd() {
-    return meta().until;
   }
 
   function rows() {
@@ -741,15 +741,17 @@
   // ------------------------------------------------------------------ live search
 
   function readFind(value) {
-    const out = { words: [], tags: [] };
+    const out = { words: [], tags: [], golden: false };
     for (const w of value.toLowerCase().split(/\s+/).filter(Boolean)) {
-      if (w[0] !== "#") out.words.push(w);
+      if (w === "*" || w === "golden") out.golden = true;
+      else if (w[0] !== "#") out.words.push(w);
       else if (w.length > 1) out.tags.push(w.slice(1));
     }
     return out;
   }
 
   function matchesNode(node, ask) {
+    if (ask.golden && node.dataset.golden !== "1") return false;
     const tags = (node.dataset.tags || "").split(/\s+/).filter(Boolean);
     const num = node.dataset.num || "";
     const hay = node.dataset.search || "";
@@ -761,7 +763,7 @@
     const ask = readFind(value);
     const st = stream();
     if (!st) return 0;
-    const active = Boolean(ask.words.length || ask.tags.length);
+    const active = Boolean(ask.words.length || ask.tags.length || ask.golden);
     const sheetEl = st.querySelector(".daybook");
     if (sheetEl) sheetEl.classList.toggle("finding", active);
     let shown = 0;
@@ -793,13 +795,15 @@
   function findReading() {
     const ask = readFind(find);
     const all = meta().tags;
-    if (!ask.tags.length && !ask.words.length) {
+    if (!ask.tags.length && !ask.words.length && !ask.golden) {
       return [
-        ["Words find what a line says, # its tags, a number the line itself:", "quiet"],
+        ["Words, #tags, * for golden tickets, or a task number:", "quiet"],
+        ["* golden", "chip"],
         ...all.map((t) => ["#" + t, "chip"]),
       ];
     }
     const out = [];
+    if (ask.golden) out.push(["★ golden tickets", "chip"]);
     for (const part of ask.tags) {
       const fits = all.filter((t) => t.startsWith(part));
       out.push(fits.length ? [fits.map((t) => "#" + t).join(" or "), "chip"] : [`No tag starts with #${part}.`, "bad"]);
@@ -839,7 +843,7 @@
     ghost = null;
     if (!v) {
       return isNew
-        ? [["Enter adds the line and waits for the next.", "quiet"]]
+        ? [["Goes to Maybe. Add >today for Today, or >date for a deadline.", "quiet"]]
         : [["An empty line removes the task.", "bad"]];
     }
     if (isNew && /^-\s+\S/.test(v)) {
@@ -851,24 +855,19 @@
     }
     const logged = isNew && /^x\s+\S/i.test(v);
     const r = readLine(logged ? v.replace(/^x\s+/i, "") : v, now);
-    if (!logged && (r.day || r.hard)) ghost = r.day || r.hard;
-    const day = r.day || r.hard || now;
-    const n = diffDays(day, now);
-    const when = logged
-      ? "done today"
-      : r.maybe
-        ? "maybe"
-        : n === 0
-          ? "today"
-          : n === 1
-            ? "tomorrow"
-            : `${sayDate(day)} \u00b7 ${sayIn(day, now)}`;
-    const where = logged || r.maybe || n <= 0 ? null : day <= weekEnd() ? "later this week" : "in maybe until its week comes";
+    if (!logged && r.deadline) ghost = r.deadline;
+    const arrived = Boolean(r.deadline && r.deadline <= now);
+    const inToday = !logged && (r.inToday || arrived);
+    const placeChip = logged ? "done today" : inToday ? "today" : "maybe";
     const shownTags = r.tags.length ? r.tags : isNew ? findTagsFromQuery() : [];
+    const dlLabel = r.deadline
+      ? (diffDays(r.deadline, now) < 0
+        ? `deadline passed ${sayIn(r.deadline, now)}`
+        : `deadline ${sayDay(r.deadline, now)}`)
+      : null;
     return [
-      r.text ? [when, "chip"] : [isNew ? "A line needs some words." : "An empty line removes the task.", "bad"],
-      where ? [where, "quiet"] : null,
-      r.hard ? [`hard date ${sayDay(r.hard, now)}`, "chip red"] : null,
+      r.text ? [placeChip, "chip"] : [isNew ? "A line needs some words." : "An empty line removes the task.", "bad"],
+      dlLabel ? [dlLabel, diffDays(r.deadline, now) <= meta().soon ? "chip red" : "chip"] : null,
       r.every ? [sayEvery(r.every), "chip"] : null,
       ...shownTags.map((tag) => ["#" + tag, "chip"]),
       ...r.unread.map((u) => [`did not read ${u}`, "bad"]),
@@ -900,24 +899,14 @@
     const pos = document.activeElement === sayBox && sayBox.selectionStart != null ? sayBox.selectionStart : raw.length;
     const before = raw.slice(0, pos);
     let m;
-    if ((m = /(?:^|\s)>([^\s]*)$/.exec(before)) && !readWhen(m[1], now)) {
-      const prefix = `>${m[1]}`;
+    if ((m = /(?:^|\s)[>!]([^\s]*)$/.exec(before)) && !readWhen(m[1], now)) {
+      const prefix = `${before.slice(before.length - m[1].length - 1)}`;
       fill(
         sayLiveHints,
-        el("span", { text: "due:" }),
-        ...["today", "tomorrow", "fri", "+3", "2w", "12 jan", "weekend", "eom", "maybe"].map((d) =>
+        el("span", { text: "date / place:" }),
+        ...["today", "tomorrow", "fri", "+3", "2w", "12 jan", "eom", "maybe"].map((d) =>
           chip(`>${d}`, d, prefix)
         )
-      );
-      sayLiveHints.hidden = false;
-      return;
-    }
-    if ((m = /(?:^|\s)!([^\s]*)$/.exec(before)) && !readDay(m[1], now)) {
-      const prefix = `!${m[1]}`;
-      fill(
-        sayLiveHints,
-        el("span", { text: "hard date:" }),
-        ...["fri", "+3", "15 jan", "eom"].map((d) => chip(`!${d}`, d, prefix))
       );
       sayLiveHints.hidden = false;
       return;
@@ -958,12 +947,12 @@
       return;
     }
 
-    const r = trimmed ? readLine(isNew ? trimmed.replace(/^x\s+/i, "") : trimmed, now) : { day: null, maybe: false, hard: null, every: null, tags: [] };
+    const r = trimmed
+      ? readLine(isNew ? trimmed.replace(/^x\s+/i, "") : trimmed, now)
+      : { deadline: null, inToday: false, maybe: false, every: null, tags: [] };
     const chips = [];
-    if (!r.day && !r.maybe) {
-      chips.push(chip(">fri"), chip(">maybe"));
-    }
-    if (!r.hard) chips.push(chip("!15 jan"));
+    if (!r.inToday && !(r.deadline && r.deadline <= now)) chips.push(chip(">today"));
+    if (!r.deadline) chips.push(chip(">fri"));
     if (!r.every) chips.push(chip("every week"));
     const unusedTags = meta().tags.filter((t) => !r.tags.includes(t));
     if (unusedTags.length) {
@@ -1018,21 +1007,21 @@
   function readDue(value) {
     const now = meta().today;
     let v = value.trim();
-    const hard = v.endsWith("!");
-    if (hard) v = v.slice(0, -1).trim();
-    const when = v ? readWhen(v, now) : null;
+    if (v.endsWith("!")) v = v.slice(0, -1).trim();
+    let when = null;
+    if (/^(today|tod|now)$/i.test(v)) when = { day: now, every: null, maybe: false, clear: false };
+    else if (v) when = readWhen(v, now);
     ghost = when ? when.day : null;
     if (!v) return [[HINT.due, "quiet"]];
     if (!when) return [[`Not a day yet: ${v}`, "quiet"]];
-    if (when.maybe) return [["maybe", "chip"], ["no day. It waits there until you bring it back.", "quiet"]];
+    if (when.maybe) return [["maybe", "chip"], ["moves out of Today (keeps any deadline).", "quiet"]];
+    if (when.clear) return [["no deadline", "chip"], ["removes the deadline from this task.", "quiet"]];
     const there = Array.from(stream().querySelectorAll('[data-row][data-done="0"]'))
       .filter((r) => r.dataset.due === when.day && r.dataset.id !== mode?.taskId).length;
     return [
-      [sayLong(when.day), "chip"],
+      [`deadline ${sayLong(when.day)}`, diffDays(when.day, now) <= meta().soon ? "chip red" : "chip"],
       [sayIn(when.day, now), "quiet"],
-      when.day > weekEnd() ? ["in maybe until its week comes", "quiet"] : null,
-      [there ? `${there} already there` : "nothing there yet", "quiet"],
-      hard ? ["a hard date", "chip red"] : null,
+      [there ? `${there} already due then` : "nothing else due then", "quiet"],
       when.every ? [sayEvery(when.every), "chip"] : null,
     ].filter(Boolean);
   }
@@ -1072,8 +1061,7 @@
     const pos = document.activeElement === sayBox && sayBox.selectionStart != null ? sayBox.selectionStart : raw.length;
     const before = raw.slice(0, pos);
     let m;
-    if ((m = /(?:^|\s)>([^\s]*)$/.exec(before)) && !readWhen(m[1], now)) return { part: "due", note: "days" };
-    if ((m = /(?:^|\s)!([^\s]*)$/.exec(before)) && !readDay(m[1], now)) return { part: "hard", note: "days" };
+    if ((m = /(?:^|\s)[>!]([^\s]*)$/.exec(before)) && !readWhen(m[1], now)) return { part: "hard", note: "days" };
     if ((m = /(?:^|\s)#([\p{L}\p{N}_-]*)$/u.exec(before))) {
       const part = m[1].toLowerCase();
       if (!part || !meta().tags.some((t) => t.toLowerCase() === part)) return { part: "tag", note: null };
@@ -1116,8 +1104,8 @@
       );
     });
     const synopsis = isNew
-      ? "[x | -] <text> [#tag ...] [>day | >maybe] [!deadline] [every <rule>]"
-      : "<text> [#tag ...] [>day | >maybe] [!deadline] [every <rule>]";
+      ? "[x | -] <text> [#tag ...] [>date | >today] [every <rule>]"
+      : "<text> [#tag ...] [>date | >today] [every <rule>]";
 
     fill(
       saySyntax,
@@ -1369,8 +1357,9 @@
       if (!trimmed) return leaveBar();
       const now = meta().today;
       const clean = trimmed.endsWith("!") ? trimmed.slice(0, -1).trim() : trimmed;
-      if (!readWhen(clean, now)) {
-        return drawSay([[`Did not read \u201c${trimmed}\u201d. Try fri, +3, 12 jan, mar or maybe.`, "bad"]]);
+      const ok = /^(today|tod|now)$/i.test(clean) || Boolean(readWhen(clean, now));
+      if (!ok) {
+        return drawSay([[`Did not read \u201c${trimmed}\u201d. Try fri, +3, 12 jan, 20260315, clear or maybe.`, "bad"]]);
       }
       const taskId = mode.taskId;
       leaveBar();
@@ -1470,11 +1459,18 @@
       enqueue(`/tasks/${c.taskId}/act`, { action: "today" }, { stay: true });
     },
 
-    now() {
+    park() {
       const c = current();
       if (!c || c.isStep) return;
       if (c.isDone) return showToast("That one is done. d reopens it.");
-      enqueue(`/tasks/${c.taskId}/act`, { action: "now" }, { stay: false });
+      enqueue(`/tasks/${c.taskId}/act`, { action: "maybe" }, { stay: true });
+    },
+
+    golden() {
+      const c = current();
+      if (!c || c.isStep) return;
+      if (c.isDone) return showToast("That one is done. d reopens it.");
+      enqueue(`/tasks/${c.taskId}/act`, { action: "golden" }, { stay: false });
     },
 
     new: () => startBar("new"),
@@ -1539,10 +1535,10 @@
     j: "down", ArrowDown: "down",
     k: "up", ArrowUp: "up",
     "[": "back", "]": "on",
-    g: "home", m: "maybe",
+    g: "home", m: "maybe", M: "park",
     l: "open", ArrowRight: "open",
     h: "shut", ArrowLeft: "shut",
-    t: "today", T: "now", p: "due",
+    t: "today", T: "golden", p: "due",
     d: "done", " ": "done", r: "reopen",
     n: "new", s: "step", i: "edit", Enter: "edit",
     u: "undo", U: "redo",
