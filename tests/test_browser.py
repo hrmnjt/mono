@@ -129,15 +129,15 @@ def caught_up(page) -> None:
 # --- layout: three places, bubbled up, calendar, no tabs/footer ----------------------
 
 
-def test_one_page_shows_three_places_bubbled_up_calendar_and_no_tabs(page):
+def test_one_page_shows_two_places_bubbled_up_calendar_and_no_tabs(page):
     expect(page).to_have_url("/")
     expect(page.locator("html")).not_to_have_class("no-js")
     expect(page.locator("#today")).to_be_visible()
-    expect(page.locator("#week")).to_be_visible()
+    expect(page.locator("#week")).to_have_count(0)
     expect(page.locator("#maybe")).to_be_visible()
     expect(page.locator("#bubbled")).to_be_visible()
     expect(page.locator("#cal")).to_be_visible()
-    expect(page.locator("#today .task.first .eyebrow")).to_have_text("Now")
+    expect(page.locator("#today .task.first .eyebrow")).to_contain_text("Golden ticket")
     expect(page.locator("header.bar")).not_to_contain_text("undo")
     expect(page.locator("footer")).to_have_count(0)
     # Every task shows its short running number.
@@ -160,7 +160,7 @@ def test_j_k_brackets_g_m_and_step_folding_navigate_the_page(page):
 
     # Jump between places with ] and [.
     page.keyboard.press("]")
-    expect(page.locator("#week .row.focus")).to_have_count(1)
+    expect(page.locator("#maybe .row.focus")).to_have_count(1)
     page.keyboard.press("[")
     expect(page.locator("#today .row.focus")).to_have_count(1)
 
@@ -168,7 +168,7 @@ def test_j_k_brackets_g_m_and_step_folding_navigate_the_page(page):
 # --- the one centred bar: add (n), find (/), edit (i), due (p), step (s) -------------
 
 
-def test_n_adds_task_step_and_done_line_and_shows_live_preview(page):
+def test_n_adds_task_to_maybe_by_default_plus_today_step_and_done_with_live_preview(page):
     page.keyboard.press("n")
     box = page.locator("#say-box")
     expect(box).to_be_focused()
@@ -177,9 +177,10 @@ def test_n_adds_task_step_and_done_line_and_shows_live_preview(page):
     expect(page.locator("#say-syntax")).to_contain_text("Renew the passport")
     expect(page.locator("#say-syntax")).to_contain_text("PREFIX")
 
-    page.keyboard.type("Book ferry tickets >fri !20270312 #travel")
+    page.keyboard.type("Book ferry tickets >20270312 #travel")
     reads = page.locator("#say-reads")
-    expect(reads).to_contain_text("hard date Fri 12 Mar")
+    expect(reads).to_contain_text("maybe")
+    expect(reads).to_contain_text("deadline Fri 12 Mar")
     expect(reads).to_contain_text("#travel")
     page.keyboard.press("Enter")
     caught_up(page)
@@ -197,7 +198,7 @@ def test_n_adds_task_step_and_done_line_and_shows_live_preview(page):
     caught_up(page)
     page.keyboard.press("Escape")
 
-    expect(page.locator("#week")).to_contain_text("Book ferry tickets")
+    expect(page.locator("#maybe")).to_contain_text("Book ferry tickets")
     expect(page.locator("#today")).to_contain_text("Paid the bridge toll")
 
 
@@ -249,13 +250,13 @@ def test_i_edits_a_task_and_emptying_removes_it_with_undo(page):
     expect(syntax).to_contain_text("Renew the passport")
     expect(syntax).not_to_contain_text("PREFIX")
 
-    # Typing ` >` shows contextual due-date hints, highlights DUE in syntax, and clicking inserts.
+    # Typing ` >` shows contextual date/place hints, highlights deadline, and clicking inserts.
     box.fill("Renamed in the centred bar >")
-    expect(hints).to_contain_text("due:")
-    expect(syntax.locator(".syn-part.syn-due.match")).to_be_visible()
+    expect(hints).to_contain_text("date / place:")
+    expect(syntax.locator(".syn-part.syn-hard.match")).to_be_visible()
     hints.locator('button[data-insert=">fri"]').click()
     expect(box).to_have_value("Renamed in the centred bar >fri ")
-    expect(page.locator("#say-reads")).to_contain_text("later this week")
+    expect(page.locator("#say-reads")).to_contain_text("deadline Fri")
 
     box.fill("Renamed in the centred bar #edited")
     page.keyboard.press("Enter")
@@ -281,7 +282,7 @@ def test_i_edits_a_task_and_emptying_removes_it_with_undo(page):
     expect(page.locator("#stream")).to_contain_text(original)
 
 
-def test_p_due_and_s_step_and_T_now_and_t_still_today(page):
+def test_p_deadline_and_s_step_and_T_golden_and_t_today_and_M_maybe(page):
     row = page.locator('[data-row][data-text="Book the dentist"]')
     row.click()
     expect(row).to_have_class("row focus")
@@ -294,28 +295,36 @@ def test_p_due_and_s_step_and_T_now_and_t_still_today(page):
         "passed over"
     )
 
-    # `T` pins it as "Now" at the top of Today.
+    # `T` gives it a Golden Ticket (floats among the gold items at top of Today).
     page.locator('[data-row][data-text="Book the dentist"]').click()
     page.keyboard.press("T")
     caught_up(page)
-    expect(page.locator("#today .task.first .hero .text")).to_have_text("Book the dentist")
+    dentist_li = page.locator('li.task[data-golden="1"]', has_text="Book the dentist")
+    expect(dentist_li).to_be_visible()
 
     # `s` adds a step to it.
+    dentist_li.locator("[data-row]").click()
     page.keyboard.press("s")
     page.keyboard.type("Find insurance card")
     page.keyboard.press("Enter")
     caught_up(page)
     page.keyboard.press("Escape")
-    expect(page.locator("#today .task.first .steps")).to_contain_text("Find insurance card")
+    expect(dentist_li.locator(".steps")).to_contain_text("Find insurance card")
 
-    # `p` moves it to Friday (Later this week).
-    page.locator("#today .task.first .hero").click()
+    # `p` sets its deadline to Friday, and `M` sends it back to Maybe (keeping the deadline!).
+    dentist_li.locator("[data-row]").click()
     page.keyboard.press("p")
     page.keyboard.type("fri")
     expect(page.locator("#say-reads")).to_contain_text("Friday")
     page.keyboard.press("Enter")
     caught_up(page)
-    expect(page.locator("#week")).to_contain_text("Book the dentist")
+    page.locator('[data-row][data-text="Book the dentist"]').click()
+    page.keyboard.press("M")
+    caught_up(page)
+    expect(page.locator("#maybe")).to_contain_text("Book the dentist")
+    expect(page.locator('#maybe [data-row][data-text="Book the dentist"]')).to_contain_text(
+        "deadline"
+    )
 
 
 # --- command palette (`>` / `?`) & settings dialog ----------------------------------
@@ -331,7 +340,7 @@ def test_command_palette_searches_shortcuts_and_runs_on_enter(page):
     expect(panel).to_be_visible()
     expect(box).to_have_value(">")
     expect(page.locator("#say-syntax")).to_be_hidden()
-    expect(panel.locator('[data-cmd="now"]')).to_be_visible()
+    expect(panel.locator('[data-cmd="golden"]')).to_be_visible()
 
     # Typing a keyword filters shortcuts and highlights the top match.
     page.keyboard.type("deadline")
@@ -472,4 +481,4 @@ def test_without_the_script_forms_still_work(new_page):
     p.locator("#say-box").fill("Added without script #plain")
     p.locator("#say-form button[type=submit]").click()
     expect(p).to_have_url("/")
-    expect(p.locator("#today")).to_contain_text("Added without script")
+    expect(p.locator("#maybe")).to_contain_text("Added without script")

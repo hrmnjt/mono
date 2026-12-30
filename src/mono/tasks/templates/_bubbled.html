@@ -4,13 +4,13 @@
   <p class="quiet-note">{% if query %}Nothing among what is showing.{% else %}Nothing is pressing.{% endif %}</p>
   {% else %}
   {% for title, items in bubbles %}
-  {% set kind = 'hard' if title == 'Hard dates' else ('leaving' if title == 'Leaving for maybe' else ('gone' if title == 'Went to maybe by itself' else 'came')) %}
+  {% set kind = 'hard' if title == 'Deadlines' else ('leaving' if title == 'Leaving for maybe' else ('gone' if title == 'Went to maybe by itself' else 'came')) %}
   <section class="up-group" data-kind="{{ kind }}">
     <h3><span class="dot" aria-hidden="true"></span>{{ title }}</h3>
     <ul>
       {% for item in items %}
       <li>
-        <button class="up-item" type="button" data-jump="t:{{ item.task.id }}" data-tags="{{ item.task.tags|join(' ') }}" data-num="{{ item.task.num }}" data-search="{{ item.task.text|lower }} {{ item.task.steps|map(attribute='text')|join(' ')|lower }}">
+        <button class="up-item" type="button" data-jump="t:{{ item.task.id }}" data-tags="{{ item.task.tags|join(' ') }}" data-golden="{{ '1' if item.task.golden else '0' }}" data-num="{{ item.task.num }}" data-search="{{ item.task.text|lower }} {{ item.task.steps|map(attribute='text')|join(' ')|lower }}">
           <b>{{ item.says }}</b>
           <span><em class="bnum">{{ item.task.num }}</em> {{ item.task.text }}</span>
         </button>

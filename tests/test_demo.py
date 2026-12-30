@@ -16,7 +16,9 @@ from tests.conftest import TODAY
 
 def tasks(home: Path) -> list[tuple]:
     with db.session(home) as conn:
-        rows = conn.execute("SELECT text, status, do_on, tags FROM tasks ORDER BY rowid")
+        rows = conn.execute(
+            "SELECT text, status, in_today, deadline, golden, tags FROM tasks ORDER BY rowid"
+        )
         return [tuple(row) for row in rows]
 
 
@@ -61,11 +63,11 @@ def test_every_marker_is_planted_where_real_data_would_be(demo):
 def test_every_place_and_bubbled_up_group_has_something_in_it(demo, run):
     with db.session(demo) as conn:
         found = store.places(conn, TODAY)
-        assert all(found[name] for name in ("today", "done_today", "week", "maybe"))
+        assert all(found[name] for name in ("today", "done_today", "maybe"))
         assert {task.status for task in store.closed(conn, TODAY)} == {"done", "dropped"}
         bubbles = dict(view.bubbled_up(conn, TODAY))
         assert set(bubbles) == {
-            "Hard dates",
+            "Deadlines",
             "Leaving for maybe",
             "Went to maybe by itself",
             "Came up today",

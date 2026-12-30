@@ -21,15 +21,10 @@
     {% if not total_shown %}
     <p class="quiet-note">Nothing on this day.</p>
     {% endif %}
-    {% if day_rows.open %}
+    {% if day_rows.deadlines %}
+    <h3 class="subhead">Deadlines on this day</h3>
     <ol class="rows">
-      {% for row in day_rows.open %}{% set hero = false %}{% include "_task.html" %}{% endfor %}
-    </ol>
-    {% endif %}
-    {% if day_rows.hard %}
-    <h3 class="subhead">Hard dates on this day</h3>
-    <ol class="rows">
-      {% for row in day_rows.hard %}{% set hero = false %}{% include "_task.html" %}{% endfor %}
+      {% for row in day_rows.deadlines %}{% set hero = false %}{% include "_task.html" %}{% endfor %}
     </ol>
     {% endif %}
     {% if day_rows.done %}
@@ -43,13 +38,12 @@
 
   {% set open_count = sections.today|length %}
   {% set done_count = sections.done_today|length %}
-  {% set all_today = open_count + done_count %}
   {% set much = open_count > settings.full %}
   <section class="place place-today" id="today">
     <h2 class="dayhead">
       <span class="d">Today</span>
       <span class="rel">{{ today|say_long }}</span>
-      <span class="n{% if much %} much{% endif %}">{% if much %}{{ open_count }} open is a lot for one day{% elif all_today %}{{ done_count }} of {{ all_today }} done{% endif %}</span>
+      <span class="n{% if much %} much{% endif %}">{{ open_count }} / {{ settings.full }}{% if much %} · over focus{% endif %}{% if done_count %} · {{ done_count }} done{% endif %}</span>
     </h2>
     {% if sections.today %}
     <ol class="rows">
@@ -59,7 +53,7 @@
       {% endfor %}
     </ol>
     {% else %}
-    <p class="clear">{% if query %}Nothing for today fits.{% else %}Nothing left for today.{% endif %}</p>
+    <p class="clear">{% if query %}Nothing in Today fits.{% else %}Nothing in Today yet. Press <kbd class="kbd">t</kbd> on a task in Maybe to plan your day.{% endif %}</p>
     {% endif %}
     {% if sections.done_today %}
     <h3 class="subhead">Done today</h3>
@@ -72,28 +66,11 @@
     {% endif %}
   </section>
 
-  {% if not query or sections.week %}
-  <section class="place week" id="week">
-    <h3 class="dayhead">
-      <span class="d">Later this week</span>
-      <span class="rel">{% if until == today %}the week starts over tomorrow{% else %}until {{ until|say_long }}{% endif %}</span>
-      <span class="n">{% if sections.week %}{{ sections.week|length|plural('line') }}{% endif %}</span>
-    </h3>
-    {% if sections.week %}
-    <ol class="rows">
-      {% for row in sections.week %}{% set hero = false %}{% include "_task.html" %}{% endfor %}
-    </ol>
-    {% else %}
-    <p class="quiet-note">Nothing for the rest of the week.</p>
-    {% endif %}
-  </section>
-  {% endif %}
-
   {% if not query or sections.maybe %}
   <section class="place maybe" id="maybe">
     <h3 class="dayhead">
       <span class="d">Maybe</span>
-      <span class="rel">everything else · passed over for {{ settings.life|plural('day') }} comes here</span>
+      <span class="rel">everything else · <kbd class="kbd">t</kbd> pulls into Today · <kbd class="kbd">T</kbd> golden ticket</span>
       <span class="n">{% if sections.maybe %}{{ sections.maybe|length|plural('line') }}{% endif %}</span>
     </h3>
     {% if sections.maybe %}

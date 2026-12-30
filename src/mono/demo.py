@@ -1,4 +1,4 @@
-"""`mono demo DIR`: an invented data home for the one-page, three-places app.
+"""`mono demo DIR`: an invented data home for Today, Maybe, deadlines, and Golden Tickets.
 
 Seeded: the same seed on the same day makes the same tasks. Nothing in this file
 comes from anyone's real tasks.
@@ -96,38 +96,32 @@ class Demo:
         self,
         text: str,
         tags: tuple[str, ...] = (),
-        on: date | None = None,
-        parked: bool = True,
-        parked_by: str | None = "itself",
-        parked_on: date | None = None,
+        left_on: date | None = None,
     ) -> None:
         """A task in the bulk-imported backlog. Defaults calmly to Maybe."""
-        extra: dict = {
-            "do_on": None if parked else on,
-            "parked": parked,
-            "tags": list(tags),
-            "source": IMPORT,
-            "touched_on": on or self.day(-10),
-        }
-        if parked:
-            extra["parked_by"] = parked_by
-            extra["parked_on"] = parked_on or self.day(-10)
-        self.backlog.append(store.fields(text, **extra))
+        self.backlog.append(
+            store.fields(
+                text,
+                in_today=False,
+                tags=list(tags),
+                source=IMPORT,
+                left_on=left_on,
+                touched_on=left_on or self.day(-10),
+            )
+        )
 
     def task(
         self,
         text: str,
         tags: tuple[str, ...] = (),
-        on: date | None = None,
         *,
+        in_today: bool = False,
         deadline: date | None = None,
         repeat: str | None = None,
         steps: tuple[str, ...] = (),
         touched: date | None = None,
-        pinned: bool = False,
-        parked: bool = False,
-        parked_by: str | None = None,
-        parked_on: date | None = None,
+        golden: bool = False,
+        left_on: date | None = None,
         done_on: date | None = None,
         then: str | None = None,
     ) -> None:
@@ -135,15 +129,13 @@ class Demo:
             {
                 "text": text,
                 "tags": tags,
-                "on": on,
+                "in_today": in_today,
                 "deadline": deadline,
                 "repeat": repeat,
                 "steps": steps,
                 "touched": touched,
-                "pinned": pinned,
-                "parked": parked,
-                "parked_by": parked_by,
-                "parked_on": parked_on,
+                "golden": golden,
+                "left_on": left_on,
                 "done_on": done_on,
                 "then": then,
             }
@@ -153,13 +145,13 @@ class Demo:
 # --- the cases: every shape the pages have to cope with ------------------------------
 
 
-def pinned_now_with_steps(demo: Demo) -> None:
-    """The pinned 'Now' task at the top of Today with ticked and unticked steps."""
+def golden_tickets_and_steps(demo: Demo) -> None:
+    """Golden Tickets at the top of Today (with steps) and at the top of Maybe."""
     demo.task(
         f"Write the Q1 plan for the {MARK_TEXT} team",
         ("work",),
-        demo.today,
-        pinned=True,
+        in_today=True,
+        golden=True,
         steps=(
             "+ Pull last quarter’s numbers",
             f"+ List what slipped ({MARK_STEP})",
@@ -168,114 +160,106 @@ def pinned_now_with_steps(demo: Demo) -> None:
             "Send it to Odile for a read",
         ),
     )
+    demo.task(
+        "Prepare the slides for the design review",
+        ("work",),
+        deadline=demo.day(2),
+        golden=True,
+        steps=("+ Outline", "Screenshots of the new flow", "A dry run with Tobias"),
+    )
 
 
 def aged_and_leaving_for_maybe(demo: Demo) -> None:
-    """Passed over for 6 days (leaving tomorrow), 5 days, and 3 days."""
-    demo.task("Book the dentist", ("personal",), demo.day(-6), touched=demo.day(-6))
+    """Tasks pulled into Today that have been passed over for 6, 5, and 3 days."""
+    demo.task("Book the dentist", ("personal",), in_today=True, touched=demo.day(-6))
     demo.task(
         "Send the signed lease back to the agency",
         ("personal",),
-        demo.day(-5),
+        in_today=True,
         touched=demo.day(-5),
     )
     demo.task(
         "Read Imogen’s draft of the onboarding guide",
         ("work",),
-        demo.day(-3),
+        in_today=True,
         touched=demo.day(-3),
     )
 
 
-def hard_dates_near_and_passed(demo: Demo) -> None:
-    """A near hard date that rises in Today, an upcoming one, and one that passed."""
-    demo.task(
-        "Cancel the gym trial before it bills",
-        ("personal", "money"),
-        demo.day(-4),
-        deadline=demo.day(2),
-        touched=demo.day(-4),
-    )
+def deadlines_overdue_today_and_upcoming(demo: Demo) -> None:
+    """An overdue deadline (in Today), a near deadline pulled in, and upcoming ones in Maybe."""
     demo.task(
         "Prepare the board pack",
         ("work",),
-        demo.day(-2),
         deadline=demo.day(-1),
+        touched=demo.day(-2),
+    )
+    demo.task(
+        "Cancel the gym trial before it bills",
+        ("personal", "money"),
+        in_today=True,
+        deadline=demo.day(2),
         touched=demo.day(-2),
     )
     demo.task(
         "Claim the conference tickets on expenses",
         ("work", "money"),
-        demo.day(2),
         deadline=demo.day(3),
     )
-    demo.task("Renew the car insurance", ("personal", "money"), demo.day(3), deadline=demo.day(3))
-    demo.task(
-        "Pay the quarterly tax estimate", ("personal", "money"), demo.day(7), deadline=demo.day(7)
-    )
+    demo.task("Renew the car insurance", ("personal", "money"), deadline=demo.day(3))
+    demo.task("Pay the quarterly tax estimate", ("personal", "money"), deadline=demo.day(7))
 
 
 def came_up_today_and_steps(demo: Demo) -> None:
-    """A task whose scheduled day arrived today, and one with collapsible steps."""
+    """A repeating deadline arriving today, and a Today task with collapsible steps."""
     demo.task(
         "Water the balcony plants",
         ("personal",),
-        demo.today,
+        deadline=demo.today,
         repeat="every week",
         touched=demo.day(-7),
     )
     demo.task(
         "Fix the checkout test that fails one run in ten",
         ("work",),
-        demo.today,
+        in_today=True,
         steps=("Make it fail on my machine", "Find the commit that started it"),
     )
 
 
-def later_this_week_and_beyond(demo: Demo) -> None:
-    """Tasks for later this week and tasks dated past this week (waiting in Maybe)."""
-    demo.task("Call the bank about the card limit", ("personal",), demo.day(1))
+def future_deadlines_in_maybe(demo: Demo) -> None:
+    """Future-dated tasks waiting calmly in Maybe until pulled in or their deadline arrives."""
+    demo.task("Call the bank about the card limit", ("personal",), deadline=demo.day(1))
+    demo.task("Reply to the landlord about the boiler", ("personal",), deadline=demo.day(1))
     demo.task(
-        "Prepare the slides for the design review",
-        ("work",),
-        demo.day(1),
-        steps=("+ Outline", "Screenshots of the new flow", "A dry run with Tobias"),
+        "One-to-one with Tobias: bring the hiring plan", ("work", "hiring"), deadline=demo.day(4)
     )
-    demo.task("Reply to the landlord about the boiler", ("personal",), demo.day(1))
-    demo.task("One-to-one with Tobias: bring the hiring plan", ("work", "hiring"), demo.day(4))
-    demo.task("Book flights for the March offsite", ("work",), demo.day(12))
-    demo.task("Get passport photos taken", ("personal",), demo.day(18))
-    demo.task("Renew the domain name", ("work",), demo.day(45), deadline=demo.day(45))
+    demo.task("Book flights for the March offsite", ("work",), deadline=demo.day(12))
+    demo.task("Get passport photos taken", ("personal",), deadline=demo.day(18))
+    demo.task("Renew the domain name", ("work",), deadline=demo.day(45))
 
 
 def repeats_with_a_finished_occurrence(demo: Demo) -> None:
     """Each repeat rule mono knows: one finished occurrence and the open successor."""
     for text, tags, rule in REPEATS:
-        demo.task(text, tags, demo.day(-1), repeat=rule, then="done")
+        demo.task(text, tags, deadline=demo.day(-1), repeat=rule, then="done")
 
 
-def maybe_by_itself_and_by_hand(demo: Demo) -> None:
-    """Tasks in Maybe: one drifted today, one drifted earlier, and one parked by hand."""
+def maybe_by_itself_and_undated(demo: Demo) -> None:
+    """Tasks in Maybe: one drifted today, one drifted earlier, and undated ideas."""
     demo.task(
         "Sort the photo backlog",
         ("personal", MARK_TAG),
-        parked=True,
-        parked_by="itself",
-        parked_on=demo.today,
+        left_on=demo.today,
     )
     demo.task(
         "Decide on the standing desk",
         ("personal",),
-        parked=True,
-        parked_by="itself",
-        parked_on=demo.day(-9),
+        left_on=demo.day(-9),
     )
     demo.task(
         "Learn window functions well enough to stop looking them up",
         ("work",),
-        parked=True,
-        parked_by="hand",
-        parked_on=demo.day(-20),
     )
 
 
@@ -317,13 +301,13 @@ def links_and_duplicates_in_backlog(demo: Demo) -> None:
 
 
 CASES: tuple[Callable[[Demo], None], ...] = (
-    pinned_now_with_steps,
+    golden_tickets_and_steps,
     aged_and_leaving_for_maybe,
-    hard_dates_near_and_passed,
+    deadlines_overdue_today_and_upcoming,
     came_up_today_and_steps,
-    later_this_week_and_beyond,
+    future_deadlines_in_maybe,
     repeats_with_a_finished_occurrence,
-    maybe_by_itself_and_by_hand,
+    maybe_by_itself_and_undated,
     done_today_and_earlier_days,
     links_and_duplicates_in_backlog,
 )
@@ -339,10 +323,7 @@ def backlog(rng: random.Random, today: date) -> list[dict]:
         found.append(
             store.fields(
                 text,
-                do_on=None,
-                parked=True,
-                parked_by="itself",
-                parked_on=today - timedelta(days=ago),
+                in_today=False,
                 touched_on=today - timedelta(days=ago),
                 tags=list(tags),
                 source=IMPORT,
@@ -382,8 +363,8 @@ def build(
                 store.write(conn, [(store.new_id(), "create", new) for new in brought], IMPORT)
 
             for spec in demo.tasks:
-                on = spec["on"]
-                rule = repeats.parse(spec["repeat"], on or today) if spec["repeat"] else None
+                dl = spec["deadline"]
+                rule = repeats.parse(spec["repeat"], dl or today) if spec["repeat"] else None
                 steps = _steps(*spec["steps"]) if spec["steps"] else []
                 if spec["done_on"] is not None:
                     d = spec["done_on"]
@@ -391,7 +372,6 @@ def build(
                     f = store.fields(
                         spec["text"],
                         status="done",
-                        do_on=d,
                         closed_on=d,
                         touched_on=d,
                         tags=list(spec["tags"]),
@@ -400,14 +380,14 @@ def build(
                     store.write(conn, [(tid, "create", f)], CLI)
                     continue
 
-                if spec["parked"]:
+                if spec["left_on"] is not None:
                     tid = store.new_id()
                     f = store.fields(
                         spec["text"],
-                        parked=True,
-                        parked_by=spec["parked_by"] or "hand",
-                        parked_on=spec["parked_on"] or today,
-                        touched_on=spec["parked_on"] or today,
+                        in_today=False,
+                        deadline=dl,
+                        left_on=spec["left_on"],
+                        touched_on=spec["left_on"],
                         tags=list(spec["tags"]),
                         steps=steps,
                     )
@@ -418,13 +398,13 @@ def build(
                     conn,
                     spec["text"],
                     CLI,
-                    do_on=on,
-                    deadline=spec["deadline"],
+                    in_today=spec["in_today"],
+                    deadline=dl,
                     tags=spec["tags"],
                     repeat_rule=rule,
                     steps=steps,
-                    touched_on=spec["touched"] or on or today,
-                    pinned=spec["pinned"],
+                    touched_on=spec["touched"] or today,
+                    golden=spec["golden"],
                 )
                 if spec["then"]:
                     store.act(conn, tid, spec["then"], CLI)

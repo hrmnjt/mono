@@ -1,4 +1,4 @@
-"""The web routes for mono: one page with three places, plus the Audit log page.
+"""The web routes for mono: one page with Today and Maybe, plus the Audit log page.
 
 Every write is a form POST. Plain HTML forms get a 303 redirect; the page script
 asks for `Prefer: return=minimal` (204) while more writes are queued, or
@@ -96,32 +96,28 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         if pick is not None:
             raw_day = store.day_view(conn, pick, today, query)
             day_rows = {
-                "open": store.rows_for(conn, raw_day["open"], today),
-                "hard": store.rows_for(conn, raw_day["hard"], today),
+                "deadlines": store.rows_for(conn, raw_day["deadlines"], today),
                 "done": store.rows_for(conn, raw_day["done"], today),
             }
             sections = None
-            total_shown = len(day_rows["open"]) + len(day_rows["hard"]) + len(day_rows["done"])
+            total_shown = len(day_rows["deadlines"]) + len(day_rows["done"])
         else:
             raw = store.places(conn, today, query)
             sections = {
                 "today": store.rows_for(conn, raw["today"], today),
                 "done_today": store.rows_for(conn, raw["done_today"], today),
-                "week": store.rows_for(conn, raw["week"], today),
                 "maybe": store.rows_for(conn, raw["maybe"], today),
                 "past": store.rows_for(conn, raw["past"], today),
             }
             day_rows = None
             total_shown = sum(len(v) for v in sections.values())
 
-        until = store.week_end(today)
         bubbles = view.bubbled_up(conn, today, query)
         cal = view.calendar_data(conn, today, span=span, pick=pick, query=query)
         messages = said()
         return {
             "today": today,
             "today_iso": today.isoformat(),
-            "until": until,
             "pick": pick,
             "pick_iso": pick.isoformat() if pick else "",
             "span": span,
@@ -256,21 +252,20 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 )
                 task = store.get(conn, task_id)
                 today = clock.today()
-                until = store.week_end(today)
                 if kind == "step":
                     say(f"Step added to {task.num} · {text}", can_undo=True)
                 elif kind == "done":
                     say(f"Logged as done · {task.num} {text}", can_undo=True)
-                elif task.parked or task.do_on is None:
-                    say(f"Added to maybe · {task.num} {text}", can_undo=True)
-                elif task.do_on == today:
+                elif store.is_up(task, today):
                     say(f"Added to today · {task.num} {text}", can_undo=True)
-                else:
-                    extra = ", in maybe until its week comes" if task.do_on > until else ""
+                elif task.deadline is not None:
                     say(
-                        f"Added for {lines.say_day(task.do_on, today)}{extra} · {task.num} {text}",
+                        f"Added to maybe (deadline {lines.say_day(task.deadline, today)})"
+                        f" · {task.num} {text}",
                         can_undo=True,
                     )
+                else:
+                    say(f"Added to maybe · {task.num} {text}", can_undo=True)
         except SafeError as exc:
             say(exc.safe())
         return reply(request, form)
@@ -286,18 +281,19 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 if action == "due" and form.get("when"):
                     result = store.due_text(conn, task_id, str(form.get("when", "")), WEB)
                     if result == "maybe":
-                        say(f"Maybe · {was.text}", can_undo=True)
-                    else:
-                        d = date.fromisoformat(result)
-                        until = store.week_end(today)
-                        if d == today:
-                            say(f"Today · {was.text}", can_undo=True)
-                        else:
-                            extra = ", in maybe until its week comes" if d > until else ""
+                        now_task = store.get(conn, task_id)
+                        if store.has_arrived_deadline(now_task, today):
                             say(
-                                f"Due {lines.say_day(d, today)}{extra} · {was.text}",
+                                f"Still in Today (deadline is here) · {was.text}",
                                 can_undo=True,
                             )
+                        else:
+                            say(f"Maybe · {was.text}", can_undo=True)
+                    elif result == "clear":
+                        say(f"Deadline cleared · {was.text}", can_undo=True)
+                    else:
+                        d = date.fromisoformat(result)
+                        say(f"Deadline {lines.say_day(d, today)} · {was.text}", can_undo=True)
                 elif action == "done" and was.status in ("done", "dropped"):
                     store.act(conn, task_id, "reopen", WEB)
                     say(f"Reopened · {was.text}", can_undo=True)
@@ -314,10 +310,19 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                     elif action == "today":
                         label = "Still today" if store.is_up(was, today) else "Today"
                         say(f"{label} · {was.text}", can_undo=True)
-                    elif action == "now":
-                        say(f"Now · {was.text}", can_undo=True)
-                    elif action == "park":
-                        say(f"Maybe · {was.text}", can_undo=True)
+                    elif action in ("golden", "now"):
+                        now_task = store.get(conn, task_id)
+                        label = "Golden ticket" if now_task.golden else "Removed golden ticket"
+                        say(f"{label} · {was.text}", can_undo=True)
+                    elif action in ("park", "maybe"):
+                        now_task = store.get(conn, task_id)
+                        if store.has_arrived_deadline(now_task, today):
+                            say(
+                                f"Still in Today (deadline is here) · {was.text}",
+                                can_undo=True,
+                            )
+                        else:
+                            say(f"Maybe · {was.text}", can_undo=True)
                     elif action == "reopen":
                         alone = ""
                         if was.repeat and not store.get(conn, task_id).repeat:
@@ -329,7 +334,7 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                     elif action in ("due", "pick"):
                         d = _day(form.get("on"))
                         say(
-                            f"Due {lines.say_day(d, today)} · {was.text}"
+                            f"Deadline {lines.say_day(d, today)} · {was.text}"
                             if d
                             else f"Moved · {was.text}",
                             can_undo=True,

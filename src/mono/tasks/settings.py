@@ -27,6 +27,13 @@ class Setting:
 
 SETTINGS: tuple[Setting, ...] = (
     Setting(
+        "full",
+        "Today's focus",
+        5,
+        unit="open lines",
+        stops=(3, 5, 7, 10),
+    ),
+    Setting(
         "life",
         "Leaves for maybe",
         7,
@@ -36,26 +43,11 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     Setting(
         "soon",
-        "Hard date on the left",
+        "Deadlines on the left",
         7,
         unit="days before",
         short_unit="d",
         stops=(3, 7, 14, 30),
-    ),
-    Setting(
-        "near",
-        "Hard date rises to Today",
-        3,
-        unit="days before",
-        short_unit="d",
-        stops=(1, 3, 5, 7),
-    ),
-    Setting(
-        "full",
-        "Today feels full past",
-        7,
-        unit="open lines",
-        stops=(5, 7, 10, 15),
     ),
     Setting(
         "palette",

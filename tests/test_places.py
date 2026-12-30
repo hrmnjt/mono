@@ -1,7 +1,6 @@
-"""Three places, Saturday week rollover, ageing, drift, steps, one-line parser, and settings."""
+"""Two places (Today & Maybe), 1 deadline, Golden Tickets, ageing, drift, steps, and settings."""
 
 import random
-import sqlite3
 from datetime import date, timedelta
 
 import pytest
@@ -25,21 +24,20 @@ def make(conn, text="A task", status="open", **given) -> str:
     return task_id
 
 
-# --- three places & Saturday rollover ------------------------------------------------
+# --- two places (Today & Maybe) and arriving deadlines -------------------------------
 
 
 def test_every_open_task_is_in_exactly_one_place(conn):
     rng = random.Random(12)
     for n in range(60):
-        parked = rng.random() < 0.2
-        do_on = None
-        if not parked and rng.random() < 0.75:
-            do_on = TODAY + timedelta(days=rng.randint(-40, 40))
+        in_today = rng.random() < 0.3
+        deadline = TODAY + timedelta(days=rng.randint(-10, 40)) if rng.random() < 0.5 else None
         make(
             conn,
             f"Task {n}",
-            do_on=do_on,
-            parked=parked,
+            in_today=in_today,
+            deadline=deadline,
+            golden=rng.random() < 0.15,
             status=rng.choice(["open", "open", "open", "done", "dropped"]),
         )
     all_t = store.all_tasks(conn)
@@ -50,41 +48,35 @@ def test_every_open_task_is_in_exactly_one_place(conn):
     assert set(placed) == still_open
 
 
-def test_the_week_turns_over_on_saturday(conn):
-    # TODAY is Monday 2026-12-21. Week starts on Saturday (store.WEEK_STARTS = 6):
-    # this week runs Saturday 19 Dec .. Friday 25 Dec.
-    # Friday 25 Dec -> Later this week; Saturday 26 Dec -> Maybe until Saturday arrives.
-    fri = make(conn, "Friday task", do_on=date(2026, 12, 25))
-    sat = make(conn, "Saturday task", do_on=date(2026, 12, 26))
-    next_fri = make(conn, "Next Friday task", do_on=date(2027, 1, 1))
-    next_sat = make(conn, "Next Saturday task", do_on=date(2027, 1, 2))
+def test_new_tasks_land_in_maybe_and_arriving_deadlines_enter_today_automatically(conn):
+    # Plain new task lands in Maybe.
+    plain = store.add(conn, "Learn to sail", CLI)
+    assert store.place_of(store.get(conn, plain), TODAY) == "maybe"
 
-    # On Monday 21 Dec:
-    assert store.week_end(date(2026, 12, 21)) == date(2026, 12, 25)
-    p = store.places(conn, date(2026, 12, 21))
-    assert [t.id for t in p["week"]] == [fri]
-    assert [t.id for t in p["maybe"]] == [sat, next_fri, next_sat]
+    # Explicit Today task sits in Today.
+    planned = store.add(conn, "Call the dentist", CLI, in_today=True)
+    assert store.place_of(store.get(conn, planned), TODAY) == "today"
 
-    # On Friday 25 Dec: Friday is Today, Saturday is still Maybe.
-    assert store.week_end(date(2026, 12, 25)) == date(2026, 12, 25)
-    p_fri = store.places(conn, date(2026, 12, 25))
-    assert [t.id for t in p_fri["today"]] == [fri]
-    assert p_fri["week"] == []
-    assert [t.id for t in p_fri["maybe"]] == [sat, next_fri, next_sat]
+    # Future deadline sits in Maybe until its day arrives, then enters Today automatically.
+    fri = store.add(conn, "Submit report", CLI, deadline=date(2026, 12, 25))
+    assert store.place_of(store.get(conn, fri), date(2026, 12, 21)) == "maybe"
+    assert store.place_of(store.get(conn, fri), date(2026, 12, 25)) == "today"
+    assert store.place_of(store.get(conn, fri), date(2026, 12, 26)) == "today"
 
-    # On Saturday 26 Dec: week turns over! Saturday is Today, Next Friday rolls into week.
-    assert store.week_end(date(2026, 12, 26)) == date(2027, 1, 1)
-    p_sat = store.places(conn, date(2026, 12, 26))
-    assert {t.id for t in p_sat["today"]} == {fri, sat}
-    assert [t.id for t in p_sat["week"]] == [next_fri]
-    assert [t.id for t in p_sat["maybe"]] == [next_sat]
+    # Sending a future-dated Today task back to Maybe preserves its deadline.
+    store.act(conn, fri, "today", CLI)
+    assert store.place_of(store.get(conn, fri), TODAY) == "today"
+    store.act(conn, fri, "maybe", CLI)
+    back = store.get(conn, fri)
+    assert (back.in_today, back.deadline) == (False, date(2026, 12, 25))
+    assert store.place_of(back, TODAY) == "maybe"
 
 
 # --- ageing, seen_days, drift, and undo after drift ----------------------------------
 
 
 def test_ageing_counts_only_days_mono_was_opened_and_never_counts_twice(conn):
-    t = store.add(conn, "Call the dentist", CLI, do_on=TODAY)
+    t = store.add(conn, "Call the dentist", CLI, in_today=True)
     # Open mono 5 times on TODAY (reloads / multiple tabs): still 1 seen day, age 0.
     for _ in range(5):
         store.open_day(conn, TODAY)
@@ -96,13 +88,18 @@ def test_ageing_counts_only_days_mono_was_opened_and_never_counts_twice(conn):
     store.open_day(conn, day_back)
     assert store.seen_days(conn) == (TODAY, day_back)
     assert store.age(store.get(conn, t), day_back, store.seen_days(conn)) == 1
-    assert store.get(conn, t).parked is False
+    assert store.get(conn, t).in_today is True
 
 
-def test_task_drifts_to_maybe_after_life_seen_days_unless_hard_date_or_touched(conn, monkeypatch):
-    plain = store.add(conn, "Sort the photos", CLI, do_on=TODAY)
-    hard = store.add(conn, "Renew passport", CLI, do_on=TODAY, deadline=TODAY + timedelta(days=20))
-    touched = store.add(conn, "Clean desk", CLI, do_on=TODAY)
+def test_task_drifts_to_maybe_after_life_seen_days_unless_deadline_arrived_or_touched(
+    conn, monkeypatch
+):
+    plain = store.add(conn, "Sort the photos", CLI, in_today=True)
+    arrived = store.add(conn, "Renew passport", CLI, deadline=TODAY)
+    future_dl = store.add(
+        conn, "Start tax prep", CLI, in_today=True, deadline=TODAY + timedelta(days=30)
+    )
+    touched = store.add(conn, "Clean desk", CLI, in_today=True)
 
     store.open_day(conn, TODAY)
     for k in range(1, 7):
@@ -116,23 +113,26 @@ def test_task_drifts_to_maybe_after_life_seen_days_unless_hard_date_or_touched(c
 
     # After 6 seen days since TODAY, plain is aged 6 and still in Today.
     assert store.age(store.get(conn, plain), TODAY + timedelta(days=6), store.seen_days(conn)) == 6
-    assert not store.get(conn, plain).parked
+    assert store.get(conn, plain).in_today is True
 
-    # On the 7th seen day: plain drifts to Maybe; hard stays; touched (aged 3) stays.
+    # On the 7th seen day: plain and future_dl drift to Maybe (future_dl keeps its deadline!);
+    # arrived deadline stays in Today; touched (aged 3) stays in Today.
     day7 = TODAY + timedelta(days=7)
     monkeypatch.setattr(clock, "today", lambda: day7)
     drifted = store.open_day(conn, day7)
-    assert drifted == [plain]
+    assert set(drifted) == {plain, future_dl}
     p = store.get(conn, plain)
-    assert (p.parked, p.do_on, p.parked_by, p.parked_on) == (True, None, "itself", day7)
-    assert not store.get(conn, hard).parked
-    assert not store.get(conn, touched).parked
+    assert (p.in_today, p.left_on) == (False, day7)
+    fd = store.get(conn, future_dl)
+    assert (fd.in_today, fd.deadline, fd.left_on) == (False, TODAY + timedelta(days=30), day7)
+    assert store.place_of(store.get(conn, arrived), day7) == "today"
+    assert store.get(conn, touched).in_today is True
     assert store.replay(conn) == store.snapshot(conn)
 
 
 def test_undo_skips_automatic_drift_and_undoes_owners_last_action(conn, monkeypatch):
-    drifter = store.add(conn, "Old task", CLI, do_on=TODAY)
-    mine = store.add(conn, "My recent task", CLI, do_on=TODAY)
+    drifter = store.add(conn, "Old task", CLI, in_today=True)
+    mine = store.add(conn, "My recent task", CLI, in_today=True)
     store.open_day(conn, TODAY)
 
     # User completes `mine` on day 6.
@@ -147,22 +147,22 @@ def test_undo_skips_automatic_drift_and_undoes_owners_last_action(conn, monkeypa
     day7 = TODAY + timedelta(days=7)
     monkeypatch.setattr(clock, "today", lambda: day7)
     assert store.open_day(conn, day7) == [drifter]
-    assert store.get(conn, drifter).parked is True
+    assert store.get(conn, drifter).in_today is False
 
     # Pressing `u` undoes completing `mine` — NOT `drifter`'s automatic move!
     undone = store.undo(conn, CLI)
     assert undone == ("done", 1, mine)
     assert store.get(conn, mine).status == "open"
-    assert store.get(conn, drifter).parked is True
+    assert store.get(conn, drifter).in_today is False
 
     # And `drifter`'s move is in the log and reversed easily with `t` (today).
     store.act(conn, drifter, "today", CLI)
     brought = store.get(conn, drifter)
-    assert (brought.parked, brought.do_on, brought.touched_on) == (False, day7, day7)
+    assert (brought.in_today, brought.left_on, brought.touched_on) == (True, None, day7)
     assert store.replay(conn) == store.snapshot(conn)
 
 
-# --- short running numbers, steps, and "Now" pin -------------------------------------
+# --- short running numbers, steps, and Golden Tickets --------------------------------
 
 
 def test_short_numbers_are_running_and_never_reused(conn):
@@ -180,7 +180,7 @@ def test_short_numbers_are_running_and_never_reused(conn):
 
 
 def test_steps_tick_edit_remove_and_keep_task_fresh(conn, monkeypatch):
-    t = store.add(conn, "Ship release", CLI, do_on=TODAY)
+    t = store.add(conn, "Ship release", CLI, in_today=True)
     s1 = store.add_step(conn, t, "Write changelog", CLI)
     s2 = store.add_step(conn, t, "Tag version", CLI)
     assert [(s.text, s.done) for s in store.get(conn, t).steps] == [
@@ -202,27 +202,35 @@ def test_steps_tick_edit_remove_and_keep_task_fresh(conn, monkeypatch):
     assert store.replay(conn) == store.snapshot(conn)
 
 
-def test_pinning_now_keeps_at_most_one_pinned_task_and_undoes_cleanly(conn):
-    a = store.add(conn, "Alpha", CLI)
-    b = store.add(conn, "Beta", CLI)
-    store.act(conn, a, "now", CLI)
-    assert store.get(conn, a).pinned is True
-    store.act(conn, b, "now", CLI)
-    assert (store.get(conn, a).pinned, store.get(conn, b).pinned) == (False, True)
+def test_golden_tickets_float_to_top_allow_multiple_and_toggle_cleanly(conn):
+    t1 = store.add(conn, "Today plain", CLI, in_today=True)
+    t2 = store.add(conn, "Today gold 1", CLI, in_today=True)
+    t3 = store.add(conn, "Today gold 2", CLI, in_today=True)
+    m1 = store.add(conn, "Maybe plain", CLI)
+    m2 = store.add(conn, "Maybe gold", CLI)
 
+    store.act(conn, t2, "golden", CLI)
+    store.act(conn, t3, "golden", CLI)
+    store.act(conn, m2, "golden", CLI)
+
+    # Multiple Golden Tickets coexist and float to the top of both Today and Maybe.
+    assert (store.get(conn, t2).golden, store.get(conn, t3).golden) == (True, True)
+    assert store.get(conn, m2).golden is True and store.get(conn, m2).in_today is False
+    placed = store.places(conn, TODAY)
+    assert [t.id for t in placed["today"]] == [t2, t3, t1]
+    assert [t.id for t in placed["maybe"]] == [m2, m1]
+
+    # Filtering by `*` or `golden` finds only Golden Tickets.
+    only_gold = store.places(conn, TODAY, "*")
+    assert [t.id for t in only_gold["today"]] == [t2, t3]
+    assert [t.id for t in only_gold["maybe"]] == [m2]
+
+    # Toggling again removes the Golden Ticket, and undo brings it back.
+    store.act(conn, t2, "golden", CLI)
+    assert store.get(conn, t2).golden is False
     store.undo(conn, CLI)
-    assert (store.get(conn, a).pinned, store.get(conn, b).pinned) == (True, False)
-    store.redo(conn, CLI)
-    assert (store.get(conn, a).pinned, store.get(conn, b).pinned) == (False, True)
+    assert store.get(conn, t2).golden is True
     assert store.replay(conn) == store.snapshot(conn)
-
-
-def test_a_parked_task_cannot_also_have_a_day(conn):
-    with pytest.raises(sqlite3.IntegrityError):
-        conn.execute(
-            "INSERT INTO tasks (id, num, text, status, do_on, parked) "
-            "VALUES ('x', 1, 'T', 'open', '2026-12-21', 1)"
-        )
 
 
 # --- one-line parser & round trip ----------------------------------------------------
@@ -253,38 +261,40 @@ def test_read_day_understands_natural_dates(words, expected):
 
 
 def test_read_line_and_write_line_round_trip():
-    compact = lines.read_line("Book flights >20270315 !20270320 #travel", TODAY)
-    assert (compact.text, compact.day, compact.deadline, compact.tags) == (
+    compact = lines.read_line("Book flights >20270315 #travel", TODAY)
+    assert (compact.text, compact.deadline, compact.tags, compact.in_today) == (
         "Book flights",
         date(2027, 3, 15),
-        date(2027, 3, 20),
         ("travel",),
+        False,
     )
 
-    parsed = lines.read_line("Renew the passport >fri !12 mar #personal #travel issue #42", TODAY)
+    parsed = lines.read_line("Renew the passport >today >12 mar #personal #travel issue #42", TODAY)
     assert parsed.text == "Renew the passport issue #42"
-    assert parsed.day == date(2026, 12, 25)
+    assert parsed.in_today is True
     assert parsed.deadline == date(2027, 3, 12)
     assert parsed.tags == ("personal", "travel")
-    assert not parsed.maybe
 
     formatted = lines.write_line(
-        parsed.text, parsed.day, False, parsed.deadline, None, parsed.tags, TODAY
+        parsed.text, parsed.in_today, parsed.deadline, None, parsed.tags, TODAY
     )
     reparsed = lines.read_line(formatted, TODAY)
-    assert (reparsed.text, reparsed.day, reparsed.deadline, reparsed.tags) == (
+    assert (reparsed.text, reparsed.in_today, reparsed.deadline, reparsed.tags) == (
         parsed.text,
-        parsed.day,
+        parsed.in_today,
         parsed.deadline,
         parsed.tags,
     )
 
 
-def test_add_line_handles_task_step_and_already_done(conn):
+def test_add_line_handles_maybe_today_deadline_step_and_already_done(conn):
     kind, tid, text = store.add_line(conn, "Book flights >fri #work", CLI)
     assert (kind, text) == ("task", "Book flights")
     t = store.get(conn, tid)
-    assert (t.do_on, t.tags) == (date(2026, 12, 25), ("work",))
+    assert (t.in_today, t.deadline, t.tags) == (False, date(2026, 12, 25), ("work",))
+
+    _, tid_today, _ = store.add_line(conn, "Call dentist >today", CLI)
+    assert store.get(conn, tid_today).in_today is True
 
     kind2, tid2, st = store.add_line(conn, "- Check baggage allowance", CLI, context_task_id=tid)
     assert (kind2, tid2, st) == ("step", tid, "Check baggage allowance")
@@ -298,17 +308,18 @@ def test_add_line_handles_task_step_and_already_done(conn):
 
 def test_settings_persist_and_reset(conn):
     assert cfg.values(conn)["life"] == 7
+    assert cfg.values(conn)["full"] == 5
 
     cfg.set_value(conn, "life", 14)
-    cfg.set_value(conn, "full", 999)  # snaps to highest stop (15)
+    cfg.set_value(conn, "full", 999)  # snaps to highest stop (10)
     cfg.set_value(conn, "palette", 1)
     assert cfg.values(conn)["life"] == 14
-    assert cfg.values(conn)["full"] == 15
+    assert cfg.values(conn)["full"] == 10
     assert cfg.palette_attr(conn) == "gruvbox"
 
     cfg.reset_defaults(conn)
     assert cfg.values(conn)["life"] == 7
-    assert cfg.values(conn)["full"] == 7
+    assert cfg.values(conn)["full"] == 5
     assert cfg.palette_attr(conn) == "nord"
     with pytest.raises(SafeError):
         store.add_line(conn, "   ", CLI)

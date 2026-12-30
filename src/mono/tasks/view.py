@@ -78,19 +78,19 @@ def bubbled_up(
         if store.is_up(t, today):
             a = store.age(t, today, seen)
             stays = s["life"] - a
-            if t.deadline is None and a >= 2 and stays <= 2:
+            if not store.has_arrived_deadline(t, today) and a >= 2 and stays <= 2:
                 says = "tomorrow" if stays <= 1 else f"in {stays} days"
                 leaving.append((stays, BubbleItem(t, says)))
-            if a == 0 and t.do_on == today and t.touched_on is not None and t.touched_on < today:
-                says = repeats.short_phrase(t.repeat) if t.repeat else "its day is here"
+            if t.deadline == today and t.touched_on is not None and t.touched_on < today:
+                says = repeats.short_phrase(t.repeat) if t.repeat else "deadline today"
                 came.append((idx, BubbleItem(t, says)))
-        if t.parked and t.parked_by == "itself" and t.parked_on is not None:
-            n = (today - t.parked_on).days
+        if not store.is_up(t, today) and t.left_on is not None:
+            n = (today - t.left_on).days
             if 0 <= n <= store.RECENT_DRIFT_DAYS:
-                gone.append((n, BubbleItem(t, lines.say_in(t.parked_on, today))))
+                gone.append((n, BubbleItem(t, lines.say_in(t.left_on, today))))
 
     groups = [
-        ("Hard dates", [item for _, item in sorted(hard, key=lambda x: x[0])]),
+        ("Deadlines", [item for _, item in sorted(hard, key=lambda x: x[0])]),
         ("Leaving for maybe", [item for _, item in sorted(leaving, key=lambda x: x[0])]),
         ("Went to maybe by itself", [item for _, item in sorted(gone, key=lambda x: x[0])]),
         ("Came up today", [item for _, item in sorted(came, key=lambda x: x[0])]),
@@ -140,13 +140,15 @@ def calendar_data(
             m = marks.setdefault(t.closed_on, [0, 0, 0])
             m[1] += 1
         elif t.status == "open":
-            if t.do_on is not None and not t.parked:
-                shown = today if t.do_on < today else t.do_on
+            if t.deadline is not None:
+                shown = today if t.deadline < today else t.deadline
                 m = marks.setdefault(shown, [0, 0, 0])
                 m[0] += 1
-            if t.deadline is not None:
-                m = marks.setdefault(t.deadline, [0, 0, 0])
-                m[2] += 1
+                m_dl = marks.setdefault(t.deadline, [0, 0, 0])
+                m_dl[2] += 1
+            elif t.in_today:
+                m = marks.setdefault(today, [0, 0, 0])
+                m[0] += 1
 
     def build_week(start: date, tall: bool) -> CalWeek:
         days = [start + timedelta(days=i) for i in range(7)]
@@ -163,7 +165,7 @@ def calendar_data(
             holds = [
                 f"{dn} done" if dn else "",
                 f"{op} open" if op else "",
-                (f"{hd} hard dates" if hd > 1 else "hard date") if hd else "",
+                (f"{hd} deadlines" if hd > 1 else "deadline") if hd else "",
             ]
             desc = ", ".join(part for part in holds if part) or "nothing"
             cells.append(
@@ -203,14 +205,8 @@ def remarks_for(
     """Human remarks beside a task row, as list of (css_class, text)."""
     t = row.task
     out: list[tuple[str, str]] = []
-    if row.place == "week" and t.do_on is not None and t.do_on != pick:
-        out.append(("when", lines.say_day(t.do_on, today)))
-    if row.place == "maybe":
-        if t.do_on is not None and t.do_on != pick:
-            out.append(("when", f"comes up {lines.say_day(t.do_on, today)}"))
-        elif t.do_on is None and t.parked_on is not None:
-            how = "came by itself" if t.parked_by == "itself" else "put here"
-            out.append(("why", f"{how} {lines.on_day(t.parked_on, today)}"))
+    if row.place == "maybe" and t.left_on is not None:
+        out.append(("why", f"left for maybe {lines.on_day(t.left_on, today)}"))
     if (
         row.place == "done"
         and t.closed_on is not None
@@ -221,9 +217,9 @@ def remarks_for(
     if row.place == "today":
         a = row.age
         stays = s["life"] - a
-        if a == 0 and t.do_on == today and t.touched_on is not None and t.touched_on < today:
+        if t.deadline == today and t.touched_on is not None and t.touched_on < today:
             out.append(("came", "came up today"))
-        if a >= 2 and t.deadline is None:
+        if a >= 2 and not store.has_arrived_deadline(t, today):
             out.append(("aged", f"passed over {a} of {s['life']} days"))
             if stays <= 2:
                 leave_text = (
@@ -239,13 +235,13 @@ def remarks_for(
     if t.deadline is not None and t.status == "open":
         n = (t.deadline - today).days
         if n < 0:
-            text = f"hard date passed {lines.say_in(t.deadline, today)}"
+            text = f"deadline passed {lines.say_in(t.deadline, today)}"
         elif n == 0:
-            text = "hard date today"
+            text = "deadline today"
         elif n <= s["soon"]:
-            text = f"hard date {lines.say_in(t.deadline, today)}"
+            text = f"deadline {lines.say_in(t.deadline, today)}"
         else:
-            text = f"hard date {lines.say_day(t.deadline, today)}"
+            text = f"deadline {lines.say_day(t.deadline, today)}"
         cls = "hard soon" if n <= s["soon"] else "hard"
         out.append((cls, text))
     return out

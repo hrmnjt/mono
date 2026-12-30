@@ -15,7 +15,7 @@
   <form class="edit card" method="post" action="/tasks/{{ task.id }}/edit">
     <input type="hidden" name="next" value="{{ next }}">
     <label class="field">
-      <span>Line <span class="quiet">(use <code>&gt;day</code>, <code>!hard date</code>, <code>every week</code>, <code>#tag</code>; empty to remove)</span></span>
+      <span>Line <span class="quiet">(use <code>&gt;date</code>, <code>&gt;today</code>, <code>every week</code>, <code>#tag</code>; empty to remove)</span></span>
       <input class="input" type="text" name="line" value="{{ row.line_text }}" autofocus autocomplete="off">
     </label>
     <p class="edit-actions">

@@ -831,7 +831,7 @@ body.app-page {
   border-radius: 2px;
 }
 
-/* the flat, honest "Now" card at the top of Today */
+/* the flat, honest top card in Today + Fizzy Golden Ticket styling */
 .task.first.card {
   display: block;
   margin: 10px 0 14px;
@@ -843,6 +843,22 @@ body.app-page {
   border-radius: 4px;
   box-shadow: none;
 }
+.task.first.card.golden {
+  border-color: color-mix(in srgb, var(--mono-amber) 45%, var(--border));
+  border-left: 3px solid var(--mono-amber);
+  background: color-mix(in srgb, var(--mono-amber-bg) 48%, var(--card));
+}
+.task.golden:not(.first) > .row {
+  background: color-mix(in srgb, var(--mono-amber-bg) 38%, transparent);
+  box-shadow: inset 3px 0 0 var(--mono-amber);
+}
+.task.golden:not(.first) > .row:hover {
+  background: color-mix(in srgb, var(--mono-amber-bg) 58%, transparent);
+}
+.task.golden:not(.first) > .row.focus {
+  background: color-mix(in srgb, var(--mono-amber-bg) 68%, var(--muted));
+}
+.golden-star { color: var(--mono-amber); font-weight: 700; }
 .eyebrow {
   display: inline-block;
   margin: 0 0 6px 34px;
@@ -854,6 +870,10 @@ body.app-page {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
+}
+.eyebrow.is-golden {
+  background: var(--mono-amber-bg);
+  color: var(--mono-amber);
 }
 .row.hero { grid-template-columns: 30px 24px minmax(0, 1fr); }
 .hero .text { font-size: 16px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.4; }
@@ -947,8 +967,8 @@ dialog.mono-dialog > div {
 /* Tactile Fizzy + Amp-inspired dials & palette cards */
 .dial-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 .dial-card {
   display: grid;

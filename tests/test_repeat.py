@@ -177,8 +177,7 @@ def test_closing_an_occurrence_creates_exactly_one_successor_with_unticked_steps
 ):
     first = repeating(
         conn,
-        do_on=date(2026, 12, 18),
-        deadline=date(2026, 12, 19),
+        deadline=date(2026, 12, 18),
         source="import",
         steps=[{"id": "s1", "text": "Pull numbers", "done": True}],
     )
@@ -186,10 +185,10 @@ def test_closing_an_occurrence_creates_exactly_one_successor_with_unticked_steps
 
     closed, successor = series_of(conn, first)
     assert (closed.id, closed.status, closed.closed_on) == (first, status, TODAY)
-    assert successor.status == "open" and successor.do_on == date(2026, 12, 25)
+    assert successor.status == "open" and successor.deadline == date(2026, 12, 25)
     assert (successor.text, successor.tags) == (closed.text, ("team", "work"))
     assert (successor.repeat, successor.series) == (WEEKLY, closed.series)
-    assert successor.deadline is None and not successor.parked
+    assert not successor.in_today and not successor.golden
     assert [(s.text, s.done) for s in successor.steps] == [("Pull numbers", False)]
     assert successor.steps[0].id != "s1"
 
@@ -202,18 +201,18 @@ def test_closing_an_occurrence_creates_exactly_one_successor_with_unticked_steps
 
 
 def test_closing_one_early_does_not_bring_the_same_occurrence_back(conn):
-    early = repeating(conn, do_on=date(2026, 12, 25))
+    early = repeating(conn, deadline=date(2026, 12, 25))
     assert store.act(conn, early, "done", CLI) == date(2027, 1, 1)
 
 
 def test_missed_occurrences_are_skipped_never_stacked(conn):
-    stale = repeating(conn, {"every": "day"}, do_on=TODAY - timedelta(days=45))
+    stale = repeating(conn, {"every": "day"}, deadline=TODAY - timedelta(days=45))
     assert store.act(conn, stale, "done", CLI) == TODAY + timedelta(days=1)
     assert [task.status for task in series_of(conn, stale)] == ["done", "open"]
 
 
 def test_undo_takes_the_close_and_its_successor_back_together(conn):
-    first = repeating(conn, do_on=date(2026, 12, 18))
+    first = repeating(conn, deadline=date(2026, 12, 18))
     store.act(conn, first, "done", CLI)
     assert store.undo(conn, CLI)[:2] == ("done", 2)
     original, successor = series_of(conn, first)
@@ -222,14 +221,14 @@ def test_undo_takes_the_close_and_its_successor_back_together(conn):
 
 
 def test_the_store_itself_refuses_a_second_open_task_in_a_series(conn):
-    first = repeating(conn, do_on=TODAY)
+    first = repeating(conn, deadline=TODAY)
     twin = store.fields("A twin", series=store.get(conn, first).series)
     with pytest.raises(sqlite3.IntegrityError):
         store.write(conn, [(store.new_id(), "create", twin)], CLI)
 
 
 def test_reopening_a_slip_takes_it_out_of_a_series_that_has_gone_on(conn):
-    first = repeating(conn, do_on=date(2026, 12, 18))
+    first = repeating(conn, deadline=date(2026, 12, 18))
     store.act(conn, first, "done", CLI)
     series = store.get(conn, first).series
     store.act(conn, first, "reopen", CLI)
@@ -250,13 +249,13 @@ def test_whatever_is_done_no_series_ever_has_two_open_tasks(conn, monkeypatch):
         {"every": "year", "month": 2, "day": 29},
     ]
     for rule in rules:
-        repeating(conn, rule, do_on=TODAY)
+        repeating(conn, rule, deadline=TODAY)
     today = TODAY
     for _ in range(300):
         today += timedelta(days=rng.choice((0, 0, 1, 3, 40)))
         monkeypatch.setattr(clock, "today", lambda today=today: today)
         ids = [row["id"] for row in conn.execute("SELECT id FROM tasks WHERE status != 'void'")]
-        action = rng.choice(("done", "done", "drop", "reopen", "undo", "park", "today"))
+        action = rng.choice(("done", "done", "drop", "reopen", "undo", "maybe", "today", "golden"))
         try:
             if action == "undo":
                 store.undo(conn, CLI)
@@ -273,7 +272,7 @@ def test_whatever_is_done_no_series_ever_has_two_open_tasks(conn, monkeypatch):
 
 
 def test_the_command_line_says_when_the_next_one_is(home, run, conn):
-    task = repeating(conn, do_on=TODAY)
+    task = repeating(conn, deadline=TODAY)
     num = store.get(conn, task).num
     result = run("tasks", "done", str(num), home=home)
     assert (

@@ -156,19 +156,18 @@ def _tasks_add(args, home: Path) -> int:
         clean = t.strip().lstrip("#").lower()
         if clean and clean not in tags:
             tags.append(clean)
-    day = args.on or (None if parsed.maybe else parsed.day)
-    parked = parsed.maybe and args.on is None
-    deadline = args.deadline or parsed.deadline
+    deadline = args.deadline or args.on or parsed.deadline
+    in_today = bool(args.today or parsed.in_today)
     with db.session(homes.require(home)) as conn:
         task_id = store.add(
             conn,
             parsed.text,
             CLI,
-            do_on=day,
+            in_today=in_today,
             deadline=deadline,
             tags=tags,
-            parked=parked,
             repeat_rule=parsed.repeat,
+            golden=bool(args.golden),
         )
         task = store.get(conn, task_id)
     print(f"Added #{task.num} ({task.id[:8]}).")
@@ -200,22 +199,23 @@ def _tasks_list(args, home: Path) -> int:
 
 def _line(row: store.Row, life: int) -> str:
     task, notes = row.task, []
-    if row.age >= 2 and task.deadline is None:
+    if task.golden:
+        notes.append("golden")
+    if row.age >= 2 and not store.has_arrived_deadline(task, clock.today()):
         notes.append(f"passed over {row.age}/{life}")
     if task.steps:
         done = sum(1 for st in task.steps if st.done)
         notes.append(f"{done}/{len(task.steps)} steps")
     if row.moved > 1:
         notes.append(f"moved {row.moved}x")
-    if task.deadline:
-        notes.append(f"hard {task.deadline}")
     if task.closed_on:
         notes.append(f"{task.status} {task.closed_on}")
     if task.tags:
         notes.append(" ".join(f"#{t}" for t in task.tags))
-    when = task.do_on.isoformat() if task.do_on else "maybe"
+    when = task.deadline.isoformat() if task.deadline else ("today" if task.in_today else "maybe")
     tail = f"  [{', '.join(notes)}]" if notes else ""
-    return f"#{task.num:<4} {task.id[:8]}  {when:<10}  {task.text}{tail}"
+    star = "★ " if task.golden else ""
+    return f"#{task.num:<4} {task.id[:8]}  {when:<10}  {star}{task.text}{tail}"
 
 
 def _tasks_act(args, home: Path) -> int:
@@ -353,22 +353,25 @@ def _parser() -> _Parser:
         sub.set_defaults(**defaults)
         return sub
 
-    add = task("add", _tasks_add, "add a task; understands >day, !hard date, and #tags")
+    add = task("add", _tasks_add, "add a task to Maybe; understands >date, >today, and #tags")
     add.add_argument("text", nargs="+", metavar="TEXT")
     add.add_argument("--tag", action="append", metavar="TAG")
+    add.add_argument("--today", action="store_true", help="put straight into Today")
+    add.add_argument("--golden", action="store_true", help="mark as a Golden Ticket")
     add.add_argument("--on", type=date.fromisoformat, metavar="YYYY-MM-DD")
     add.add_argument("--deadline", type=date.fromisoformat, metavar="YYYY-MM-DD")
 
-    listing = task("list", _tasks_list, "show the places; this prints your tasks")
+    listing = task("list", _tasks_list, "show Today and Maybe; this prints your tasks")
     listing.add_argument("--tag", metavar="TAG")
     listing.add_argument("--place", choices=(*store.PLACES, "closed"))
 
     for name, action, text in (
         ("done", "done", "mark a task done"),
         ("drop", "drop", "drop a task"),
-        ("today", "today", "bring a task to today, or keep it fresh"),
-        ("now", "now", "pin a task as now at the top of today"),
-        ("due", "due", "set a task's day (or --maybe)"),
+        ("today", "today", "pull a task into Today, or keep it fresh"),
+        ("maybe", "maybe", "send a task back to Maybe"),
+        ("golden", "golden", "toggle a Golden Ticket on a task"),
+        ("due", "due", "set a task's deadline (or --maybe)"),
     ):
         sub = task(name, _tasks_act, text, action=action)
         sub.add_argument("id", metavar="ID", help="a task number (e.g. 7) or UUID prefix")
