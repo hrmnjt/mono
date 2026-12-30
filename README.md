@@ -10,9 +10,10 @@ out of the way by themselves.
   how many opened days, then move to Maybe by themselves unless they have a
   hard date. What has bubbled up sits on the left; a three-week calendar sits
   at the bottom right.
-- **One centred bar:** add (`n`) and search (`/`), with natural dates (`>fri`),
-  hard dates (`!12 mar`), repeats (`>sat every week`), free `#tags`, steps
-  (`- step`), and already-done lines (`x done`).
+- **One centred bar:** add (`n`), search (`/`), and command/shortcut lookup
+  (`>` or `?`), with natural dates (`>fri`), hard dates (`!12 mar`), repeats
+  (`>sat every week`), free `#tags`, steps (`- step`), and already-done lines
+  (`x done`).
 - **Every change is logged and can be undone.** Nothing is ever deleted, and
   the Audit log (`/log`, key `L`) shows every change on its own page.
 
@@ -45,7 +46,7 @@ Open <http://127.0.0.1:8321/>. Press `?` for all keys, `,` for settings.
 | `n` `s` `i` | New line, add step, edit line (empty removes) |
 | `/` `Tab` `Esc` | Find (words, `#tags`, task number), swap new/find, back |
 | `u` `U` | Undo, redo |
-| `?` `,` `L` | Keys dialog, Settings & feature flags dialog, Audit log page |
+| `>` `?` `,` `L` | Command palette & line syntax, Settings (Nord / Gruvbox), Audit log |
 
 `mono` alone lists every command.
 
@@ -56,7 +57,7 @@ keeps the last 30. mono also makes one a day by itself.
 
 `mono tasks export` writes every task, the whole change log, seen days, and
 settings as one JSON file, and `mono tasks restore FILE` reads it into an
-empty data home (including exports from earlier versions).
+empty data home.
 
 ## Keep it running, and reach it from another device
 

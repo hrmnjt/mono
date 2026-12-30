@@ -16,18 +16,15 @@ from mono.tasks import settings as cfg
 
 PLACES = ("today", "week", "maybe")
 RECENT_DRIFT_DAYS = 7  # a task that drifted to Maybe is named on the left for this many days
-CLOSED_FOR = 14  # days a closed task stays on the Recently closed page
-# `area`, `repeat_phrase` and `source_key` stay because earlier stores and logs name them.
+CLOSED_FOR = 14  # days a closed task is shown by `mono tasks list --place closed`
 FIELDS = (
     "num",
     "text",
-    "area",
     "status",
     "do_on",
     "parked",
     "deadline",
     "repeat",
-    "repeat_phrase",
     "series",
     "tags",
     "steps",
@@ -36,7 +33,6 @@ FIELDS = (
     "parked_by",
     "parked_on",
     "source",
-    "source_key",
     "closed_on",
 )
 # A group is undone while an undo of it stands. A redo is logged as the undo of that undo.
@@ -66,13 +62,11 @@ class Task:
     id: str
     num: int
     text: str
-    area: str | None
     status: str
     do_on: date | None
     parked: bool
     deadline: date | None
     repeat: dict | None
-    repeat_phrase: str | None
     series: str | None
     tags: tuple[str, ...]
     steps: tuple[Step, ...]
@@ -81,7 +75,6 @@ class Task:
     parked_by: str | None
     parked_on: date | None
     source: str
-    source_key: str | None
     closed_on: date | None
 
     @classmethod
@@ -96,13 +89,11 @@ class Task:
             id=row["id"],
             num=int(row["num"]),
             text=row["text"],
-            area=row["area"],
             status=row["status"],
             do_on=day(row["do_on"]),
             parked=bool(row["parked"]),
             deadline=day(row["deadline"]),
             repeat=json.loads(row["repeat"]) if row["repeat"] else None,
-            repeat_phrase=row["repeat_phrase"],
             series=row["series"],
             tags=tuple(json.loads(row["tags"])),
             steps=steps,
@@ -111,7 +102,6 @@ class Task:
             parked_by=row["parked_by"],
             parked_on=day(row["parked_on"]),
             source=row["source"],
-            source_key=row["source_key"],
             closed_on=day(row["closed_on"]),
         )
 
@@ -426,13 +416,11 @@ def fields(text: str, **given) -> dict:
     today = clock.today()
     new = {
         "text": text,
-        "area": None,
         "status": "open",
         "do_on": None,
         "parked": False,
         "deadline": None,
         "repeat": None,
-        "repeat_phrase": None,
         "series": None,
         "tags": [],
         "steps": [],
@@ -441,7 +429,6 @@ def fields(text: str, **given) -> dict:
         "parked_by": None,
         "parked_on": None,
         "source": "manual",
-        "source_key": None,
         "closed_on": None,
     }
     merged = new | given
@@ -805,10 +792,6 @@ def edit_step(conn: sqlite3.Connection, task_id: str, step_id: str, text: str, s
         result = "saved"
     write(conn, [(task.id, "step", {"steps": steps, "touched_on": clock.today()})], source)
     return result
-
-
-def repeat_phrase(task: Task) -> str:
-    return repeats.phrase(task.repeat) if task.repeat else ""
 
 
 # --- reading ------------------------------------------------------------------------

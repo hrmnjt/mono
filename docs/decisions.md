@@ -58,10 +58,8 @@ keep private information away from models and out of version control.
 - **A task** has a UUID, a short running number (`num`, never reused), one line
   of text, free-word `#tags` (zero, one or many), optional checklist steps,
   a status (`open`, `done`, `dropped`, `void`), and dates.
-- **Tags replace the area switch.** Tasks from before this change keep their
-  `work` or `personal` area as a `#tag`, so nothing is lost. Filtering is by
-  `#tag` typed in the search bar, and a task added while filtered to a tag
-  inherits that tag.
+- **Tags replace the area switch.** Filtering is by `#tag` typed in the
+  search bar, and a task added while filtered to a tag inherits that tag.
 - **The day to act is not the hard date.** `do_on` is the day a task comes up,
   and setting a new due day moves it. `deadline` is a hard date (`!12 mar`),
   and nothing moves it. `parked` means put in Maybe with no day.
@@ -88,15 +86,14 @@ keep private information away from models and out of version control.
   delete. A task whose creation is undone stays in the table as `void`.
 - **Every change is logged and can be undone.** Tasks change through
   `mono.tasks.store.write`, which applies the change and appends to the log in
-  one transaction. Automatic moves to Maybe (and schema upgrades) are logged
-  with `source = 'auto'` so the log stays complete while `u` skips them and
-  reverses the owner's own last decision. Reversing an automatic move is one
-  `t` press from Bubbled up or Maybe.
+  one transaction. Automatic moves to Maybe are logged with `source = 'auto'`
+  so the log stays complete while `u` skips them and reverses the owner's own
+  last decision. Reversing an automatic move is one `t` press from Bubbled up
+  or Maybe.
 - **The export holds everything:** every task (including steps and short
   numbers), the whole log, seen days, and settings in one JSON file.
-  `mono tasks restore` reads v4 exports verbatim and upgrades v1–v3 exports
-  from before the rebuild into an empty data home, replaying the log to verify
-  every task matches.
+  `mono tasks restore` reads it into an empty data home and replays the log to
+  verify every task matches.
 
 ## Repeating tasks
 
@@ -147,12 +144,10 @@ keep private information away from models and out of version control.
 ## Storage
 
 - **One SQLite file,** through the standard library, in plain SQL.
-- **Migrations are numbered and only go forward.** A pending one is tried on a
-  copy of the store first, and the store is copied to `backups/` before it is
-  changed. Upgrading a pre-rebuild store merges each task's `area` into its
-  `tags`, assigns running short numbers, and records the upgrade in the change
-  log so replay matches. Undated tasks land in Maybe automatically, and dated
-  tasks age normally over opened days.
+- **Migrations are numbered and only go forward.** Starting fresh for the
+  one-page rebuild, schema version 1 creates `tasks`, `changes`, `settings`,
+  and `seen_days` directly. Any future pending migration is tried on a copy of
+  the store first, and the store is copied to `backups/` before it is changed.
 - **`mono backup` keeps the last 30 copies,** and the app makes one a day
   without being asked. Backing up off the machine is the owner's job.
 - **The data home is readable by its owner alone.** `mono doctor` checks that,
@@ -203,7 +198,7 @@ keep private information away from models and out of version control.
 - **The Taskwarrior export,** the same day.
 - **`mono dev real`,** which served a copy of real data from a checkout.
 - **The importer,** on 2026-12-28. The store still takes many tasks as one
-  decision, and keeps `source_key` and `repeat_phrase` for old change logs.
+  decision.
 - **`install.sh` and the shell launcher it wrote,** on 2026-12-28.
 - **The preview,** the same day.
 
