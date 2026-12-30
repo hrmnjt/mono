@@ -91,7 +91,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
         if touch_day:
             store.open_day(conn, today)
         s = cfg.values(conn)
-        fl = cfg.flags(conn)
         if pick == today:
             pick = None
         if pick is not None:
@@ -134,8 +133,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             "cal": cal,
             "settings": s,
             "settings_spec": cfg.SETTINGS,
-            "flags": fl,
-            "flags_spec": cfg.FLAGS,
             "theme": cfg.THEME_ATTR[s["theme"]],
             "palette": cfg.PALETTE_ATTR[s["palette"]],
             "all_tags": store.all_tags(conn),
@@ -207,7 +204,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 "today": today,
                 "log": log.page(conn, before),
                 "fold": log.FOLD,
-                "flags": cfg.flags(conn),
                 "theme": cfg.theme_attr(conn),
                 "palette": cfg.palette_attr(conn),
                 "flash": said(),
@@ -376,7 +372,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 "row": row,
                 "next": request.query_params.get("next") or "",
                 "back_url": back,
-                "flags": cfg.flags(conn),
                 "theme": cfg.theme_attr(conn),
                 "palette": cfg.palette_attr(conn),
                 "flash": said(),
@@ -448,12 +443,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
                 cfg.reset_defaults(conn)
                 store.drift(conn, clock.today())
                 say("Settings put back to what they start with.")
-            elif form.get("flag"):
-                flag_key = str(form.get("flag"))
-                on = str(form.get("on", "")) in ("1", "true", "on", "yes")
-                updated = cfg.set_flag(conn, flag_key, on)
-                if updated:
-                    say(f"{updated.name}: {'on' if on else 'off'}")
             elif form.get("key"):
                 key = str(form.get("key"))
                 raw = _int(form.get("value"), -1)

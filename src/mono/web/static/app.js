@@ -461,16 +461,6 @@
     }
   }
 
-  function applyFlags() {
-    const d = desk();
-    if (!d) return;
-    const raw = (d.dataset.flags || "").trim().split(/\s+/).filter(Boolean);
-    for (const pair of raw) {
-      const [key, val] = pair.split("=");
-      document.documentElement.classList.toggle(`off-${key}`, val === "0");
-    }
-  }
-
   // ------------------------------------------------------------------ cursor & movement
 
   function setCursor(key, scroll) {
@@ -615,7 +605,6 @@
     if (freshDesk.dataset.palette) {
       document.documentElement.setAttribute("data-palette", freshDesk.dataset.palette);
     }
-    applyFlags();
     applyOpenSteps();
     paintCal();
     if (find && !opts?.serverFiltered) applyLocalFilter(find);
@@ -1281,10 +1270,7 @@
   $("settings").addEventListener("change", (e) => {
     const on = e.target;
     if (!(on instanceof HTMLInputElement || on instanceof HTMLSelectElement)) return;
-    if (on.dataset.flag) {
-      document.documentElement.classList.toggle(`off-${on.dataset.flag}`, !on.checked);
-      enqueue("/settings", { flag: on.dataset.flag, on: on.checked ? "1" : "0" }, { stay: true });
-    } else if (on.dataset.set) {
+    if (on.dataset.set) {
       if (on.dataset.set === "theme") {
         applyTheme(["", "light", "dark"][Number(on.value)] || "");
       } else if (on.dataset.set === "palette") {
@@ -1328,7 +1314,6 @@
     pick = d.dataset.pick || "";
     span = Number(d.dataset.span || 0);
     find = d.dataset.query || "";
-    applyFlags();
     applyOpenSteps();
     paintCal();
     ensureCursor(0, false);

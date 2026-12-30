@@ -299,7 +299,7 @@ def test_p_due_and_s_step_and_T_now_and_t_still_today(page):
     expect(page.locator("#week")).to_contain_text("Book the dentist")
 
 
-# --- keys dialog, settings dialog & feature flags ------------------------------------
+# --- keys dialog & settings dialog ---------------------------------------------------
 
 
 def test_question_mark_opens_keys_dialog_and_esc_closes_it(page):
@@ -311,26 +311,25 @@ def test_question_mark_opens_keys_dialog_and_esc_closes_it(page):
     expect(dlg).to_be_hidden()
 
 
-def test_settings_dialog_changes_numbers_and_feature_flags(page):
+def test_settings_dialog_changes_settings_and_persists(page):
     page.keyboard.press(",")
     dlg = page.locator("dialog#settings")
     expect(dlg).to_be_visible()
 
-    # Toggle the "Bubbled up" feature flag off -> left column disappears immediately.
-    bubbled_flag = dlg.locator('input[data-flag="bubbled"]')
-    bubbled_flag.uncheck()
+    # Switching Palette to Gruvbox updates <html> immediately and persists on reload.
+    palette = dlg.locator('select[data-set="palette"]')
+    palette.select_option("1")
     caught_up(page)
-    expect(page.locator("#left")).to_be_hidden()
+    expect(page.locator("html")).to_have_attribute("data-palette", "gruvbox")
 
-    # Reload confirms it persisted in SQLite settings.
     page.reload()
-    expect(page.locator("#left")).to_be_hidden()
+    expect(page.locator("html")).to_have_attribute("data-palette", "gruvbox")
 
-    # Turn it back on, and verify Settings holds only settings/flags (no Audit log or Closed links).
+    # Switch back to Nord, and verify Settings holds only settings (no Audit log or Closed links).
     page.keyboard.press(",")
-    dlg.locator('input[data-flag="bubbled"]').check()
+    dlg.locator('select[data-set="palette"]').select_option("0")
     caught_up(page)
-    expect(page.locator("#left")).to_be_visible()
+    expect(page.locator("html")).to_have_attribute("data-palette", "nord")
     expect(dlg.locator('a[href="/log"]')).to_have_count(0)
     expect(dlg.locator('a[href="/closed"]')).to_have_count(0)
     page.keyboard.press("Escape")
