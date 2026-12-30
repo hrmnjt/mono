@@ -365,27 +365,41 @@ def test_command_palette_searches_shortcuts_and_runs_on_enter(page):
 
 
 def test_settings_dialog_changes_settings_and_persists(page):
-    page.keyboard.press(",")
+    page.keyboard.press(".")
     dlg = page.locator("dialog#settings")
     expect(dlg).to_be_visible()
 
+    # Clicking a dial stop updates the dial readout and persists on reload.
+    life_dial = dlg.locator('[data-dial="life"]')
+    expect(life_dial.locator(".dial-value")).to_have_text("7d")
+    life_dial.locator('[data-set="life"][data-val="14"]').click()
+    caught_up(page)
+    expect(life_dial.locator(".dial-value")).to_have_text("14d")
+    expect(life_dial).to_have_attribute("data-idx", "2")
+
+    # Clicking the dial face itself steps to the next stop (30d).
+    life_dial.locator(".dial-face").click()
+    caught_up(page)
+    expect(life_dial.locator(".dial-value")).to_have_text("30d")
+
     # Switching Palette to Gruvbox updates <html> immediately and persists on reload.
-    palette = dlg.locator('select[data-set="palette"]')
-    palette.select_option("1")
+    dlg.locator('[data-set="palette"][data-val="1"]').click()
     caught_up(page)
     expect(page.locator("html")).to_have_attribute("data-palette", "gruvbox")
 
     page.reload()
     expect(page.locator("html")).to_have_attribute("data-palette", "gruvbox")
+    page.keyboard.press(".")
+    expect(dlg.locator('[data-dial="life"] .dial-value')).to_have_text("30d")
 
-    # Switch back to Nord, and verify Settings holds only settings (no Audit log or Closed links).
-    page.keyboard.press(",")
-    dlg.locator('select[data-set="palette"]').select_option("0")
+    # Switch back to Nord; verify Settings holds only dials & palette (no Log/Closed links).
+    dlg.locator('[data-set="palette"][data-val="0"]').click()
     caught_up(page)
     expect(page.locator("html")).to_have_attribute("data-palette", "nord")
     expect(dlg.locator('a[href="/log"]')).to_have_count(0)
     expect(dlg.locator('a[href="/closed"]')).to_have_count(0)
-    page.keyboard.press("Escape")
+    page.keyboard.press(".")
+    expect(dlg).to_be_hidden()
 
     # `L` opens the standalone Audit log page directly, and `Esc` returns to the main page.
     page.keyboard.press("L")

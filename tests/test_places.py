@@ -80,15 +80,6 @@ def test_the_week_turns_over_on_saturday(conn):
     assert [t.id for t in p_sat["maybe"]] == [next_sat]
 
 
-def test_changing_week_starts_setting_changes_where_tasks_sit(conn):
-    sat = make(conn, "Saturday task", do_on=date(2026, 12, 26))
-    # Default Saturday start: Dec 26 is past Friday Dec 25 -> Maybe.
-    assert store.place_of(store.get(conn, sat), TODAY, cfg.values(conn)["week_starts"]) == "maybe"
-    # Switch week start to Monday (1): week ends Sunday Dec 27 -> Dec 26 is Later this week.
-    cfg.set_value(conn, "week_starts", 1)
-    assert store.place_of(store.get(conn, sat), TODAY, cfg.values(conn)["week_starts"]) == "week"
-
-
 # --- ageing, seen_days, drift, and undo after drift ----------------------------------
 
 
@@ -309,14 +300,15 @@ def test_settings_persist_and_reset(conn):
     assert cfg.values(conn)["life"] == 7
 
     cfg.set_value(conn, "life", 14)
-    cfg.set_value(conn, "full", 999)  # clamped to max 60
+    cfg.set_value(conn, "full", 999)  # snaps to highest stop (15)
     cfg.set_value(conn, "palette", 1)
     assert cfg.values(conn)["life"] == 14
-    assert cfg.values(conn)["full"] == 60
+    assert cfg.values(conn)["full"] == 15
     assert cfg.palette_attr(conn) == "gruvbox"
 
     cfg.reset_defaults(conn)
     assert cfg.values(conn)["life"] == 7
+    assert cfg.values(conn)["full"] == 7
     assert cfg.palette_attr(conn) == "nord"
     with pytest.raises(SafeError):
         store.add_line(conn, "   ", CLI)

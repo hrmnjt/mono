@@ -27,7 +27,7 @@ def lived_in(demo, monkeypatch):
     home = demo
     rng = random.Random(7)
     with db.session(home) as conn:
-        cfg.set_value(conn, "life", 9)
+        cfg.set_value(conn, "life", 14)
         store.add(conn, "Ring Zoë about the “flat” 🚲 [[lease]] <b>&amp;", WEB, tags=["personal"])
         slip = store.add(conn, "Added by mistake", WEB, tags=["work"])
         store.undo(conn, WEB)

@@ -65,7 +65,7 @@ keep private information away from models and out of version control.
   and nothing moves it. `parked` means put in Maybe with no day.
 - **Three places on one page:** Today, Later this week, and Maybe for
   everything else. A task's place is worked out from its day and is not
-  stored. The week starts over on Saturday (configurable in Settings). A task
+  stored. The week starts over on Saturday. A task
   dated past this week waits in Maybe, showing its day, until its week comes.
 - **Ageing and bubbling up.** A task open in Today ages by one day for each
   calendar day on which mono was opened (`seen_days`), so a week away ages
@@ -128,18 +128,17 @@ keep private information away from models and out of version control.
   searching/running shortcuts (`>` or `?`), editing (`i`), setting due dates
   (`p`) and adding steps (`s`), showing live parse chips, clickable hints, and
   the man-page line syntax anatomy while adding or editing tasks.
-- **Settings is a dialog** (`,`, closed with `Esc`), holding tunable day
-  counts, palette, and appearance. Undo leaves the header and appears in the
-  toast after changes (and via `u`/`U`). The Audit log (`/log`) is a page of
-  its own, reached from the top-right bar (`L` log). The Recently closed page
-  is gone: earlier done tasks are found via `/` search (`Done earlier`), the
-  calendar, and the Audit log.
+- **Settings is a dialog** (`.`, closed with `Esc`), holding discrete dials
+  for day/line thresholds and the Nord / Gruvbox dark palette switcher. Undo
+  leaves the header and appears in the toast after changes (and via `u`/`U`).
+  The Audit log (`/log`) is a page of its own, reached from the top-right bar
+  (`L` log). The Recently closed page is gone: earlier done tasks are found via
+  `/` search (`Done earlier`), the calendar, and the Audit log.
 - **The server renders the pages,** with htmx, vendored Basecoat UI CSS, and
   one script, no build step and no JavaScript framework. Every key press acts
   immediately and queues writes sequentially so it never waits for the server.
-  The page works on a phone, supports Nord (default) and Gruvbox palettes in
-  System / Light / Dark appearance (all set in `,` Settings), and loads nothing
-  from another host.
+  The page works on a phone, is dark-only with Nord (default) and Gruvbox
+  palettes (`.`), and loads nothing from another host.
 
 ## Storage
 
