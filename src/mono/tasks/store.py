@@ -15,6 +15,7 @@ from mono.tasks import repeat as repeats
 from mono.tasks import settings as cfg
 
 PLACES = ("today", "week", "maybe")
+WEEK_STARTS = 6  # Saturday (Sunday=0 .. Saturday=6)
 RECENT_DRIFT_DAYS = 7  # a task that drifted to Maybe is named on the left for this many days
 CLOSED_FOR = 14  # days a closed task is shown by `mono tasks list --place closed`
 FIELDS = (
@@ -323,9 +324,9 @@ def record_seen(conn: sqlite3.Connection, day: date) -> bool:
     return True
 
 
-def week_end(today: date, week_starts: int = 6) -> date:
-    """The last day of this week before the week starts over on `week_starts` (Sun=0..Sat=6)."""
-    return today + timedelta(days=(week_starts + 6 - lines.sunday0(today)) % 7)
+def week_end(today: date) -> date:
+    """The last day of this week before the week starts over on `WEEK_STARTS`."""
+    return today + timedelta(days=(WEEK_STARTS + 6 - lines.sunday0(today)) % 7)
 
 
 def is_up(task: Task, today: date) -> bool:
@@ -335,11 +336,11 @@ def is_up(task: Task, today: date) -> bool:
     )
 
 
-def place_of(task: Task, today: date, week_starts: int = 6) -> str:
+def place_of(task: Task, today: date) -> str:
     """Where a task sits: today, week, maybe, or its closed status."""
     if task.status != "open":
         return task.status
-    if task.parked or task.do_on is None or task.do_on > week_end(today, week_starts):
+    if task.parked or task.do_on is None or task.do_on > week_end(today):
         return "maybe"
     return "today" if task.do_on <= today else "week"
 

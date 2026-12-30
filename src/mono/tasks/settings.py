@@ -3,7 +3,6 @@
 import sqlite3
 from dataclasses import dataclass
 
-WEEK_STARTS = 6  # Saturday
 PALETTES = ("Nord", "Gruvbox")
 PALETTE_ATTR = ("nord", "gruvbox")
 

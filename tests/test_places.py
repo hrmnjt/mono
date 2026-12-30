@@ -51,7 +51,7 @@ def test_every_open_task_is_in_exactly_one_place(conn):
 
 
 def test_the_week_turns_over_on_saturday(conn):
-    # TODAY is Monday 2026-12-21. With default week_starts = Saturday (6):
+    # TODAY is Monday 2026-12-21. Week starts on Saturday (store.WEEK_STARTS = 6):
     # this week runs Saturday 19 Dec .. Friday 25 Dec.
     # Friday 25 Dec -> Later this week; Saturday 26 Dec -> Maybe until Saturday arrives.
     fri = make(conn, "Friday task", do_on=date(2026, 12, 25))
@@ -60,20 +60,20 @@ def test_the_week_turns_over_on_saturday(conn):
     next_sat = make(conn, "Next Saturday task", do_on=date(2027, 1, 2))
 
     # On Monday 21 Dec:
-    assert store.week_end(date(2026, 12, 21), 6) == date(2026, 12, 25)
+    assert store.week_end(date(2026, 12, 21)) == date(2026, 12, 25)
     p = store.places(conn, date(2026, 12, 21))
     assert [t.id for t in p["week"]] == [fri]
     assert [t.id for t in p["maybe"]] == [sat, next_fri, next_sat]
 
     # On Friday 25 Dec: Friday is Today, Saturday is still Maybe.
-    assert store.week_end(date(2026, 12, 25), 6) == date(2026, 12, 25)
+    assert store.week_end(date(2026, 12, 25)) == date(2026, 12, 25)
     p_fri = store.places(conn, date(2026, 12, 25))
     assert [t.id for t in p_fri["today"]] == [fri]
     assert p_fri["week"] == []
     assert [t.id for t in p_fri["maybe"]] == [sat, next_fri, next_sat]
 
     # On Saturday 26 Dec: week turns over! Saturday is Today, Next Friday rolls into week.
-    assert store.week_end(date(2026, 12, 26), 6) == date(2027, 1, 1)
+    assert store.week_end(date(2026, 12, 26)) == date(2027, 1, 1)
     p_sat = store.places(conn, date(2026, 12, 26))
     assert {t.id for t in p_sat["today"]} == {fri, sat}
     assert [t.id for t in p_sat["week"]] == [next_fri]
