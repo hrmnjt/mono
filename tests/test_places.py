@@ -253,6 +253,8 @@ def test_a_parked_task_cannot_also_have_a_day(conn):
         ("12 jan", date(2027, 1, 12)),
         ("mar", date(2027, 3, 1)),
         ("2027-02-14", date(2027, 2, 14)),
+        ("20270214", date(2027, 2, 14)),
+        ("20270230", None),
     ],
 )
 def test_read_day_understands_natural_dates(words, expected):
@@ -260,6 +262,14 @@ def test_read_day_understands_natural_dates(words, expected):
 
 
 def test_read_line_and_write_line_round_trip():
+    compact = lines.read_line("Book flights >20270315 !20270320 #travel", TODAY)
+    assert (compact.text, compact.day, compact.deadline, compact.tags) == (
+        "Book flights",
+        date(2027, 3, 15),
+        date(2027, 3, 20),
+        ("travel",),
+    )
+
     parsed = lines.read_line("Renew the passport >fri !12 mar #personal #travel issue #42", TODAY)
     assert parsed.text == "Renew the passport issue #42"
     assert parsed.day == date(2026, 12, 25)
