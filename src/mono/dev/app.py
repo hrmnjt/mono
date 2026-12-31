@@ -16,6 +16,7 @@ and all: the data is invented, so nothing in it is anyone's.
 """
 
 import json
+import os
 import re
 import traceback
 from collections.abc import Callable
@@ -33,6 +34,7 @@ from mono.dev import checkout
 from mono.web import app as web
 
 PREFIX = "/dev"  # every address of the tool's own starts with this
+LOGS_ENV = "MONO_DEV_LOGS"  # set to "1" by `mono dev --logs` to print 2xx/3xx request lines
 FILE = "comments.jsonl"  # in the checkout's scratch folder
 PAGE = re.compile(r"/(?!/)[A-Za-z0-9/_.%~-]*")  # a path inside this app, and nothing after it
 LIMITS = {"text": 4000, "page": 300, "about": 800, "task": 64, "keys": 200}  # characters
@@ -145,10 +147,16 @@ def invented(reset: bool = False) -> tuple[Path, str]:
 
 
 def shown(line: str) -> None:
-    """mono's line for a request, on the terminal. What the strip asked and got is left out."""
+    """mono's line for a request, on the terminal.
+
+    Quiet by default (errors and refusals only) so the URL stays visible at the bottom.
+    Pass `mono dev --logs` to print every non-strip request line.
+    """
     route, status = (line.split() + ["", "", "", ""])[2:4]
-    if not (route.startswith(f"{PREFIX}/") and status.isdigit() and int(status) < 400):
-        print(line, flush=True)
+    ok = status.isdigit() and int(status) < 400
+    if ok and (route.startswith(f"{PREFIX}/") or os.environ.get(LOGS_ENV) != "1"):
+        return
+    print(line, flush=True)
 
 
 def create_app(home: Path, kept: Path, rebuild: Callable[[], None]) -> web.Boundary:

@@ -271,7 +271,7 @@ def test_mono_alone_shows_the_help_and_is_no_mistake(run):
     assert alone.out == helped.out
     for word in ("start", "stop", "restart", "status", "update", "dev"):
         assert f"\n    {word} " in alone.out
-    for hidden in ("serve", "server", "_run"):
+    for hidden in ("serve", "server", "demo", "_run"):
         assert f"\n    {hidden} " not in alone.out
     half = run("tasks")  # a command that is cut short is still a mistake
     assert half.code == 2 and "check the command line" in half.err

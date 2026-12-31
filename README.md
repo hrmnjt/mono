@@ -85,7 +85,7 @@ forward port `8321` locally over a private tool (such as Rex port forwarding or
 ```sh
 git clone https://github.com/hrmnjt/mono
 cd mono
-uv run mono dev          # this checkout, served on invented data
+uv run mono dev          # serve on invented data (quiet; --logs, --open)
 uv run mono dev check    # the lint and every test
 ```
 

@@ -33,21 +33,17 @@ def test_the_same_seed_and_day_make_the_same_tasks(tmp_path):
 def test_demo_data_is_refused_inside_a_work_tree_and_in_a_used_folder(tmp_path, run):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    inside = run("demo", repo / "demo")
-    assert inside.code == 2 and "git work tree" in inside.err
+    with pytest.raises(SafeError, match="git work tree"):
+        generator.build(repo / "demo", seed=1, today=TODAY)
     assert not (repo / "demo").exists()
     (tmp_path / "used").mkdir()
     (tmp_path / "used" / "something").write_text("x")
-    assert run("demo", tmp_path / "used").code == 2
-    assert run("demo", tmp_path / "home").code == 0
-    assert run("demo", tmp_path / "home").code == 2
-
-
-def test_the_command_says_what_to_do_next(tmp_path, run):
-    result = run("demo", tmp_path / "demo", "--seed", "3")
-    assert result.code == 0
-    assert f"export MONO_HOME={tmp_path / 'demo'}" in result.out and "mono start" in result.out
-    assert run("doctor", home=tmp_path / "demo").code == 0
+    with pytest.raises(SafeError, match="not empty"):
+        generator.build(tmp_path / "used", seed=1, today=TODAY)
+    built = generator.build(tmp_path / "home", seed=3, today=TODAY)
+    assert run("doctor", home=built).code == 0
+    with pytest.raises(SafeError, match="not empty"):
+        generator.build(tmp_path / "home", seed=3, today=TODAY)
 
 
 def test_every_marker_is_planted_where_real_data_would_be(demo):

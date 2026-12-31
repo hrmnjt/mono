@@ -190,15 +190,30 @@ def test_the_comments_page_shows_them_and_one_can_be_removed(client, made):
 # --- the terminal ----------------------------------------------------------------------
 
 
-def test_the_terminal_shows_monos_line_for_each_request_and_not_the_strips_own(
-    client, made, capsys
+def test_the_terminal_is_quiet_by_default_and_shows_all_lines_with_logs(
+    client, made, capsys, monkeypatch
 ):
     with db.session(made[0]) as conn:
         task = store.places(conn, TODAY)["today"][0].id
+
+    # Quiet by default: 2xx/3xx lines stay silent so the URL stays visible; 4xx/5xx still print.
+    monkeypatch.delenv(dev.LOGS_ENV, raising=False)
     for url in ("/", f"/tasks/{task}/edit?next=log", "/static/app.css", "/dev/about"):
         assert client.get(url).status == 200
     assert client.get("/dev/static/dev.js").status == 200
     assert client.post("/dev/comments", SENT).status == 200
+    assert client.get("/nowhere/at/all").status == 404
+    assert client.post("/dev/comments", SENT | {"text": ""}).status == 400
+    quiet_lines = [line.split() for line in capsys.readouterr().out.splitlines()]
+    assert [(line[1], line[2], line[3]) for line in quiet_lines] == [
+        ("GET", "-", "404"),
+        ("POST", "/dev/comments", "400"),
+    ]
+
+    # With `--logs` (MONO_DEV_LOGS=1): every non-strip request line prints.
+    monkeypatch.setenv(dev.LOGS_ENV, "1")
+    for url in ("/", f"/tasks/{task}/edit?next=log", "/static/app.css", "/dev/about"):
+        assert client.get(url).status == 200
     assert client.get("/nowhere/at/all").status == 404
     assert client.post("/dev/comments", SENT | {"text": ""}).status == 400
     lines = [line.split() for line in capsys.readouterr().out.splitlines()]
@@ -240,8 +255,9 @@ def test_one_run_builds_the_data_says_where_it_is_and_serves_this_checkout(
     assert done.code == 0 and done.err == ""
     said = done.out
     assert f"Invented data, built now: {scratch}" in said
-    assert f"kept in {checkout.ROOT / 'scratch' / 'comments.jsonl'}" in said
-    assert "http://127.0.0.1:8456/" in said
+    assert f"Comments: {checkout.ROOT / 'scratch' / 'comments.jsonl'}" in said
+    assert said.rstrip().splitlines()[-1] == "http://127.0.0.1:8456/"
+    assert os.environ.get(dev.LOGS_ENV) is None
     [(app, how)] = served
     assert app == "mono.dev.app:create" and how["factory"] and how["reload"]
     assert (how["host"], how["port"]) == ("127.0.0.1", 8456)
@@ -253,9 +269,28 @@ def test_one_run_builds_the_data_says_where_it_is_and_serves_this_checkout(
         make(conn, "Sharpen the pencils")
     before = open_tasks(scratch)
 
+    # `--logs` enables per-request terminal lines via MONO_DEV_LOGS.
+    assert run("dev", "--port", "8456", "--logs").code == 0
+    assert os.environ.get(dev.LOGS_ENV) == "1"
+    os.environ.pop(dev.LOGS_ENV, None)
+
     # What uvicorn then asks for, each time the code changes: the data as it was left.
     assert dev.create().home == scratch
     assert open_tasks(scratch) == before and capsys.readouterr().out == ""
+
+
+def test_open_url_prefers_rex_open_and_falls_back_to_browser(monkeypatch):
+    calls = []
+    monkeypatch.setattr(keeper.shutil, "which", lambda name: "/opt/homebrew/bin/rex")
+    monkeypatch.setattr(keeper.subprocess, "run", lambda argv, **kw: calls.append(("rex", argv)))
+    monkeypatch.setattr(keeper.webbrowser, "open", lambda url: calls.append(("web", url)))
+    keeper.open_url("http://127.0.0.1:8456/")
+    assert calls == [("rex", ["/opt/homebrew/bin/rex", "open", "http://127.0.0.1:8456/"])]
+
+    calls.clear()
+    monkeypatch.setattr(keeper.shutil, "which", lambda name: None)
+    keeper.open_url("http://127.0.0.1:8456/")
+    assert calls == [("web", "http://127.0.0.1:8456/")]
 
 
 def test_data_this_code_cannot_open_is_built_again_with_a_line_saying_so(made, capsys):
@@ -324,12 +359,12 @@ def test_an_installed_mono_hands_mono_dev_to_the_checkout_it_is_typed_in(
     assert run("dev").code == 0 and run("dev", "check").code == 0
     monkeypatch.chdir(top)
     monkeypatch.setenv("MONO_HOME", str(home))
-    assert run("dev", "--port", "8500").code == 0
+    assert run("dev", "--port", "8500", "--logs", "--open").code == 0
     uv = "/opt/homebrew/bin/uv"
     assert handed == [
         (uv, [uv, "run", "mono", "dev"], top, False),
         (uv, [uv, "run", "mono", "dev", "check"], top, False),
-        (uv, [uv, "run", "mono", "dev", "--port", "8500"], top, False),
+        (uv, [uv, "run", "mono", "dev", "--port", "8500", "--logs", "--open"], top, False),
     ]
 
     for elsewhere in (other, tmp_path):
