@@ -59,6 +59,23 @@ To use a browser that is already on the machine, set `MONO_TEST_BROWSER` to
 its path. Every pull request runs the lint and all of these tests on GitHub,
 with a browser installed there.
 
+## Repository settings
+
+`main` is protected by the ruleset in `.github/rulesets/protect-main.json`:
+changes need an up-to-date pull request with a green `test` check, merged by
+rebase, and force pushes and deletion are blocked. Nobody is exempt, the owner
+included.
+
+Under Settings → General → Pull Requests, rebase merging is used, with
+**Always suggest updating pull request branches**, **Allow auto-merge**, and
+**Automatically delete head branches** turned on.
+
+GitHub does not read `.github/rulesets/protect-main.json` by itself. It is a
+copy to import (Settings → Rules → Rulesets → New ruleset → Import a ruleset),
+so change the file and the setting together. The check is matched by name: if
+the `test` job in `.github/workflows/ci.yml` is renamed, rename it in the
+ruleset too.
+
 ## A new shape in the invented data
 
 Each shape that must be there whatever the seed is a small function in

@@ -15,14 +15,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
     shell: bash # with -e and -o pipefail
 
 jobs:
+  # The ruleset that protects main requires this check by name. Rename it
+  # here and in .github/rulesets/protect-main.json together.
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
