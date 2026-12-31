@@ -271,6 +271,21 @@ def test_data_this_code_cannot_open_is_built_again_with_a_line_saying_so(made, c
         assert db.version(conn) == len(db.MIGRATIONS) and all(found[name] for name in store.PLACES)
 
 
+def test_data_with_stale_v1_columns_is_rebuilt_instead_of_500(made, capsys):
+    home, _ = made
+    with db.session(home) as conn:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("DROP TABLE tasks")
+        conn.execute(
+            "CREATE TABLE tasks (id TEXT PRIMARY KEY, num INTEGER, text TEXT, status TEXT, "
+            "bucket TEXT) STRICT"
+        )
+    app = dev.create()
+    said = capsys.readouterr().out
+    assert "could not open the invented data that was there, so it was built again" in said
+    assert Client(app).get("/").status == 200
+
+
 def test_it_never_reads_a_data_home_that_is_named_or_the_default_one(
     run, scratch, served, home, monkeypatch, nobody_s_home
 ):
