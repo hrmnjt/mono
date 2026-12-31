@@ -105,9 +105,9 @@ def create(home: Path, settings: str = "") -> bool:
 
 
 def require(home: Path) -> Path:
-    """Refuse a folder that `mono init` has not prepared."""
+    """Refuse a folder that has not been prepared as a mono data home."""
     if not (home / CONFIG_FILE).is_file():
-        raise SafeError("that folder is not a mono data home; run `mono init` first")
+        raise SafeError("that folder is not a mono data home; run `mono start` first")
     return home
 
 

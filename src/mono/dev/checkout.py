@@ -7,7 +7,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]  # the top of the checkout this code is in
 WATCHED = ("src/mono",)  # the Python under these is the code that is served
-SCRATCH = "scratch"  # at the top of the checkout, ignored by git: the comments are kept here
 PORTS = range(8400, 8900)  # clear of 8321, where a mono serves real data
 
 

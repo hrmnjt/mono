@@ -1,9 +1,9 @@
 # Lint and every test, on each pull request and on main.
 #
 # This runs on GitHub's machines and its logs are public. The tests build their
-# own invented data, so nothing of anyone's is here to show. Taskwarrior and a
-# browser are installed so that the two tests which are skipped without them
-# do run, and the last step fails if anything was skipped.
+# own invented data, so nothing of anyone's is here to show. Chromium is
+# installed so that the browser tests run, and the last step fails if anything
+# was skipped.
 name: ci
 
 on:
@@ -44,11 +44,8 @@ jobs:
           uv run --no-sync ruff check .
           uv run --no-sync ruff format --check .
 
-      - name: Install Taskwarrior and a browser
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends taskwarrior
-          uv run --no-sync playwright install --with-deps chromium
+      - name: Install Chromium for browser tests
+        run: uv run --no-sync playwright install --with-deps chromium
 
       - name: Test
         run: uv run --no-sync pytest -o addopts="" -rs | tee "$RUNNER_TEMP/pytest.txt"

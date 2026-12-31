@@ -35,12 +35,14 @@ class _Parser(argparse.ArgumentParser):
         self.exit(2, f"mono: check the command line: {what}\n")
 
 
-def _init(args, home: Path) -> int:
+def _ensure_home(home: Path) -> bool:
+    """Create the data home and schema if not already set up. Returns True if newly created."""
     created = homes.create(home)
     with db.session(home) as conn:
         version = db.version(conn)
-    print(f"{'Created the' if created else 'Already a'} data home. Schema version {version}.")
-    return 0
+    if created:
+        print(f"Created the data home. Schema version {version}.")
+    return created
 
 
 def _backup(args, home: Path) -> int:
@@ -129,7 +131,7 @@ def _start(args, home: None) -> int:
     server.ready()
     target_home = homes.locate(args.home)
     if not (target_home / homes.CONFIG_FILE).is_file():
-        _init(args, target_home)
+        _ensure_home(target_home)
     lines_out, well = server.start(target_home)
     if lines_out:
         print("\n".join(lines_out))
@@ -142,7 +144,7 @@ def _restart(args, home: None) -> int:
     server.ready()
     target_home = homes.locate(args.home)
     if not args.if_running and not (target_home / homes.CONFIG_FILE).is_file():
-        _init(args, target_home)
+        _ensure_home(target_home)
     lines_out, well = server.restart(target_home, args.if_running)
     if lines_out:
         print("\n".join(lines_out))
@@ -267,8 +269,11 @@ def _tasks_export(args, home: Path) -> int:
 
 
 def _tasks_restore(args, home: Path) -> int:
+    data = export.load(args.file)
+    if not (home / homes.CONFIG_FILE).is_file():
+        _ensure_home(home)
     with db.session(homes.require(home)) as conn:
-        tasks, changes = export.restore(conn, export.load(args.file))
+        tasks, changes = export.restore(conn, data)
     print(f"Restored {tasks} tasks and {changes} changes. They match their change log.")
     return 0
 
@@ -328,7 +333,6 @@ def _parser() -> _Parser:
     run_fg.add_argument("--port", type=int, default=web.DEFAULT_PORT)
     run_fg.set_defaults(run=_run, where="_run")
 
-    command(commands, "init", _init, "create the data home, or bring one up to date")
     update = command(commands, "update", _update, "install the latest mono, and restart if running")
     update.add_argument(
         "--backup",

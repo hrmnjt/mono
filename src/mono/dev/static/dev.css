@@ -1,7 +1,6 @@
-/* The development tool's own look. Every name here starts with dev-, so nothing meets
-   mono's styles. Its colours are not mono's, on purpose: it should look like a tool laid
-   over the page, in light and in dark alike. */
-.dev, .dev-review {
+/* The development strip's own look. Every name starts with dev-, so nothing meets
+   mono's styles. */
+.dev {
   --dev-bg: #23211d;
   --dev-fg: #f6f3ec;
   --dev-quiet: #bdb7aa;
@@ -9,15 +8,9 @@
   --dev-mark: #f08a24;
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-.dev *, .dev-review * { box-sizing: border-box; }
+.dev * { box-sizing: border-box; }
 .dev [hidden] { display: none; }
 
-/* on mono's pages: what the pointer is over, and what the comment is about */
-.dev-hover { outline: 2px dashed #f08a24 !important; outline-offset: 2px !important; }
-.dev-about { outline: 3px solid #f08a24 !important; outline-offset: 2px !important; }
-.dev-commenting body, .dev-commenting body * { cursor: crosshair !important; }
-
-/* the strip along the bottom of every page, and room under the page for it */
 .dev-on body { padding-bottom: 3.5rem !important; }
 .dev-strip {
   position: fixed;
@@ -38,7 +31,7 @@
 .dev-data { color: var(--dev-mark); font-weight: 600; }
 .dev-where { color: var(--dev-quiet); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; }
 .dev-said { flex: 1; text-align: right; }
-.dev-link, .dev-count { color: var(--dev-quiet); }
+.dev-link { color: var(--dev-quiet); }
 .dev-button:disabled { opacity: 0.5; cursor: default; }
 .dev-button {
   border: 1px solid var(--dev-line);
@@ -50,79 +43,4 @@
   cursor: pointer;
 }
 .dev-button:hover { background: #38342e; }
-.dev-start, .dev-save { border-color: var(--dev-mark); }
-.dev-key {
-  font: 0.85em ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  color: var(--dev-mark);
-  border: 1px solid var(--dev-line);
-  border-bottom-width: 2px;
-  border-radius: 0.25rem;
-  padding: 0 0.35rem;
-}
-
-.dev-box {
-  position: fixed;
-  right: 0.75rem;
-  bottom: 3.5rem;
-  z-index: 1000;
-  width: min(26rem, calc(100vw - 1.5rem));
-  padding: 0.75rem;
-  border-radius: 0.6rem;
-  border: 1px solid var(--dev-mark);
-  background: var(--dev-bg);
-  color: var(--dev-fg);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
-}
-.dev-about-line { margin: 0 0 0.5rem; }
-.dev-code {
-  font: 0.9em ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  color: var(--dev-mark);
-  overflow-wrap: anywhere;
-}
-.dev-words {
-  display: block;
-  width: 100%;
-  border: 1px solid var(--dev-line);
-  border-radius: 0.4rem;
-  background: #14130f;
-  color: var(--dev-fg);
-  padding: 0.4rem 0.5rem;
-  font: inherit;
-  resize: vertical;
-}
-.dev-words:focus-visible, .dev-button:focus-visible { outline: 2px solid var(--dev-mark); outline-offset: 1px; }
-@media (max-width: 760px), (pointer: coarse) {
-  .dev-words { font-size: 16px; }
-}
-.dev-how { margin: 0.4rem 0 0.6rem; font-size: 0.85em; color: var(--dev-quiet); }
-.dev-box .dev-button { margin-right: 0.3rem; }
-
-/* the page that lists the comments */
-body.dev-review {
-  margin: 0 auto;
-  max-width: 56rem;
-  padding: 1rem 1rem 4rem;
-  background: var(--dev-bg);
-  color: var(--dev-fg);
-  font-size: 15px;
-}
-.dev-review a { color: var(--dev-mark); }
-.dev-review h1 { font-size: 1.3rem; margin: 0; }
-.dev-review h2 { font-size: 1rem; margin: 2rem 0 0.25rem; }
-.dev-top { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--dev-line); }
-.dev-quiet { color: var(--dev-quiet); font-weight: 400; }
-.dev-comment { padding: 0.9rem 0; border-bottom: 1px solid var(--dev-line); }
-.dev-comment p { margin: 0 0 0.4rem; }
-.dev-number { font-weight: 600; margin-right: 0.4rem; }
-.dev-text { font-size: 1.1em; white-space: pre-wrap; overflow-wrap: anywhere; }
-.dev-detail { font-size: 0.85em; }
-.dev-all {
-  display: block;
-  width: 100%;
-  border: 1px solid var(--dev-line);
-  border-radius: 0.4rem;
-  background: #14130f;
-  color: var(--dev-quiet);
-  padding: 0.5rem;
-  font: 0.8em/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-}
+.dev-button:focus-visible { outline: 2px solid var(--dev-mark); outline-offset: 1px; }

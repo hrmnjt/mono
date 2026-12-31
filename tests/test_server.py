@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 from mono import cli, server
+from mono.core import db
 from mono.core import home as homes
 from tests.conftest import A_LAUNCHCTL, asked_of
 
@@ -232,11 +233,13 @@ def test_update_upgrades_mono_supports_backup_and_restarts_if_running(run, mac, 
     # --backup refuses before upgrading if there is no data home yet.
     ran.clear()
     no_home = run("update", "--backup")
-    assert no_home.code == 2 and "run `mono init` first" in no_home.err
+    assert no_home.code == 2 and "run `mono start` first" in no_home.err
     assert ran == []
 
     # With a data home present, --backup creates a backup before running uv upgrade.
-    assert run("init").code == 0
+    homes.create(mac.home)
+    with db.session(mac.home):
+        pass
     ran.clear()
     backed = run("update", "--backup")
     assert backed.code == 0 and "Backed up to backups/mono-" in backed.out

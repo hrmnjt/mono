@@ -14,13 +14,13 @@ from pathlib import Path
 
 import pytest
 
+from mono.core import db
 from mono.core import home as homes
 from mono.web import app as web
 from tests.conftest import Client
 
 SRC = Path(web.__file__).parents[1]
 REPO = SRC.parents[1]
-HTMX_SHA256 = "d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717"
 BASECOAT_SHA256 = "9a833021fbf975c646535497515c0eb5d20fb0fefd957c7bd99720017a967cac"
 
 
@@ -29,7 +29,7 @@ BASECOAT_SHA256 = "9a833021fbf975c646535497515c0eb5d20fb0fefd957c7bd99720017a967
 
 def test_a_checkout_has_no_default_data_home(run, nobody_s_home):
     assert not homes.installed()  # these tests run from a checkout: the code is in a work tree
-    for command in ("doctor", "init", "_run"):
+    for command in ("doctor", "report", "_run"):
         result = run(command)
         assert result.code == 2, command
         assert "no data home" in result.err and "mono dev" in result.err
@@ -40,9 +40,10 @@ def test_an_installed_mono_keeps_its_data_in_one_fixed_place(run, nobody_s_home,
     monkeypatch.setattr(homes, "installed", lambda: True)
     monkeypatch.setenv("XDG_DATA_HOME", str(nobody_s_home / "elsewhere"))  # it is not asked
     default = nobody_s_home / ".local" / "share" / "mono-data"
-    assert run("doctor").code == 2 and not default.exists()  # nothing makes it but `mono init`
-    made = run("init")
-    assert made.code == 0 and "Created the data home" in made.out
+    assert run("doctor").code == 2 and not default.exists()
+    assert homes.create(default)
+    with db.session(default):
+        pass
     assert (default / "config.toml").is_file() and not (nobody_s_home / "elsewhere").exists()
     assert default.stat().st_mode & 0o777 == 0o700
     assert run("tasks", "add", "Renew the car registration", "--tag", "personal").code == 0
@@ -68,7 +69,7 @@ def test_a_data_home_inside_a_git_work_tree_is_refused(tmp_path, run, marker):
     else:  # a linked work tree or a submodule has a .git file, not a folder
         (repo / ".git").write_text("gitdir: elsewhere\n")
     inside = repo / "deep" / "data"
-    for command in ("init", "doctor", "report", "_run"):
+    for command in ("doctor", "report", "_run"):
         result = run(command, home=inside)
         assert result.code == 2, command
         assert "git work tree" in result.err
@@ -88,7 +89,9 @@ def test_the_data_home_is_for_its_owner_alone(home, run):
 
 def test_doctor_warns_about_cloud_synced_folders(tmp_path, run):
     synced = tmp_path / "Dropbox" / "home"
-    assert run("init", home=synced).code == 0
+    homes.create(synced)
+    with db.session(synced):
+        pass
     assert (
         "warn the data home looks like it syncs to a cloud service (Dropbox)"
         in run("doctor", home=synced).out
@@ -213,7 +216,7 @@ def test_only_the_script_and_the_styles_are_kept_and_only_by_the_browser(client)
     page = client.get("/")
     assert page.headers["cache-control"] == "no-store"
     files = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
-    assert len(files) == 4
+    assert len(files) == 3
     for address in files:
         assert re.fullmatch(r"/static/[\w.]+\?v=[0-9a-f]+", address)
         kept = client.get(address)
@@ -240,23 +243,15 @@ def test_a_static_file_that_changes_is_asked_for_by_a_new_address(tmp_path, monk
     assert web.static_version() != before
 
 
-def test_htmx_is_the_vendored_copy(client):
-    vendored = SRC / "web" / "static" / "htmx.min.js"
-    assert hashlib.sha256(vendored.read_bytes()).hexdigest() == HTMX_SHA256
-    asked = re.search(r'src="(/static/htmx\.min\.js\?v=[0-9a-f]+)"', client.get("/").text)
-    served = client.get(asked[1])  # what a page is given is that same file, byte for byte
-    assert served.status == 200 and hashlib.sha256(served.body).hexdigest() == HTMX_SHA256
-    packed = client.get(asked[1], headers={"accept-encoding": "gzip"})
-    assert packed.headers["content-encoding"] == "gzip"
-    assert hashlib.sha256(gzip.decompress(packed.body)).hexdigest() == HTMX_SHA256
-
-
 def test_basecoat_is_the_vendored_copy(client):
     vendored = SRC / "web" / "static" / "basecoat.min.css"
     assert hashlib.sha256(vendored.read_bytes()).hexdigest() == BASECOAT_SHA256
     asked = re.search(r'href="(/static/basecoat\.min\.css\?v=[0-9a-f]+)"', client.get("/").text)
     served = client.get(asked[1])
     assert served.status == 200 and hashlib.sha256(served.body).hexdigest() == BASECOAT_SHA256
+    packed = client.get(asked[1], headers={"accept-encoding": "gzip"})
+    assert packed.headers["content-encoding"] == "gzip"
+    assert hashlib.sha256(gzip.decompress(packed.body)).hexdigest() == BASECOAT_SHA256
 
 
 def test_the_stock_docs_pages_are_off(client):
@@ -271,7 +266,7 @@ def test_mono_alone_shows_the_help_and_is_no_mistake(run):
     assert alone.out == helped.out
     for word in ("start", "stop", "restart", "status", "update", "dev"):
         assert f"\n    {word} " in alone.out
-    for hidden in ("serve", "server", "demo", "_run"):
+    for hidden in ("serve", "server", "init", "demo", "_run"):
         assert f"\n    {hidden} " not in alone.out
     half = run("tasks")  # a command that is cut short is still a mistake
     assert half.code == 2 and "check the command line" in half.err

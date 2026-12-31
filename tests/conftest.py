@@ -14,6 +14,7 @@ import pytest
 
 from mono import cli
 from mono.core import clock, db
+from mono.core import home as homes
 from mono.core.home import in_git_work_tree
 from mono.web.app import create_app
 
@@ -95,11 +96,13 @@ def run(capsys):
 
 
 @pytest.fixture
-def home(tmp_path, run) -> Path:
+def home(tmp_path) -> Path:
     """A fresh data home, outside every work tree."""
     path = tmp_path / "home"
     assert not in_git_work_tree(path), "run the tests with a temp folder outside any repository"
-    assert run("init", home=path).code == 0
+    homes.create(path)
+    with db.session(path):
+        pass
     return path
 
 
