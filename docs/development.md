@@ -25,18 +25,10 @@ out, and prints the address to open.
   uvicorn's reload. Templates, styles and the script show on the next page
   without it. Code that cannot start shows its traceback, and is tried again
   at the next change.
-- **The terminal shows a line for each request,** as the server log does, and
-  a failure in full, traceback and values: the data is invented.
-
-`mono demo DIR` makes a new or empty folder outside every repository into the
-same invented data home:
-
-```sh
-demo="$(mktemp -d)/demo"
-uv run mono demo "$demo"
-export MONO_HOME="$demo"
-mono start                          # with mono installed; open http://127.0.0.1:8321/
-```
+- **Quiet by default so the URL stays at the bottom.** Only errors, refusals,
+  and full tracebacks are printed; pass `--logs` to print a line for every
+  request. Pass `--open` to open the URL automatically once ready (using
+  `rex open` when `rex` is available, or the default browser otherwise).
 
 ## The checks
 

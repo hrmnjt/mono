@@ -9,7 +9,7 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
-from mono import demo, server
+from mono import server
 from mono.core import clock, db, report, safe
 from mono.core import home as homes
 from mono.core.safe import SafeError
@@ -79,14 +79,6 @@ def _run(args, home: Path) -> int:
     return 0
 
 
-def _demo(args, home: None) -> int:
-    made = demo.build(Path(args.dir), args.seed, clock.today())
-    print("An invented data home is ready. To try it:\n")
-    print(f"  export MONO_HOME={made}")
-    print("  mono start")
-    return 0
-
-
 def _update(args, home: None) -> int:
     """`mono update [--backup]`: uv installs the latest mono, and restarts it if running."""
     if not homes.installed():
@@ -109,6 +101,8 @@ def _dev(args, home: None) -> int:
     """`mono dev` and `mono dev check`, for the checkout this is typed in."""
     words = ["dev", *([args.word] if args.word else [])]
     words += ["--port", str(args.port)] if args.port is not None else []
+    words += ["--logs"] if args.logs else []
+    words += ["--open"] if args.open else []
     here = checkout.containing(Path.cwd().resolve())
     if homes.installed() and here != checkout.ROOT:
         uv = shutil.which("uv")
@@ -119,7 +113,9 @@ def _dev(args, home: None) -> int:
         os.environ.pop("MONO_HOME", None)
         os.chdir(here)
         os.execv(uv, [uv, "run", "mono", *words])
-    return check.main() if args.word == "check" else dev.serve(args.port)
+    if args.word == "check":
+        return check.main()
+    return dev.serve(args.port, logs=args.logs, open_browser=args.open)
 
 
 def _status(args, home: None) -> int:
@@ -333,10 +329,6 @@ def _parser() -> _Parser:
     run_fg.set_defaults(run=_run, where="_run")
 
     command(commands, "init", _init, "create the data home, or bring one up to date")
-    made = command(commands, "demo", _demo, "write an invented data home")
-    made.add_argument("dir", metavar="DIR", help="a new or empty folder outside any repository")
-    made.add_argument("--seed", type=int, default=demo.SEED)
-    made.set_defaults(needs_home=False)
     update = command(commands, "update", _update, "install the latest mono, and restart if running")
     update.add_argument(
         "--backup",
@@ -349,6 +341,12 @@ def _parser() -> _Parser:
     )
     worked_on.add_argument("word", nargs="?", choices=("check",), metavar="check")
     worked_on.add_argument("--port", type=int, help="default: one of this checkout's own")
+    worked_on.add_argument("--logs", action="store_true", help="print a line for every request")
+    worked_on.add_argument(
+        "--open",
+        action="store_true",
+        help="open the URL once ready (uses `rex open` if available)",
+    )
     worked_on.set_defaults(needs_home=False)
     command(commands, "backup", _backup, "copy the store into backups/ in the data home")
     command(commands, "doctor", _doctor, "check the data home; safe to paste")
