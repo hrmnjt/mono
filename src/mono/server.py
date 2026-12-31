@@ -1,15 +1,13 @@
-"""`mono server`: mono and its tunnel, kept running by launchd on macOS.
+"""macOS launchd service management for mono (`mono start`, `stop`, `restart`, `status`).
 
-launchd starts each of them when you log in, and starts one again when it fails. Each is
-one file in ~/Library/LaunchAgents, which `mono server restart` writes:
+launchd starts mono when you log in, and starts it again when it fails. It writes one
+file in ~/Library/LaunchAgents:
 
-    mono      `mono serve`: this installed mono, on your own data, on port 8321
-    tunnel    `cloudflared tunnel run`, when cloudflared and its config are on this machine
+    mono      `mono _run`: this installed mono, on your own data, on port 8321
 
-A file holds full paths, found when restart is typed, so a service depends on no shell's
-settings. This is the one module that starts another program, and that program is
-launchctl. cloudflared's config is cloudflared's own: mono looks whether it is there, and
-neither reads nor checks it.
+The file holds full paths, found when start or restart is typed, so the service depends
+on no shell's settings. This is the one module that starts another program, and that
+program is launchctl.
 
 What these commands print holds nothing of anyone's data: service names, states, numbers.
 """
@@ -28,13 +26,12 @@ from mono.core import home as homes
 from mono.core.safe import SafeError
 from mono.web import app as web
 
-ORDER = ("mono", "tunnel")  # the order they are started in; stopped, tunnel first
-LABELS = {
-    "mono": "com.hrmnjt.mono",
-    "tunnel": "com.hrmnjt.mono-tunnel",
-    "preview": "com.hrmnjt.mono-preview",  # gone: only a file left from before is removed
+LABEL = "com.hrmnjt.mono"
+RETIRED = {
+    "tunnel": ("com.hrmnjt.mono-tunnel", "mono no longer manages a tunnel"),
+    "preview": ("com.hrmnjt.mono-preview", "mono no longer has a preview"),
 }
-PORTS = {"mono": web.DEFAULT_PORT}
+PORT = web.DEFAULT_PORT
 THROTTLE = 10  # seconds launchd waits before it starts a service that failed again
 PATIENCE = 10  # seconds a service is given to start, or to stop
 PAUSE = 0.2  # seconds between two looks at it
@@ -46,12 +43,8 @@ LOGS = "~/.local/state/mono/"  # as it is printed: the folder, and never a path 
 @dataclass(frozen=True)
 class Service:
     name: str
-    job: dict | None  # what launchd is told to run, when it can run on this machine
-    needs: str  # what is missing when it cannot, in words
-
-    @property
-    def label(self) -> str:
-        return LABELS[self.name]
+    label: str
+    job: dict | None  # what launchd is told to run
 
     @property
     def file(self) -> Path:
@@ -82,33 +75,14 @@ def installed_at() -> Path:
     return Path(sys.prefix)
 
 
-def cloudflared_config() -> Path:
-    return Path.home() / ".cloudflared" / "config.yml"
-
-
-def find(program: str) -> str | None:
-    """The full path of a program: on PATH, or in one of the usual places it is installed to.
-
-    A link is kept as it is, so that an upgrade which moves what it points at changes nothing.
-    """
-    found = shutil.which(program)
-    if found:
-        return os.path.abspath(found)
-    for folder in WHERE_PROGRAMS_ARE:
-        candidate = Path(folder).expanduser() / program
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate)
-    return None
-
-
-def job(name: str, program: list[str], settings: dict[str, str]) -> dict:
-    """What launchd is told about one service."""
+def job(name: str, label: str, program: list[str], settings: dict[str, str]) -> dict:
+    """What launchd is told about the service."""
     path = dict.fromkeys(
         [str(Path(program[0]).parent), *WHERE_PROGRAMS_ARE[:2], *SYSTEM_PATH]
     )  # each folder once, the program's own first
     log = str(logs() / f"{name}.log")
     return {
-        "Label": LABELS[name],
+        "Label": label,
         "ProgramArguments": program,
         "EnvironmentVariables": {
             "PATH": os.pathsep.join(path),
@@ -123,36 +97,25 @@ def job(name: str, program: list[str], settings: dict[str, str]) -> dict:
     }
 
 
-def services(home: Path) -> list[Service]:
-    """The services as they would run on this machine now, or what each still needs."""
+def service(home: Path) -> Service:
+    """The mono service as it would run on this machine now."""
     app = installed_at() / "bin" / "mono"
     default = (Path.home() / homes.DEFAULT).resolve()
     # A data home that was named goes into the file, so the service opens the same one.
     named = {} if home == default else {"MONO_HOME": str(home)}
-    mono = Service("mono", job("mono", [str(app), "serve"], named), "")
-
-    cloudflared, config = find("cloudflared"), cloudflared_config()
-    if cloudflared is None:
-        tunnel = Service("tunnel", None, "cloudflared was not found")
-    elif not config.is_file():
-        tunnel = Service("tunnel", None, "there is no ~/.cloudflared/config.yml")
-    else:
-        asked = [cloudflared, "tunnel", "--config", str(config), "run"]
-        tunnel = Service("tunnel", job("tunnel", asked, {}), "")
-
-    return [mono, tunnel]
+    return Service("mono", LABEL, job("mono", LABEL, [str(app), "_run"], named))
 
 
 def ready() -> None:
     """Refuse where these commands cannot work: no launchd here, or a mono that is a checkout."""
     if shutil.which("launchctl") is None:
         raise SafeError(
-            "`launchctl` was not found. `mono server` keeps mono running with launchd, "
-            "which is macOS. On this machine, run `mono serve`"
+            "`launchctl` was not found. `mono start`, `stop`, `restart` and `status` keep "
+            "mono running with launchd on macOS"
         )
     if not homes.installed():
         raise SafeError(
-            "`mono server` is for an installed mono, on your own data. This one runs from "
+            "this command is for an installed mono, on your own data. This one runs from "
             "a checkout: `mono dev` serves it on invented data"
         )
 
@@ -176,16 +139,16 @@ def launchctl(*asked: str) -> subprocess.CompletedProcess:
         raise SafeError("`launchctl` could not be run") from exc
 
 
-def target(service: Service | None = None) -> str:
+def target(svc: Service | None = None) -> str:
     """How launchctl names this user's services, or one of them."""
     domain = f"gui/{os.getuid()}"
-    return domain if service is None else f"{domain}/{service.label}"
+    return domain if svc is None else f"{domain}/{svc.label}"
 
 
-def state(service: Service) -> State:
-    said = launchctl("print", target(service))
+def state(svc: Service) -> State:
+    said = launchctl("print", target(svc))
     if said.returncode != 0:
-        return State(service.file.is_file(), False, False, None, None)
+        return State(svc.file.is_file(), False, False, None, None)
 
     def told(name: str) -> str | None:
         found = re.search(rf"^\s*{name} = (.+?)\s*$", said.stdout, re.MULTILINE)
@@ -193,7 +156,7 @@ def state(service: Service) -> State:
 
     pid, left = told("pid"), told("last exit code")
     return State(
-        set_up=service.file.is_file(),
+        set_up=svc.file.is_file(),
         loaded=True,
         running=told("state") == "running",
         pid=int(pid) if pid and pid.isdigit() else None,
@@ -201,144 +164,147 @@ def state(service: Service) -> State:
     )
 
 
-def until(wanted, service: Service) -> State:
+def until(wanted, svc: Service) -> State:
     """Look at a service until it is as wanted, or its time is up. How it is at the end."""
     stop_at = time.monotonic() + PATIENCE
     while True:
-        now = state(service)
+        now = state(svc)
         if wanted(now) or time.monotonic() >= stop_at:
             return now
         time.sleep(PAUSE)
 
 
-def words(service: Service, now: State) -> str:
-    """One service's state, in words."""
+def words(now: State) -> str:
+    """The service's state, in words."""
     if now.running:
-        where = f", at http://{web.HOST}:{PORTS[service.name]}/" if service.name in PORTS else ""
+        where = f", at http://{web.HOST}:{PORT}/"
         return f"running, pid {now.pid}{where}" if now.pid else f"running{where}"
     if now.loaded:
         left = f", it last left with code {now.left_with}" if now.left_with else ""
-        return f"not running{left}: see {LOGS}{service.name}.log"
+        return f"not running{left}: see {LOGS}mono.log"
     if now.set_up:
-        return "stopped: `mono server restart` starts it"
-    if service.job is None:
-        return f"not set up: {service.needs}"
-    return "not set up: `mono server restart` sets it up"
+        return "stopped: `mono start` starts it"
+    return "not set up: `mono start` sets it up"
 
 
 def status(home: Path) -> tuple[list[str], bool]:
-    """What to print for `mono server`, and whether all is well.
-
-    All is well when mono is running, and so is every other service that is set up.
-    """
-    lines, well = [], True
-    for service in services(home):
-        now = state(service)
-        lines.append(f"{service.name:<8} {words(service, now)}")
-        if service.name == "mono" or now.set_up or now.loaded:
-            well = well and now.running
+    """What to print for `mono status`, and whether mono is running."""
+    now = state(service(home))
     source = homes.source()
-    lines += [
+    lines = [
+        f"mono     {words(now)}",
         "",
         f"Installed: revision {source[1][:7]}" if source else "Installed: unknown",
         f"Logs: {LOGS}",
         "",
-        "mono server restart    start these, or start them again; sets up what is missing",
-        "mono server stop       stop them, until a restart or the next login",
-        "mono update            install the latest mono, and start it again",
+        "mono start      set up and start mono in the background",
+        "mono stop       stop it, until a start or the next login",
+        "mono restart    start it again (picks up changes)",
+        "mono update     install the latest mono, and restart it if running",
     ]
-    return lines, well
+    return lines, now.running
 
 
-def _write(service: Service) -> bool:
-    """Put a service's file in place. False when it was there already, and the same."""
-    wanted = plistlib.dumps(service.job, fmt=plistlib.FMT_XML, sort_keys=True)
+def _write(svc: Service) -> bool:
+    """Put the service's file in place. False when it was there already, and the same."""
+    wanted = plistlib.dumps(svc.job, fmt=plistlib.FMT_XML, sort_keys=True)
     try:
-        if service.file.read_bytes() == wanted:
+        if svc.file.read_bytes() == wanted:
             return False
     except OSError:
         pass
-    service.file.parent.mkdir(parents=True, exist_ok=True)
+    svc.file.parent.mkdir(parents=True, exist_ok=True)
     logs().mkdir(mode=0o700, parents=True, exist_ok=True)
-    fresh = service.file.with_name(service.file.name + ".new")
+    fresh = svc.file.with_name(svc.file.name + ".new")
     fresh.write_bytes(wanted)
-    fresh.replace(service.file)  # in place at once, so launchd never reads half a file
+    fresh.replace(svc.file)  # in place at once, so launchd never reads half a file
     return True
 
 
-def _unload(service: Service) -> None:
-    done = launchctl("bootout", target(service))
+def _unload(svc: Service) -> None:
+    done = launchctl("bootout", target(svc))
     # launchd may say that it is still at it. What counts is that the service goes.
-    if until(lambda now: not now.loaded, service).loaded:
+    if until(lambda now: not now.loaded, svc).loaded:
         raise SafeError("launchctl could not stop a service", code=done.returncode)
 
 
-def _load(service: Service) -> None:
-    done = launchctl("bootstrap", target(), str(service.file))
+def _load(svc: Service) -> None:
+    done = launchctl("bootstrap", target(), str(svc.file))
     if done.returncode != 0:
         raise SafeError("launchctl could not load a service", code=done.returncode)
 
 
 def _retire() -> list[str]:
-    """Stop and remove the preview that an earlier mono set up. There is none any more."""
-    old = Service("preview", None, "")
-    if not old.file.is_file():
-        return []
-    if state(old).loaded:
-        _unload(old)
-    old.file.unlink()
-    return ["preview  removed: mono no longer has a preview"]
+    """Stop and remove services that an earlier mono set up (tunnel, preview)."""
+    lines = []
+    for name, (label, reason) in RETIRED.items():
+        old = Service(name, label, None)
+        if not old.file.is_file() and not state(old).loaded:
+            continue
+        if state(old).loaded:
+            _unload(old)
+        if old.file.is_file():
+            old.file.unlink()
+        lines.append(f"{name:<8} removed: {reason}")
+    return lines
 
 
-def restart(
-    home: Path, name: str | None = None, running_only: bool = False
-) -> tuple[list[str], bool]:
-    """Start the services, or start them again, writing the files that are missing or stale.
+def start(home: Path) -> tuple[list[str], bool]:
+    """Set up and start mono if it is not already running."""
+    lines = _retire()
+    svc = service(home)
+    now = state(svc)
+    changed = _write(svc)
+    if now.loaded and not changed and now.running:
+        lines.append(f"mono     already running: {words(now)}")
+        return lines, True
+    if now.loaded and not changed:
+        done = launchctl("kickstart", "-k", target(svc))
+        if done.returncode != 0:
+            raise SafeError("launchctl could not start a service again", code=done.returncode)
+        did = "started"
+    else:
+        if now.loaded:  # its file changed: launchd reads a file only when it loads it
+            _unload(svc)
+        _load(svc)
+        did = "started again, as its file says now" if now.loaded else "started"
+    after = until(lambda s: s.running, svc)
+    lines.append(f"mono     {did}: {words(after)}")
+    return lines, after.running
 
-    All of them, or the one named. With `running_only`, only what launchd has loaded now:
-    nothing is set up, which is how `mono update` starts a running mono again. Returns
-    what to print, and whether everything it touched is running.
+
+def restart(home: Path, running_only: bool = False) -> tuple[list[str], bool]:
+    """Start mono again, writing its file if missing or stale.
+
+    With `running_only`, only restart when launchd already has it loaded: nothing is set
+    up, which is how `mono update` restarts a running mono.
     """
-    lines, well = ([] if name or running_only else _retire()), True
-    for service in services(home):
-        if name not in (None, service.name):
-            continue
-        now = state(service)
-        if running_only and not now.loaded:
-            continue
-        if service.job is None:
-            if name is not None:
-                raise SafeError(
-                    "that service cannot run on this machine yet: `mono server` says what it needs"
-                )
-            if now.loaded:
-                _unload(service)
-            if now.set_up:  # what it ran is gone, so launchd would only fail at it
-                service.file.unlink()
-                lines.append(f"{service.name:<8} removed: {service.needs}")
-            continue
-        changed = _write(service)
-        if now.loaded and not changed:
-            done = launchctl("kickstart", "-k", target(service))
-            if done.returncode != 0:
-                raise SafeError("launchctl could not start a service again", code=done.returncode)
-            did = "started again"
-        else:
-            if now.loaded:  # its file changed: launchd reads a file only when it loads it
-                _unload(service)
-            _load(service)
-            did = "started again, as its file says now" if now.loaded else "started"
-        after = until(lambda now: now.running, service)
-        well = well and after.running
-        lines.append(f"{service.name:<8} {did}: {words(service, after)}")
-    return lines, well
+    lines = [] if running_only else _retire()
+    svc = service(home)
+    now = state(svc)
+    if running_only and not now.loaded:
+        return lines, True
+    changed = _write(svc)
+    if now.loaded and not changed:
+        done = launchctl("kickstart", "-k", target(svc))
+        if done.returncode != 0:
+            raise SafeError("launchctl could not start a service again", code=done.returncode)
+        did = "restarted"
+    else:
+        if now.loaded:  # its file changed: launchd reads a file only when it loads it
+            _unload(svc)
+        _load(svc)
+        did = "restarted, as its file says now" if now.loaded else "started"
+    after = until(lambda s: s.running, svc)
+    lines.append(f"mono     {did}: {words(after)}")
+    return lines, after.running
 
 
 def stop(home: Path) -> list[str]:
-    """Stop every service that is loaded, the tunnel first. Their files stay."""
+    """Stop mono if it is loaded, keeping its file so `mono start` brings it back."""
     lines = _retire()
-    for service in sorted(services(home), key=lambda one: one.name != "tunnel"):
-        if state(service).loaded:
-            _unload(service)
-            lines.append(f"{service.name:<8} stopped")
+    svc = service(home)
+    if state(svc).loaded:
+        _unload(svc)
+        lines.append("mono     stopped")
     return lines or ["Nothing was running."]

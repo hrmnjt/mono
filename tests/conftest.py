@@ -170,9 +170,9 @@ esac
 def launchd(monkeypatch, tmp_path_factory) -> Path:
     """launchctl is a stand-in for the length of a test. This is the folder it keeps.
 
-    `mono server` and `mono update` ask launchctl about services by name, and on a Mac
-    where mono is installed those names are taken. No test, and no program a test starts,
-    can then stop, start or replace the services of whoever runs the tests.
+    `mono start`/`stop`/`restart`/`status` and `mono update` ask launchctl about services by
+    name, and on a Mac where mono is installed those names are taken. No test, and no program
+    a test starts, can then stop, start or replace the services of whoever runs the tests.
     """
     folder = tmp_path_factory.mktemp("launchd")
     (folder / "bin").mkdir()

@@ -131,13 +131,13 @@ def test_a_daily_backup_that_fails_is_said_on_the_page_and_stops_nothing(
     assert "mzqleakdisk" not in run("report", home=home).text
 
 
-def test_serve_makes_the_days_backup_as_it_starts(home, conn, run, monkeypatch):
+def test_run_makes_the_days_backup_as_it_starts(home, conn, run, monkeypatch):
     monkeypatch.setattr(cli.web, "server", lambda home, port: SimpleNamespace(run=lambda: None))
     make(conn, "Kept safe", in_today=True)
-    first = run("serve", home=home)
+    first = run("_run", home=home)
     assert first.code == 0 and "Made today's backup in backups/ in the data home." in first.out
     assert len(copies(home)) == 1
-    again = run("serve", home=home)
+    again = run("_run", home=home)
     assert again.code == 0 and "Made today's backup" not in again.out
     assert len(copies(home)) == 1
 

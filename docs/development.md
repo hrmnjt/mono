@@ -25,18 +25,17 @@ out, and prints the address to open.
   uvicorn's reload. Templates, styles and the script show on the next page
   without it. Code that cannot start shows its traceback, and is tried again
   at the next change.
-- **The terminal shows a line for each request,** as `mono serve` does, and
+- **The terminal shows a line for each request,** as the server log does, and
   a failure in full, traceback and values: the data is invented.
 
 `mono demo DIR` makes a new or empty folder outside every repository into the
-same invented data home. From a checkout, `uv run mono` is that checkout's
-own app:
+same invented data home:
 
 ```sh
 demo="$(mktemp -d)/demo"
 uv run mono demo "$demo"
 export MONO_HOME="$demo"
-uv run mono serve                   # then open http://127.0.0.1:8321/
+mono start                          # with mono installed; open http://127.0.0.1:8321/
 ```
 
 ## The checks
@@ -96,7 +95,7 @@ src/mono/
   web/     the app, its guards, base template, static files
   dev/     `mono dev`: the strip, the comments, the checks
   cli.py   the commands
-  server.py  `mono server`: the services that launchd keeps running
+  server.py  macOS launchd service management (`mono start`, `stop`, `restart`, `status`)
   demo.py  the invented data
 ```
 

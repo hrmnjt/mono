@@ -81,7 +81,7 @@ def test_a_damaged_store_fails_safely(home, run):
     doctor = run("doctor", home=home)
     assert doctor.code == 1
     assert "FAIL the store cannot be checked: unexpected DatabaseError" in doctor.out
-    serve = run("serve", home=home)
+    serve = run("_run", home=home)
     assert serve.code == 1
     assert "unexpected DatabaseError at mono/core/db.py" in serve.err
     assert "detail.log" in serve.err
@@ -93,7 +93,7 @@ def test_an_unexpected_error_goes_to_the_detail_file_and_nowhere_else(home, run,
         raise sqlite3.IntegrityError(f"UNIQUE constraint failed: {MARK}")
 
     monkeypatch.setattr(db, "open_db", explode)
-    failed = run("--debug", "serve", home=home)
+    failed = run("--debug", "_run", home=home)
     assert failed.code == 1
     assert "mono: unexpected IntegrityError at tests/test_leaks.py" in failed.err
     assert "in explode" in failed.err  # --debug says where, in code terms
@@ -103,14 +103,14 @@ def test_an_unexpected_error_goes_to_the_detail_file_and_nowhere_else(home, run,
     assert MARK in (home / "detail.log").read_text()  # the one place it may appear
     assert_clean((home / "errors.log").read_text())
     report = run("report", home=home)
-    assert "cli serve: unexpected IntegrityError" in report.out
+    assert "cli _run: unexpected IntegrityError" in report.out
     assert_clean(report.text + safe_outputs(run, home))
 
 
 def test_the_detail_file_is_private_and_never_lands_outside_a_data_home(home, tmp_path, run):
     run("doctor", home=home)
     (home / "mono.db").write_bytes(b"broken")
-    run("serve", home=home)
+    run("_run", home=home)
     assert (home / "detail.log").stat().st_mode & 0o077 == 0
     stranger = tmp_path / "not-a-home"
     stranger.mkdir()
@@ -119,7 +119,7 @@ def test_the_detail_file_is_private_and_never_lands_outside_a_data_home(home, tm
 
 
 def test_the_command_line_never_echoes_what_was_typed(run, home):
-    for argv in (["serve", "--port", MARK], ["nosuch", MARK], ["doctor", MARK, MARK]):
+    for argv in (["_run", "--port", MARK], ["nosuch", MARK], ["doctor", MARK, MARK]):
         result = run(*argv, home=home)
         assert result.code == 2
         assert "mono: check the command line" in result.err
@@ -176,26 +176,19 @@ def test_unknown_addresses_and_safe_errors_get_a_plain_page(home):
 
 # --- the request line in the terminal ------------------------------------------------
 
-TUNNEL = "mono.example.com"
-SIGNED_IN = {web.ACCESS_TOKEN: f"a-token-{MARK}"}
-REASONS = ("wrong host", "no sign-in token", "another site", "method")
+REASONS = ("wrong host", "another site", "method")
 # Everything a line can be: the time, a method from the fixed few, a route, the status, the
-# milliseconds, the word for the tunnel, and a reason or a summary written in the code.
+# milliseconds, and a reason or a summary written in the code.
 LINE = re.compile(
     r"\d\d:\d\d:\d\d  (?P<method>[A-Z]+) +(?P<route>\S+) +(?P<status>\d{3}|-) +\d+ ms"
-    r"(?P<tunnel>  tunnel)?"
     r"(  (?P<said>refused: [a-z -]+|unexpected \w+( at [\w/.-]+:\d+ in [\w<>]+)?))?"
 )
 
 
-def served(home, tunnel: bool = False) -> tuple[web.Boundary, list[str]]:
-    """The app as `mono serve` runs it, and the lines it would print in the terminal."""
-    if tunnel:
-        config = home / "config.toml"
-        config.write_text(config.read_text().replace('host = ""', f'host = "{TUNNEL}"'))
+def served(home) -> tuple[web.Boundary, list[str]]:
+    """The app as launchd runs it, and the lines it would print in the log."""
     lines: list[str] = []
     boundary = create_app(home, lines.append)
-    assert boundary.tunnel == (TUNNEL if tunnel else None)
     return boundary, lines
 
 
@@ -217,13 +210,12 @@ def parts(boundary: web.Boundary, line: str) -> dict:
         "method": found["method"],
         "route": found["route"],
         "status": status,
-        "tunnel": found["tunnel"] is not None,
         "said": said,
     }
 
 
 def test_a_request_line_holds_nothing_that_was_asked(home):
-    boundary, lines = served(home, tunnel=True)
+    boundary, lines = served(home)
     with db.session(home) as conn:
         task = store.add(conn, f"Call {MARK}", "user:web", tags=["work"])
 
@@ -238,43 +230,38 @@ def test_a_request_line_holds_nothing_that_was_asked(home):
     carried = {"cookie": f"session={MARK}", "referer": f"http://{MARK}/", f"x-{MARK}": MARK}
     carried |= {"user-agent": MARK, "x-forwarded-for": MARK, "hx-current-url": f"/{MARK}"}
     form = {"line": f"Write to {MARK}", "q": MARK, "action": MARK, "when": MARK, MARK: MARK}
-    for client, sign_in in ((Client(boundary), {}), (Client(boundary, host=TUNNEL), SIGNED_IN)):
-        get = carried | sign_in
-        post = get | ({"origin": f"https://{TUNNEL}"} if sign_in else {})
-        client.get(f"/?back={MARK}&{MARK}={MARK}", headers=get)
-        client.get(f"/{MARK}?{MARK}", headers=get)
-        client.get(f"/{MARK}/{MARK}/?{MARK}={MARK}", headers=get)
-        client.get(f"/tasks/{MARK}/edit?{MARK}", headers=get)
-        client.get(f"/tasks/{task}/edit?task={task}", headers=get)
-        client.get(f"/static/{MARK}.js?v={MARK}", headers=get)
-        client.get(f"/boom/{MARK}?{MARK}", headers=get)
-        client.get(f"/refuse/{task}?{MARK}", headers=get)
-        client.post(f"/find?{MARK}", {"q": MARK}, headers=post)
-        client.post(f"/tasks?{MARK}", form, headers=post)
-        client.post(f"/tasks/{MARK}/act?{MARK}", form, headers=post)
-        client.post(f"/tasks/{task}/act?{MARK}", form | {"action": "done"}, headers=post)
-        client.post(f"/tasks/{task}/edit?{MARK}", form, headers=post)
-        # The refusals: from another site, by a method nobody has heard of, with no sign-in.
-        client.post(f"/{MARK}/{task}?{MARK}", form, headers=get | {"origin": f"http://{MARK}"})
-        client.request(MARK.upper(), f"/{MARK}?{MARK}", headers=get)
-        client.get(f"/tasks/{task}/edit?{MARK}", headers=carried)
+    client = Client(boundary)
+    client.get(f"/?back={MARK}&{MARK}={MARK}", headers=carried)
+    client.get(f"/{MARK}?{MARK}", headers=carried)
+    client.get(f"/{MARK}/{MARK}/?{MARK}={MARK}", headers=carried)
+    client.get(f"/tasks/{MARK}/edit?{MARK}", headers=carried)
+    client.get(f"/tasks/{task}/edit?task={task}", headers=carried)
+    client.get(f"/static/{MARK}.js?v={MARK}", headers=carried)
+    client.get(f"/boom/{MARK}?{MARK}", headers=carried)
+    client.get(f"/refuse/{task}?{MARK}", headers=carried)
+    client.post(f"/find?{MARK}", {"q": MARK}, headers=carried)
+    client.post(f"/tasks?{MARK}", form, headers=carried)
+    client.post(f"/tasks/{MARK}/act?{MARK}", form, headers=carried)
+    client.post(f"/tasks/{task}/act?{MARK}", form | {"action": "done"}, headers=carried)
+    client.post(f"/tasks/{task}/edit?{MARK}", form, headers=carried)
+    # The refusals: from another site, by a method nobody has heard of, or another host.
+    client.post(f"/{MARK}/{task}?{MARK}", form, headers=carried | {"origin": f"http://{MARK}"})
+    client.request(MARK.upper(), f"/{MARK}?{MARK}", headers=carried)
     Client(boundary, host=f"{MARK}.example.com").post(
         f"/{MARK}/{task}?{MARK}", form, headers=carried
     )
-    Client(boundary, host=f"{TUNNEL}:{MARK}").get(f"/{MARK}?{MARK}", headers=carried)
 
-    assert len(lines) == 34  # one for every request above
+    assert len(lines) == 16  # one for every request above
     seen = [parts(boundary, line) for line in lines]
     assert {found["route"] for found in seen} == {
         "-", "/", "/find", "/tasks", "/tasks/{task_id}/edit", "/tasks/{task_id}/act",
         "/static", "/boom/{what}", "/refuse/{task_id}",
     }  # fmt: skip
     assert {found["said"] for found in seen if found["status"] != 500} == {
-        None, "refused: wrong host", "refused: no sign-in token", "refused: another site",
-        "refused: method",
+        None, "refused: wrong host", "refused: another site", "refused: method",
     }  # fmt: skip
     assert {found["method"] for found in seen} == {"GET", "POST", "OTHER"}
-    assert_clean("\n".join(lines).lower(), MARK, task, TUNNEL, "example", "session", "write to")
+    assert_clean("\n".join(lines).lower(), MARK, task, "example", "session", "write to")
     assert MARK in (home / "detail.log").read_text()  # the one place the values went
 
 

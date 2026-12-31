@@ -36,7 +36,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _init(args, home: Path) -> int:
-    created = homes.create(home, web.SETTINGS.format(host='""'))
+    created = homes.create(home)
     with db.session(home) as conn:
         version = db.version(conn)
     print(f"{'Created the' if created else 'Already a'} data home. Schema version {version}.")
@@ -64,15 +64,13 @@ def _report(args, home: Path) -> int:
     return 0
 
 
-def _serve(args, home: Path) -> int:
+def _run(args, home: Path) -> int:
+    """Internal foreground server entrypoint invoked by launchd."""
     with db.session(homes.require(home)) as conn:
         copied = db.backup_if_due(home, conn)
-    tunnel = web.tunnel_host(home)
     if copied:
         print(f"Made today's backup in {homes.BACKUP_DIR}/ in the data home.")
     print(f"mono is at http://{web.HOST}:{args.port}/ (Ctrl+C stops it)")
-    if tunnel:
-        print("It also answers to the tunnel host name in config.toml.")
     sys.stdout.flush()
     try:
         web.server(home, args.port).run()
@@ -85,22 +83,26 @@ def _demo(args, home: None) -> int:
     made = demo.build(Path(args.dir), args.seed, clock.today())
     print("An invented data home is ready. To try it:\n")
     print(f"  export MONO_HOME={made}")
-    print("  mono serve")
+    print("  mono start")
     return 0
 
 
 def _update(args, home: None) -> int:
-    """`mono update`: uv installs the latest mono, and what launchd runs is started again."""
+    """`mono update [--backup]`: uv installs the latest mono, and restarts it if running."""
     if not homes.installed():
         raise SafeError("`mono update` is for an installed mono. A checkout is updated with git")
     uv = shutil.which("uv")
     if uv is None:
         raise SafeError("uv was not found, and it is what installs mono")
+    if args.backup:
+        target_home = homes.require(homes.locate(args.home))
+        made = db.backup(target_home)
+        print(f"Backed up to {homes.BACKUP_DIR}/{made.name} in the data home.")
     done = subprocess.run([uv, "tool", "upgrade", "mono"], check=False)
     if done.returncode != 0:
         return done.returncode
     mono = str(server.installed_at() / "bin" / "mono")
-    return subprocess.run([mono, "server", "restart", "--if-running"], check=False).returncode
+    return subprocess.run([mono, "restart", "--if-running"], check=False).returncode
 
 
 def _dev(args, home: None) -> int:
@@ -120,27 +122,38 @@ def _dev(args, home: None) -> int:
     return check.main() if args.word == "check" else dev.serve(args.port)
 
 
-def _server(args, home: None) -> int:
+def _status(args, home: None) -> int:
     server.ready()
     lines_out, well = server.status(homes.locate(args.home))
     print("\n".join(lines_out))
     return 0 if well else 1
 
 
-def _server_restart(args, home: None) -> int:
-    if args.if_running and shutil.which("launchctl") is None:
-        return 0
+def _start(args, home: None) -> int:
     server.ready()
-    home = homes.locate(args.home)
-    if not args.if_running and not (home / homes.CONFIG_FILE).is_file():
-        _init(args, home)
-    lines_out, well = server.restart(home, args.name, args.if_running)
+    target_home = homes.locate(args.home)
+    if not (target_home / homes.CONFIG_FILE).is_file():
+        _init(args, target_home)
+    lines_out, well = server.start(target_home)
     if lines_out:
         print("\n".join(lines_out))
     return 0 if well else 1
 
 
-def _server_stop(args, home: None) -> int:
+def _restart(args, home: None) -> int:
+    if args.if_running and shutil.which("launchctl") is None:
+        return 0
+    server.ready()
+    target_home = homes.locate(args.home)
+    if not args.if_running and not (target_home / homes.CONFIG_FILE).is_file():
+        _init(args, target_home)
+    lines_out, well = server.restart(target_home, args.if_running)
+    if lines_out:
+        print("\n".join(lines_out))
+    return 0 if well else 1
+
+
+def _stop(args, home: None) -> int:
     server.ready()
     print("\n".join(server.stop(homes.locate(args.home))))
     return 0
@@ -298,14 +311,38 @@ def _parser() -> _Parser:
         sub.set_defaults(run=run, where=where or name)
         return sub
 
+    start = command(
+        commands, "start", _start, "start mono in the background on macOS (sets up data home)"
+    )
+    start.set_defaults(needs_home=False)
+    stop = command(commands, "stop", _stop, "stop the background mono process on macOS")
+    stop.set_defaults(needs_home=False)
+    restart = command(commands, "restart", _restart, "restart the background mono process on macOS")
+    restart.add_argument(
+        "--if-running",
+        action="store_true",
+        help="only restart if already running; used by `mono update`",
+    )
+    restart.set_defaults(needs_home=False)
+    status = command(commands, "status", _status, "show whether mono is running on macOS")
+    status.set_defaults(needs_home=False)
+
+    # Internal foreground server invoked by launchd; omitted from `mono --help`.
+    run_fg = commands.add_parser("_run", parents=[shared])
+    run_fg.add_argument("--port", type=int, default=web.DEFAULT_PORT)
+    run_fg.set_defaults(run=_run, where="_run")
+
     command(commands, "init", _init, "create the data home, or bring one up to date")
     made = command(commands, "demo", _demo, "write an invented data home")
     made.add_argument("dir", metavar="DIR", help="a new or empty folder outside any repository")
     made.add_argument("--seed", type=int, default=demo.SEED)
     made.set_defaults(needs_home=False)
-    serve = command(commands, "serve", _serve, "start the web app on 127.0.0.1")
-    serve.add_argument("--port", type=int, default=web.DEFAULT_PORT)
-    update = command(commands, "update", _update, "install the latest mono, and start it again")
+    update = command(commands, "update", _update, "install the latest mono, and restart if running")
+    update.add_argument(
+        "--backup",
+        action="store_true",
+        help="back up the data home before upgrading",
+    )
     update.set_defaults(needs_home=False)
     worked_on = command(
         commands, "dev", _dev, "in a checkout: serve it on invented data, or `check` it"
@@ -313,33 +350,6 @@ def _parser() -> _Parser:
     worked_on.add_argument("word", nargs="?", choices=("check",), metavar="check")
     worked_on.add_argument("--port", type=int, help="default: one of this checkout's own")
     worked_on.set_defaults(needs_home=False)
-    kept_running = command(
-        commands, "server", _server, "on macOS: how mono and its tunnel are running"
-    )
-    kept_running.set_defaults(needs_home=False)
-    services = kept_running.add_subparsers(metavar="ACTION")
-    again = command(
-        services,
-        "restart",
-        _server_restart,
-        "start them at login and now, or start them again; sets up what is missing",
-        "server restart",
-    )
-    again.add_argument(
-        "name", nargs="?", choices=server.ORDER, metavar="NAME", help="only this one"
-    )
-    again.add_argument(
-        "--if-running",
-        action="store_true",
-        help="only what is running now, and set nothing up: `mono update` ends with this",
-    )
-    command(
-        services,
-        "stop",
-        _server_stop,
-        "stop them, until a restart or the next login",
-        "server stop",
-    )
     command(commands, "backup", _backup, "copy the store into backups/ in the data home")
     command(commands, "doctor", _doctor, "check the data home; safe to paste")
     command(commands, "report", _report, "counts and shapes for debugging; safe to paste")

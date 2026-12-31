@@ -19,7 +19,6 @@ from mono.core import home as homes
 from mono.core.safe import SafeError
 from mono.tasks import repeat as repeats
 from mono.tasks import store
-from mono.web import app as web
 
 MARK_TEXT = "mzqleaktext"
 MARK_TAG = "mzqleaktag"
@@ -345,7 +344,7 @@ def build(
     demo = Demo(today)
     for case in cases:
         case(demo)
-    homes.create(home, web.SETTINGS.format(host='""'))
+    homes.create(home)
 
     orig_today = clock.today
     clock.today = lambda: today  # type: ignore[assignment]

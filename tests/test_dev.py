@@ -36,7 +36,6 @@ SENT = {
     "focus": "2",
     "keys": "j j d",
 }
-TOKEN = {web.ACCESS_TOKEN: "a-token"}
 
 
 @pytest.fixture

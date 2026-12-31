@@ -46,7 +46,7 @@ def test_demo_data_is_refused_inside_a_work_tree_and_in_a_used_folder(tmp_path, 
 def test_the_command_says_what_to_do_next(tmp_path, run):
     result = run("demo", tmp_path / "demo", "--seed", "3")
     assert result.code == 0
-    assert f"export MONO_HOME={tmp_path / 'demo'}" in result.out and "mono serve" in result.out
+    assert f"export MONO_HOME={tmp_path / 'demo'}" in result.out and "mono start" in result.out
     assert run("doctor", home=tmp_path / "demo").code == 0
 
 
