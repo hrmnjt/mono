@@ -488,6 +488,19 @@ def test_phone_viewport_renders_cleanly_without_horizontal_overflow(new_page):
         p.locator('li.task[data-golden="1"]', has_text="Call the bank about the card limit")
     ).to_be_visible()
 
+    # Input font-size is at least 16px on phones so iOS Safari never auto-zooms on focus.
+    say_font = p.evaluate(
+        "parseFloat(getComputedStyle(document.getElementById('say-box')).fontSize)"
+    )
+    assert say_font >= 16.0
+
+    # Focusing the bar opens the panel cleanly and the close button dismisses it without overflow.
+    p.locator("#say-box").click()
+    expect(p.locator("#say-panel")).to_be_visible()
+    assert p.evaluate("document.documentElement.scrollWidth > window.innerWidth") is False
+    p.locator("[data-say-close]").click()
+    expect(p.locator("#say-panel")).to_be_hidden()
+
     overflow = p.evaluate("document.documentElement.scrollWidth > window.innerWidth")
     assert overflow is False
 
