@@ -76,6 +76,10 @@ mono update [--backup]   # install the latest mono and restart if running
 
 Logs live in `~/.local/state/mono/mono.log`. See `docs/running.md` for details.
 
+mono answers `127.0.0.1` and `localhost` only. To open it from another device,
+forward port `8321` locally over a private tool (such as Rex port forwarding or
+`ssh -L 8321:127.0.0.1:8321`) and visit `http://127.0.0.1:8321/`.
+
 ## Work on the code
 
 ```sh
