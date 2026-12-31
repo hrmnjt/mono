@@ -26,6 +26,14 @@ upgrade). To remove the launchd service completely, run `mono stop` and delete
 Logs go to `~/.local/state/mono/mono.log` (nothing trims the file). The tests
 exercise this against a stand-in `launchctl`, not real `launchd`.
 
+## Reaching mono from another device
+
+mono listens on `127.0.0.1:8321` and only accepts requests whose `Host` header
+is `127.0.0.1` or `localhost`. If you want to open it on a phone or another
+machine, use a private local port forward (for example Rex port forwarding or
+`ssh -L 8321:127.0.0.1:8321 <mac>`) so the browser reaches it as
+`http://127.0.0.1:8321/` or `http://localhost:8321/`.
+
 ## Request lines
 
 The server and `mono dev` print one line for each request (in `mono.log` when
