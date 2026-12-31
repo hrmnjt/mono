@@ -19,8 +19,8 @@ out, and prints the address to open.
   checkout's path, between 8400 and 8899, clear of the 8321 that serves your
   own data. `--port N` fixes it.
 - **A strip along the bottom of every page** says "invented data", the branch
-  and the revision. It has a link to the audit log, a **Reset** button that
-  builds the invented data again, and the comment button.
+  and the revision, with a link to the audit log and a **Reset** button that
+  builds the invented data again.
 - **It starts again when Python under `src/mono` changes.** That is
   uvicorn's reload. Templates, styles and the script show on the next page
   without it. Code that cannot start shows its traceback, and is tried again
@@ -85,29 +85,8 @@ src/mono/
   core/    data home, store and migrations, clock, safe errors, doctor and report
   tasks/   store and lists, repeat, export, routes, templates
   web/     the app, its guards, base template, static files
-  dev/     `mono dev`: the strip, the comments, the checks
+  dev/     `mono dev`: the strip, reset, and `check`
   cli.py   the commands
   server.py  macOS launchd service management (`mono start`, `stop`, `restart`, `status`)
   demo.py  the invented data
 ```
-
-## Commenting on the pages
-
-A comment can be written on any part of any page that `mono dev` serves.
-
-- Press `!`, or the comment button in the strip. A box opens to type in.
-- Click anything on the page to say what the comment is about. While the box
-  is open a click points and presses nothing, and no key reaches mono.
-- Enter saves. Shift+Enter starts a new line. Esc closes the box and keeps
-  what was typed.
-
-The comments are kept in `scratch/comments.jsonl` at the top of the
-checkout, a folder that git ignores. They are there for whoever works in
-that checkout, a model included, to read. Reset does not touch them. The
-count in the strip leads to `/dev/comments`, which lists them: remove the
-ones not wanted, and "Copy all" puts the rest on the clipboard.
-
-A comment holds the words typed into it and where it was made: the page's
-path, the element's tags, ids and classes, the id of the task in that row,
-the window's size, and the keys pressed before it. It never holds what the
-page said.

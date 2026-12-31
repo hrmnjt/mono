@@ -15,8 +15,8 @@ names.
 
 When you work here that means four things:
 
-- **Use invented data.** `mono dev` serves this checkout on invented data, and
-  `mono demo DIR` writes the same into a folder. The tests use nothing else.
+- **Use invented data.** `mono dev` serves this checkout on invented data (from
+  `mono.demo`). The tests use nothing else.
 - **Do not read the owner's data, and do not ask for it.** That is their data
   home, `detail.log` included, their notes and their calendar files. To learn
   what their data looks like, ask them to run `mono report` and paste it.
@@ -59,7 +59,5 @@ uv run mono dev check                # what a pull request is held to
   commit after each working step.
 - The pages are tried in a real browser by tests that are opt-in:
   `uv run --group browser pytest tests/test_browser.py tests/test_dev_browser.py`.
-- The owner comments on the pages that `mono dev` serves. The comments are in
-  `scratch/comments.jsonl` in the checkout. More is in `docs/development.md`.
 - No test has met a real launchd. After changing `mono.server`, say so, so
   that the owner tries it on a Mac.

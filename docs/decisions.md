@@ -133,11 +133,11 @@ keep private information away from models and out of version control.
   The Audit log (`/log`) is a page of its own, reached from the top-right bar
   (`L` log). The Recently closed page is gone: earlier done tasks are found via
   `/` search (`Done earlier`), the calendar, and the Audit log.
-- **The server renders the pages,** with htmx, vendored Basecoat UI CSS, and
-  one script, no build step and no JavaScript framework. Every key press acts
-  immediately and queues writes sequentially so it never waits for the server.
-  The page works on a phone, is dark-only with Nord (default) and Gruvbox
-  palettes (`.`), and loads nothing from another host.
+- **The server renders the pages,** with vendored Basecoat UI CSS and one
+  script (`fetch()`), no build step and no JavaScript framework. Every key press
+  acts immediately and queues writes sequentially so it never waits for the
+  server. The page is dark-only with Nord (default) and Gruvbox palettes (`.`),
+  and loads nothing from another host.
 
 ## Storage
 
@@ -168,8 +168,10 @@ keep private information away from models and out of version control.
   `launchd` is running it.
 - **`mono dev` is a command of the app,** in `mono.dev`. It serves the
   checkout it is typed in on invented data with uvicorn, which starts it
-  again when the code changes. It adds a strip with a reset button and
-  comments to every page, through the `head` that `web.create_app` takes.
+  again when the code changes. It stays quiet by default so the URL stays
+  visible (`--logs` prints request lines; `--open` opens via `rex open` or
+  browser) and adds a strip with branch/revision and a reset button through
+  the `head` that `web.create_app` takes.
 
 ## The code
 
@@ -178,10 +180,10 @@ keep private information away from models and out of version control.
   Playwright is in a dependency group of its own.
 - **Dependencies are pinned and `uv.lock` is committed.**
 - **Today and now come from `mono.core.clock`,** so that a test can set them.
-- **`htmx.min.js` and `basecoat.min.css` are vendored in the repository,** and
-  tests pin their SHA-256 hashes. To update either, take the release from the
-  npm registry, verify its integrity hash, and replace the file and pinned hash
-  together. No CSS or JS build step is required.
+- **`basecoat.min.css` is vendored in the repository,** and tests pin its
+  SHA-256 hash. To update it, take the release from the npm registry, verify
+  its integrity hash, and replace the file and pinned hash together. No CSS or
+  JS build step is required.
 - **Every pull request runs the lint and all the tests** on GitHub, with a
   browser installed there. Its logs are public.
 - **`main` takes pull requests only, merged by rebase.**
@@ -199,9 +201,11 @@ keep private information away from models and out of version control.
   decision.
 - **`install.sh` and the shell launcher it wrote,** on 2026-12-28.
 - **The preview,** the same day.
-- **`mono serve`, `mono server`, and `cloudflared` tunnel management,**
-  replaced by `mono start`, `stop`, `restart`, `status`, and `mono update
-  --backup`, keeping mono strictly loopback-only (`127.0.0.1` / `localhost`).
+- **`mono serve`, `mono server`, `mono init`, `mono demo`, `cloudflared`
+  tunnel management, unused `htmx.min.js`, and the `mono dev` comment overlay,**
+  replaced by `mono start`, `stop`, `restart`, `status`, `mono update
+  --backup`, and a quiet `mono dev` (`--logs`, `--open`), keeping mono strictly
+  loopback-only (`127.0.0.1` / `localhost`).
 
 ## Left out so far
 

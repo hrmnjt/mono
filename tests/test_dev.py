@@ -24,18 +24,6 @@ from tests.conftest import TODAY, Client
 from tests.test_places import make
 
 TOOL = Path(dev.__file__).parent
-ABOUT = 'main > section > ol.rows > li.row.focus > form.actions > button[value="done"]'
-SENT = {
-    "text": "Ten buttons on a row is a lot to read",
-    "page": "/today",
-    "about": ABOUT,
-    "task": "0b7c2a52-5d0c-4f6e-9a57-3c1f2f9d8e11",
-    "width": "1280",
-    "height": "800",
-    "rows": "9",
-    "focus": "2",
-    "keys": "j j d",
-}
 
 
 @pytest.fixture
@@ -46,16 +34,16 @@ def scratch(tmp_path, monkeypatch) -> Path:
 
 
 @pytest.fixture
-def made(scratch, tmp_path) -> tuple[Path, Path]:
-    """Invented data as the tool has it ready, and the folder its comments are kept in."""
+def made(scratch) -> Path:
+    """Invented data as the tool has it ready."""
     home, did = dev.invented()
     assert did == "built"
-    return home, tmp_path / "scratch"
+    return home
 
 
 @pytest.fixture
 def client(made) -> Client:
-    return Client(dev.create_app(*made, lambda: dev.invented(reset=True)))
+    return Client(dev.create_app(made, lambda: dev.invented(reset=True)))
 
 
 def open_tasks(home: Path) -> int:
@@ -64,35 +52,26 @@ def open_tasks(home: Path) -> int:
         return sum(len(found[name]) for name in store.PLACES)
 
 
-# --- mono as it is, with one thing added ---------------------------------------------
+# --- mono as it is, with the dev strip added -----------------------------------------
 
 
 def test_every_page_of_mono_carries_the_tools_script(client):
     for url in ("/", "/log", "/nowhere"):
         assert client.get(url).text.count(dev.TAGS) == 1
-    assert "dev.js" not in client.get("/dev/comments").text  # no strip over the tool's own page
 
 
 def test_monos_boundary_is_still_around_it(client, made):
-    _, kept = made
-    page = client.get("/dev/comments")
-    assert page.status == 200
-    assert "default-src 'self'" in page.headers["content-security-policy"]
-    assert page.headers["cache-control"] == "no-store"
     for headers in (
         {"origin": "http://evil.example"},
         {"origin": None, "sec-fetch-site": "cross-site"},
         {"origin": "null", "sec-fetch-site": "cross-site"},
     ):
-        assert client.post("/dev/comments", SENT, headers=headers).status == 403
-        assert client.post("/dev/comments/1/remove", headers=headers).status == 403
         assert client.post("/dev/reset", headers=headers).status == 403
-    elsewhere = Client(dev.create_app(*made, lambda: None), host="mono.example.com")
-    assert elsewhere.get("/dev/comments").status == 421
-    assert dev.read(kept) == []
+    elsewhere = Client(dev.create_app(made, lambda: None), host="mono.example.com")
+    assert elsewhere.get("/dev/about").status == 421
 
 
-# --- the strip -----------------------------------------------------------------------
+# --- the strip & reset ---------------------------------------------------------------
 
 
 def test_the_strip_is_told_what_the_data_is_and_which_branch_and_revision(client, monkeypatch):
@@ -100,91 +79,21 @@ def test_the_strip_is_told_what_the_data_is_and_which_branch_and_revision(client
     assert json.loads(client.get("/dev/about").text) == {
         "branch": "feat/some/branch",
         "revision": "abc1234",
-        "comments": 0,
     }
-    client.post("/dev/comments", SENT)
-    assert json.loads(client.get("/dev/about").text)["comments"] == 1
     script = (TOOL / "static" / "dev.js").read_text()
-    for said in ('"invented data"', 'log.href = "/log"', '"Reset"', '" comment"'):
+    for said in ('"invented data"', 'log.href = "/log"', '"Reset"'):
         assert said in script
 
 
-def test_reset_builds_the_invented_data_again_and_keeps_the_comments(client, made):
-    home, kept = made
-    before = open_tasks(home)
-    with db.session(home) as conn:
+def test_reset_builds_the_invented_data_again(client, made):
+    before = open_tasks(made)
+    with db.session(made) as conn:
         make(conn, "Sharpen the pencils")
-    client.post("/dev/comments", SENT)
-    assert open_tasks(home) == before + 1
+    assert open_tasks(made) == before + 1
 
     assert json.loads(client.post("/dev/reset").text) == {"reset": True}
-    assert open_tasks(home) == before
-    assert [one["text"] for one in dev.read(kept)] == [SENT["text"]]  # not part of the data
+    assert open_tasks(made) == before
     assert client.get("/").status == 200  # and the same server goes on serving it
-
-
-# --- a comment -----------------------------------------------------------------------
-
-
-def test_a_comment_is_kept_with_where_it_was_made(client, made, at):
-    _, kept = made
-    at("09:30")
-    assert not kept.exists()  # the folder is made when there is a comment to keep
-    answer = client.post("/dev/comments", SENT)
-    assert answer.status == 200
-    assert json.loads(answer.text) == {"number": 1, "count": 1}
-    assert dev.read(kept) == [
-        {
-            "n": 1,
-            "at": "2026-12-21 09:30",
-            "page": "/today",
-            "about": ABOUT,
-            "task": SENT["task"],
-            "window": [1280, 800],
-            "rows": 9,
-            "focus": 2,
-            "keys": ["j", "j", "d"],
-            "text": SENT["text"],
-        }
-    ]
-
-
-@pytest.mark.parametrize(
-    "wrong",
-    [
-        {"text": ""},
-        {"text": "   "},
-        {"text": "mzqleak" * 1000},
-        {"about": "mzqleak" * 200},
-        {"page": ""},
-        {"page": "today"},
-        {"page": "//evil.example/today"},
-        {"page": "/\\evil.example"},
-        {"page": "https://evil.example/today"},
-    ],
-)
-def test_a_comment_that_does_not_fit_is_refused_and_not_repeated(client, made, wrong):
-    _, kept = made
-    answer = client.post("/dev/comments", SENT | wrong)
-    assert answer.status == 400
-    assert "mzqleak" not in answer.text and "evil" not in answer.text
-    assert dev.read(kept) == []
-
-
-def test_the_comments_page_shows_them_and_one_can_be_removed(client, made):
-    _, kept = made
-    client.post("/dev/comments", SENT)
-    client.post("/dev/comments", SENT | {"text": "<script>alert(1)</script>", "about": ""})
-    page = client.get("/dev/comments").text
-    assert SENT["text"] in page and "the whole page" in page
-    assert "&lt;script&gt;alert(1)" in page and "<script>alert" not in page
-
-    gone = client.post("/dev/comments/1/remove")
-    assert (gone.status, gone.headers["location"]) == (303, "/dev/comments")
-    assert [one["n"] for one in dev.read(kept)] == [2]
-    assert SENT["text"] not in client.get("/dev/comments").text
-    client.post("/dev/comments", SENT)  # a number is not given out twice while 2 is there
-    assert [one["n"] for one in dev.read(kept)] == [2, 3]
 
 
 # --- the terminal ----------------------------------------------------------------------
@@ -193,7 +102,7 @@ def test_the_comments_page_shows_them_and_one_can_be_removed(client, made):
 def test_the_terminal_is_quiet_by_default_and_shows_all_lines_with_logs(
     client, made, capsys, monkeypatch
 ):
-    with db.session(made[0]) as conn:
+    with db.session(made) as conn:
         task = store.places(conn, TODAY)["today"][0].id
 
     # Quiet by default: 2xx/3xx lines stay silent so the URL stays visible; 4xx/5xx still print.
@@ -201,13 +110,10 @@ def test_the_terminal_is_quiet_by_default_and_shows_all_lines_with_logs(
     for url in ("/", f"/tasks/{task}/edit?next=log", "/static/app.css", "/dev/about"):
         assert client.get(url).status == 200
     assert client.get("/dev/static/dev.js").status == 200
-    assert client.post("/dev/comments", SENT).status == 200
     assert client.get("/nowhere/at/all").status == 404
-    assert client.post("/dev/comments", SENT | {"text": ""}).status == 400
     quiet_lines = [line.split() for line in capsys.readouterr().out.splitlines()]
     assert [(line[1], line[2], line[3]) for line in quiet_lines] == [
         ("GET", "-", "404"),
-        ("POST", "/dev/comments", "400"),
     ]
 
     # With `--logs` (MONO_DEV_LOGS=1): every non-strip request line prints.
@@ -215,13 +121,11 @@ def test_the_terminal_is_quiet_by_default_and_shows_all_lines_with_logs(
     for url in ("/", f"/tasks/{task}/edit?next=log", "/static/app.css", "/dev/about"):
         assert client.get(url).status == 200
     assert client.get("/nowhere/at/all").status == 404
-    assert client.post("/dev/comments", SENT | {"text": ""}).status == 400
     lines = [line.split() for line in capsys.readouterr().out.splitlines()]
     assert [(line[1], line[2], line[3]) for line in lines] == [
         ("GET", "/", "200"),
         ("GET", "/tasks/{task_id}/edit", "200"),
         ("GET", "-", "404"),
-        ("POST", "/dev/comments", "400"),  # what the tool refused is worth a line
     ]
 
 
@@ -255,7 +159,6 @@ def test_one_run_builds_the_data_says_where_it_is_and_serves_this_checkout(
     assert done.code == 0 and done.err == ""
     said = done.out
     assert f"Invented data, built now: {scratch}" in said
-    assert f"Comments: {checkout.ROOT / 'scratch' / 'comments.jsonl'}" in said
     assert said.rstrip().splitlines()[-1] == "http://127.0.0.1:8456/"
     assert os.environ.get(dev.LOGS_ENV) is None
     [(app, how)] = served
@@ -294,20 +197,18 @@ def test_open_url_prefers_rex_open_and_falls_back_to_browser(monkeypatch):
 
 
 def test_data_this_code_cannot_open_is_built_again_with_a_line_saying_so(made, capsys):
-    home, _ = made
-    with db.session(home) as conn:
+    with db.session(made) as conn:
         conn.execute("PRAGMA user_version = 999")  # written by code that is newer than this
     dev.create()
     said = capsys.readouterr().out
     assert "could not open the invented data that was there, so it was built again" in said
-    with db.session(home) as conn:
+    with db.session(made) as conn:
         found = store.places(conn, TODAY)
         assert db.version(conn) == len(db.MIGRATIONS) and all(found[name] for name in store.PLACES)
 
 
 def test_data_with_stale_v1_columns_is_rebuilt_instead_of_500(made, capsys):
-    home, _ = made
-    with db.session(home) as conn:
+    with db.session(made) as conn:
         conn.execute("PRAGMA foreign_keys = OFF")
         conn.execute("DROP TABLE tasks")
         conn.execute(

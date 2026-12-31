@@ -69,9 +69,8 @@ def test_the_full_export_reads_back_into_an_empty_data_home_without_loss(lived_i
     )
 
     second = tmp_path / "second"
-    assert run("init", home=second).code == 0
     restored = run("tasks", "restore", str(file), home=second)
-    assert restored.out.startswith(f"Restored {len(tasks)} tasks and {len(changes)} changes.")
+    assert f"Restored {len(tasks)} tasks and {len(changes)} changes." in restored.out
     with db.session(second) as conn, db.session(lived_in) as first:
         assert table(conn, "tasks") == tasks
         assert table(conn, "changes") == changes
@@ -147,7 +146,6 @@ def test_a_damaged_export_restores_nothing_and_shows_no_data(demo, run, tmp_path
         file = tmp_path / "damaged.json"
         file.write_text(json.dumps(damaged(export.full(conn), how)))
     empty = tmp_path / "empty"
-    run("init", home=empty)
     result = run("--debug", "tasks", "restore", str(file), home=empty)
     assert result.code == 2, how
     assert "mono: th" in result.err and "restore" not in result.out

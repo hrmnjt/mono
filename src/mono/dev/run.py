@@ -92,7 +92,6 @@ def serve(asked: int | None, *, logs: bool = False, open_browser: bool = False) 
     home, did = app.invented()
     url = f"http://{web.HOST}:{port}/"
     print(f"{app.BUILT[did]}: {home}")
-    print(f"Comments: {checkout.ROOT / checkout.SCRATCH / app.FILE}")
     hint = "Ctrl+C to stop" if logs else "Ctrl+C to stop (--logs for request lines)"
     print(f"{hint}\n{url}", flush=True)
     if open_browser:

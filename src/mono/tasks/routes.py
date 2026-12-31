@@ -173,14 +173,6 @@ def router(home: Path, templates: Jinja2Templates) -> APIRouter:
             resp = render_log(request, None)
             resp.headers["content-location"] = "/log"
             return resp
-        if "hx-request" in request.headers:
-            if dest == "/":
-                resp = render_main(request, pick=pick, span=span, query=query, touch_day=False)
-                resp.headers["hx-push-url"] = "/"
-                return resp
-            resp = render_log(request, None)
-            resp.headers["hx-push-url"] = "/log"
-            return resp
         url = dest
         if dest == "/" and (pick or span):
             params = []
