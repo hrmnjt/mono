@@ -429,8 +429,11 @@ def ready(folder: Path, seed: int, today: date, reset: bool = False) -> tuple[Pa
             )
         if not reset:
             try:
-                with db.session(homes.require(folder)):
-                    return folder, "kept"
+                with db.session(homes.require(folder)) as conn:
+                    cols = {row["name"] for row in conn.execute("PRAGMA table_info(tasks)")}
+                    if cols == {"id", *store.FIELDS} and db.sound(conn):
+                        return folder, "kept"
+                did = "rebuilt"
             except Exception:
                 did = "rebuilt"
         shutil.rmtree(folder)
