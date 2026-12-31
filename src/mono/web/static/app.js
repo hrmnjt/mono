@@ -1242,7 +1242,18 @@
         ? el("span", { class: "about", text: `${mode.stepId ? "Edit a step of" : TITLE[mode.kind]} \u00b7 ${mode.label}` })
         : [tab("new", "n", "new line"), tab("find", "/", "find"), ...tail],
       el("span", { class: "gap" }),
-      el("span", { class: "quiet" }, el("kbd", { class: "kbd", text: "Esc" }), " back")
+      el(
+        "button",
+        {
+          type: "button",
+          class: "btn",
+          "data-variant": "ghost",
+          "data-size": "sm",
+          "data-say-close": "1",
+        },
+        el("kbd", { class: "kbd", text: "Esc" }),
+        " close"
+      )
     );
     if (mode.kind === "keys") {
       if (sayLiveHints) sayLiveHints.hidden = true;
@@ -1620,6 +1631,9 @@
 
     const sayEl = on.closest("[data-say]");
     if (sayEl) { e.preventDefault(); swapBar(sayEl.dataset.say); return; }
+
+    const closeSayEl = on.closest("[data-say-close]");
+    if (closeSayEl) { e.preventDefault(); shutBar(); return; }
 
     const cmdEl = on.closest("[data-cmd]");
     if (cmdEl) {
