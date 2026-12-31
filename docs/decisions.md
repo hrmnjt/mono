@@ -153,19 +153,19 @@ keep private information away from models and out of version control.
 
 ## Running it
 
-- **mono listens on `127.0.0.1`.** From another device it is reached through
-  a tunnel on the same machine. It refuses requests addressed to another host
-  name, and writes that come from another site.
-- **A tunnel publishes it under one more name,** `tunnel.host` in the data
-  home's settings, and only for requests that carry the sign-in's token
-  header. The tunnel checks the sign-in. The header is the one Cloudflare
-  Access adds, so today only a Cloudflare tunnel passes: see `open.md`.
-- **`mono server` keeps mono and its tunnel running** under launchd on macOS.
-  Their logs are in `~/.local/state/mono/`.
+- **mono listens on `127.0.0.1` and answers to `127.0.0.1` and `localhost`
+  only.** It refuses requests addressed to any other host name, and refuses
+  writes that come from another site.
+- **`mono start`, `stop`, `restart`, and `status` manage mono under `launchd`
+  on macOS.** `mono start` creates the data home automatically if it does not
+  exist yet. `launchd` invokes a hidden internal foreground entrypoint
+  (`mono _run`) so there is no top-level `mono serve` command competing with
+  the background service. Logs go to `~/.local/state/mono/`.
 - **mono is installed as any Python program is:**
   `uv tool install git+https://github.com/hrmnjt/mono`. It has no installer
-  of its own. `mono update` is `uv tool upgrade mono`, which takes the newest
-  commit of `main`, and then starts again what launchd keeps running.
+  of its own. `mono update` runs `uv tool upgrade mono` (with an optional
+  `--backup` flag to back up the data home first) and then restarts mono if
+  `launchd` is running it.
 - **`mono dev` is a command of the app,** in `mono.dev`. It serves the
   checkout it is typed in on invented data with uvicorn, which starts it
   again when the code changes. It adds a strip with a reset button and
@@ -199,6 +199,9 @@ keep private information away from models and out of version control.
   decision.
 - **`install.sh` and the shell launcher it wrote,** on 2026-12-28.
 - **The preview,** the same day.
+- **`mono serve`, `mono server`, and `cloudflared` tunnel management,**
+  replaced by `mono start`, `stop`, `restart`, `status`, and `mono update
+  --backup`, keeping mono strictly loopback-only (`127.0.0.1` / `localhost`).
 
 ## Left out so far
 

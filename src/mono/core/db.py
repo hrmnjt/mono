@@ -234,7 +234,7 @@ def backup(home: Path, label: str = "mono") -> Path:
 def backup_if_due(home: Path, conn: sqlite3.Connection) -> Path | None:
     """The daily copy: a backup, unless one was made in the last day or there is nothing to keep.
 
-    `mono serve` calls this when it starts and the pages call it as they are shown, so
+    The server calls this when it starts and the pages call it as they are shown, so
     copies exist without anyone having to remember `mono backup`.
     """
     newest = max((path.name for path in (home / BACKUP_DIR).glob("mono-*.db")), default="")

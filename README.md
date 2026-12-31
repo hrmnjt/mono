@@ -30,8 +30,7 @@ mono needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv tool install git+https://github.com/hrmnjt/mono
-mono init       # once: make the data home
-mono serve      # the web app, at http://127.0.0.1:8321/
+mono start      # creates the data home if needed and starts mono on http://127.0.0.1:8321/
 ```
 
 Your data is in `~/.local/share/mono-data`, unless `MONO_HOME` or `--home`
@@ -63,19 +62,19 @@ keeps the last 30. mono also makes one a day by itself.
 settings as one JSON file, and `mono tasks restore FILE` reads it into an
 empty data home.
 
-## Keep it running, and reach it from another device
+## Keep it running on macOS
 
-On macOS, launchd can keep mono running without a terminal:
+`mono` runs in the background under `launchd` on macOS:
 
 ```sh
-mono server restart    # start it at login and now, or start it again
-mono server            # how it is running
-mono server stop
+mono start               # set up and start mono (creates data home if missing)
+mono status              # see whether mono is running
+mono restart             # restart it
+mono stop                # stop it until the next start or login
+mono update [--backup]   # install the latest mono and restart if running
 ```
 
-To open mono from a phone, a tunnel on this machine publishes it under a host
-name of yours, behind a sign-in. `docs/running.md` has the steps for
-Cloudflare Tunnel.
+Logs live in `~/.local/state/mono/mono.log`. See `docs/running.md` for details.
 
 ## Work on the code
 

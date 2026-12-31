@@ -60,7 +60,7 @@ def source() -> tuple[str, str] | None:
     """The git repository this mono was installed from, and the commit. None for any other.
 
     `uv tool install git+URL` records both beside the installed code, as every installer
-    of Python packages does. A checkout has no such record. `mono server` prints the commit.
+    of Python packages does. A checkout has no such record. `mono status` prints the commit.
     """
     try:
         said = json.loads(metadata.distribution("mono").read_text("direct_url.json") or "")

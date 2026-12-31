@@ -29,7 +29,7 @@ BASECOAT_SHA256 = "9a833021fbf975c646535497515c0eb5d20fb0fefd957c7bd99720017a967
 
 def test_a_checkout_has_no_default_data_home(run, nobody_s_home):
     assert not homes.installed()  # these tests run from a checkout: the code is in a work tree
-    for command in ("doctor", "init", "serve"):
+    for command in ("doctor", "init", "_run"):
         result = run(command)
         assert result.code == 2, command
         assert "no data home" in result.err and "mono dev" in result.err
@@ -68,7 +68,7 @@ def test_a_data_home_inside_a_git_work_tree_is_refused(tmp_path, run, marker):
     else:  # a linked work tree or a submodule has a .git file, not a folder
         (repo / ".git").write_text("gitdir: elsewhere\n")
     inside = repo / "deep" / "data"
-    for command in ("init", "doctor", "report", "serve"):
+    for command in ("init", "doctor", "report", "_run"):
         result = run(command, home=inside)
         assert result.code == 2, command
         assert "git work tree" in result.err
@@ -191,110 +191,8 @@ def test_a_write_from_the_app_itself_passes_the_fence(client):
     assert client.post("/undo", headers={"sec-fetch-site": "same-origin"}).status == 303
 
 
-# --- the one other host name: a tunnel on this machine --------------------------------------
-
-TUNNEL = "mono.example.com"
-SIGNED_IN = {web.ACCESS_TOKEN: "a-token-the-tunnel-has-already-checked"}
-
-
-def name_the_tunnel(home, value: str = f'"{TUNNEL}"') -> None:
-    config = home / "config.toml"
-    text = config.read_text()
-    assert text.count('host = ""') == 1  # `mono init` leaves the tunnel unnamed
-    config.write_text(text.replace('host = ""', f"host = {value}"))
-
-
-@pytest.fixture
-def tunnelled(home) -> Client:
-    """The app as a tunnel reaches it: addressed by the name the owner set."""
-    name_the_tunnel(home)
-    return Client(web.create_app(home), host=TUNNEL)
-
-
-def test_with_no_tunnel_named_its_host_name_is_refused_like_any_other(home):
-    assert web.tunnel_host(home) is None
-    there = Client(web.create_app(home), host=TUNNEL)
-    assert there.get("/", headers=SIGNED_IN).status == 421
-    assert there.post("/undo", headers=SIGNED_IN | {"origin": f"https://{TUNNEL}"}).status == 421
-
-
-def test_the_tunnel_name_is_served_once_the_owner_names_it(tunnelled, home):
-    assert tunnelled.get("/", headers=SIGNED_IN).status == 200
-    shouted = Client(web.create_app(home), host=TUNNEL.upper())
-    assert shouted.get("/", headers=SIGNED_IN).status == 200
-    # Loopback is served as before, and needs no token.
-    assert Client(web.create_app(home)).get("/").status == 200
-
-
-@pytest.mark.parametrize("token", [None, ""])
-def test_a_request_through_the_tunnel_with_no_sign_in_token_is_refused(tunnelled, token):
-    for response in (
-        tunnelled.get("/", headers={web.ACCESS_TOKEN: token}),
-        tunnelled.post("/undo", headers={web.ACCESS_TOKEN: token, "origin": f"https://{TUNNEL}"}),
-    ):
-        assert response.status == 403
-        assert response.text == "mono refuses a tunnel with no sign-in before it.\n"
-
-
-@pytest.mark.parametrize(
-    "headers",
-    [
-        {"origin": f"https://{TUNNEL}"},
-        {"origin": f"https://{TUNNEL}", "sec-fetch-site": "same-origin"},
-        {"origin": "null", "sec-fetch-site": "same-origin"},  # a form sent without the script
-        {"origin": None, "sec-fetch-site": "same-origin"},
-    ],
-)
-def test_a_write_from_the_apps_own_page_passes_through_the_tunnel(tunnelled, headers):
-    assert tunnelled.post("/undo", headers=SIGNED_IN | headers).status == 303
-
-
-@pytest.mark.parametrize(
-    "headers",
-    [
-        {"origin": f"http://{TUNNEL}"},  # the tunnel's pages are https
-        {"origin": f"https://{TUNNEL}:8443"},
-        {"origin": f"https://evil.{TUNNEL}"},
-        {"origin": "https://evil.example"},
-        {"origin": "http://127.0.0.1:8321"},  # a page of the local app is another origin
-        {"origin": "null"},
-        {"origin": None},
-        {"origin": f"https://{TUNNEL}", "sec-fetch-site": "cross-site"},
-        {"origin": f"https://{TUNNEL}", "sec-fetch-site": "same-site"},  # a sibling host name
-        {"origin": "https://evil.example", "sec-fetch-site": "same-origin"},
-    ],
-)
-def test_a_write_from_another_site_is_refused_through_the_tunnel_too(tunnelled, headers):
-    assert tunnelled.post("/undo", headers=SIGNED_IN | headers).status == 403
-
-
-@pytest.mark.parametrize(
-    "value",
-    ['"https://mzqleakhost.example.com"', '"mzqleakhost.example.com:443"', '"mzqleakhost"',
-     '"mzqleakhost.example.com/path"', '"*.mzqleakhost.example.com"', '"mzqleakhost.localhost"',
-     '"mzqleakhost.local"', '"192.168.1.20"', '"127.0.0.1"', '"mzqleak host.example.com"',
-     '["mzqleakhost.example.com"]', "7"],
-)  # fmt: skip
-def test_a_tunnel_name_that_is_not_a_bare_host_name_stops_the_app(home, run, value):
-    name_the_tunnel(home, value)
-    with pytest.raises(web.safe.SafeError, match=r"config\.toml: tunnel\.host must be"):
-        web.create_app(home)
-    serve = run("--debug", "serve", home=home)
-    assert serve.code == 2 and "config.toml: tunnel.host must be" in serve.err
-    doctor = run("doctor", home=home)
-    assert doctor.code == 1 and "FAIL config.toml: tunnel.host must be" in doctor.out
-    assert "mzqleak" not in serve.text + doctor.text + run("report", home=home).text
-
-
-def test_doctor_says_a_tunnel_is_named_and_never_names_it(home, run):
+def test_doctor_confirms_loopback_only(home, run):
     assert "ok   mono answers to 127.0.0.1 and localhost only" in run("doctor", home=home).out
-    name_the_tunnel(home, '"Mono.Example.com "')  # case and stray spaces are forgiven
-    assert web.tunnel_host(home) == TUNNEL
-    said = run("doctor", home=home).out + run("report", home=home).out
-    assert "warn mono also answers to a tunnel's host name; keep a sign-in in front of it" in said
-    assert "example.com" not in said.lower()
-    (home / "config.toml").write_text("")  # a data home from before there was this setting
-    assert web.tunnel_host(home) is None
 
 
 @pytest.mark.parametrize("method", ["PUT", "DELETE", "PATCH", "OPTIONS"])
@@ -371,7 +269,10 @@ def test_mono_alone_shows_the_help_and_is_no_mistake(run):
     alone, helped = run(), run("--help")
     assert alone.code == 0 and alone.err == ""
     assert alone.out == helped.out
-    assert all(f"\n    {word} " in alone.out for word in ("serve", "server", "update", "dev"))
+    for word in ("start", "stop", "restart", "status", "update", "dev"):
+        assert f"\n    {word} " in alone.out
+    for hidden in ("serve", "server", "_run"):
+        assert f"\n    {hidden} " not in alone.out
     half = run("tasks")  # a command that is cut short is still a mistake
     assert half.code == 2 and "check the command line" in half.err
 

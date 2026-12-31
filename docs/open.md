@@ -13,16 +13,6 @@ the way they were. How they should work instead has not been said.
 Suggested: nothing until the owner describes what they want. Then a design
 first, and one build.
 
-## Any tunnel, not only Cloudflare's
-
-mono lets a request through under the tunnel's host name only when it carries
-the header that Cloudflare Access adds. The owner wants any tunnel to work,
-and a home server reached with Tailscale later.
-
-Suggested: a setting under `[tunnel]` for the name of the header a sign-in
-adds, with Cloudflare's as the default, and a way to say that the tunnel
-needs none because the network itself is private.
-
 ## The one bulk import
 
 The importer was removed on 2026-12-28. The owner will bring their tasks in
