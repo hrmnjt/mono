@@ -1,8 +1,8 @@
 # mono
 
 One private place for my tasks. It runs on this machine only, puts everything
-on one page with three places, and lets neglected tasks rise and then drift
-out of the way by themselves.
+on one page with two places (Today and Maybe), and lets neglected tasks rise
+and then drift out of the way by themselves.
 
 - **One page, two places:** **Today** (your focused ~5-item plan for today) and
   **Maybe** (your infinite pool of everything else). New tasks land in Maybe by

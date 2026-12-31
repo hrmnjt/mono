@@ -19,9 +19,9 @@ What was noticed and not decided is in `open.md`. How to run mono is in
   Tasks and Fizzy and depends on none of them.
 - **The problem it started from:** a task list that grows faster than it is
   read and stops meaning "today". Instead of tabs and a comb that demands a
-  decision on every overdue task, mono puts everything on one page with three
-  places, lets neglected tasks rise up Today and then drift to Maybe by
-  themselves, and puts adding and finding in one bar.
+  decision on every overdue task, mono puts everything on one page with two
+  places (Today and Maybe), lets neglected tasks rise up Today and then drift
+  to Maybe by themselves, and puts adding and finding in one bar.
 
 ## How the one rule is kept
 
@@ -103,8 +103,7 @@ keep private information away from models and out of version control.
   was closed, so missed occurrences are skipped.
 - **Closing writes two changes in one group:** the close, and the next task.
   One undo takes both back. The next task copies the text, tags, steps
-  (unticked) and rule, and not the hard date, which belonged to that one
-  occurrence.
+  (unticked), and rule, with its `deadline` set to the next computed day.
 - **Rules accept plain phrases:** `every day`, `every week`, `every 2 weeks`,
   `every Friday`, `every week on Friday`, `every month on the 15th`, `every
   year`, and `every March on the 15th`. "On the 31st" means the last day of a
@@ -118,12 +117,12 @@ keep private information away from models and out of version control.
 ## The pages
 
 - **One main page, three columns, no tabs and no footer.** The centred stream
-  (Today, Later this week, Maybe) scrolls with no scroll bar; Today stands
-  out, and the places under it brighten as they are scrolled to. Bubbled up
-  sits on the left (hard dates, tasks leaving for Maybe, tasks that went to
-  Maybe by themselves, tasks that came up today). A three-week calendar sits
-  at the bottom right (this week as tall shaded columns, last and next week as
-  thin shaded lines; clicking a day opens that day alone).
+  (Today and Maybe) scrolls with no scroll bar; Today stands out, and Maybe
+  brightens as it is scrolled to. Bubbled up sits on the left (approaching and
+  overdue deadlines, tasks leaving for Maybe, tasks that went to Maybe by
+  themselves, tasks that came up today). A three-week calendar sits at the
+  bottom right (this week as tall shaded columns, last and next week as thin
+  shaded lines; clicking a day opens that day alone).
 - **One centred bar** at the top handles adding (`n`), searching (`/`),
   searching/running shortcuts (`>` or `?`), editing (`i`), setting due dates
   (`p`) and adding steps (`s`), showing live parse chips, clickable hints, and
@@ -190,9 +189,9 @@ keep private information away from models and out of version control.
 ## Built and removed
 
 - **The comb, the four-list tabs, Recently closed, and the area switch,**
-  replaced by the one page with three places (Today, Later this week, Maybe),
-  free `#tags`, automatic ageing/drift, steps, short numbers, one centred bar,
-  Settings, and the standalone Audit log page (`L`).
+  replaced by the one page with two places (Today and Maybe), free `#tags`,
+  automatic ageing/drift, steps, short numbers, one centred bar, Settings, and
+  the standalone Audit log page (`L`).
 - **Time tracking and the calendar,** on 2026-12-27.
 - **The Taskwarrior export,** the same day.
 - **`mono dev real`,** which served a copy of real data from a checkout.
