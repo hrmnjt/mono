@@ -172,7 +172,7 @@ def test_a_good_update_is_applied_after_it_passed_on_a_copy(lived, monkeypatch):
     with db.session(lived) as conn:
         assert db.version(conn) == now + 2 and db.sound(conn)
         assert conn.execute("SELECT n, m FROM extra").fetchall() == []
-    left = sorted(path.name.split("-2026")[0] for path in (lived / "backups").iterdir())
+    left = sorted(path.name.rsplit("-", 1)[0] for path in (lived / "backups").iterdir())
     assert left == [f"before-migration-{now + 1}"]
 
 
