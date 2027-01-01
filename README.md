@@ -38,7 +38,9 @@ names another folder. mono refuses a folder inside a git repository.
 
 ## Use it
 
-Open <http://127.0.0.1:8321/>. Press `?` or `>` for commands, `.` for settings.
+Open <http://127.0.0.1:8321/> (you can also install it as a standalone PWA via
+your browser's install button or Safari's *File → Add to Dock…* to `Cmd+Tab` to
+it). Press `?` or `>` for commands, `.` for settings.
 
 | Keys | What they do |
 | --- | --- |

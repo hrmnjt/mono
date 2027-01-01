@@ -138,6 +138,14 @@ keep private information away from models and out of version control.
   acts immediately and queues writes sequentially so it never waits for the
   server. The page is dark-only with Nord (default) and Gruvbox palettes (`.`),
   and loads nothing from another host.
+- **Installable PWA for the installed app only.** The installed mono serves
+  `/manifest.webmanifest` (`display: standalone`, `scope: "/"`, Nord app icons)
+  and matching `theme-color` / Apple web-app tags so it can be installed as a
+  standalone desktop app (e.g. Chrome/Edge install or Safari *Add to Dock*) and
+  switched to with `Cmd+Tab`. There is no service worker, so pages carrying
+  owner data remain strictly `Cache-Control: no-store`. `mono dev` turns PWA
+  metadata off (`pwa=False`) so a checkout being developed is not offered for
+  installation.
 
 ## Storage
 

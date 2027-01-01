@@ -1,6 +1,7 @@
 """The web app, through its HTTP endpoints: Today & Maybe, 1 deadline, Golden Tickets, settings."""
 
 import gzip
+import json
 import re
 from datetime import timedelta
 
@@ -236,6 +237,62 @@ def test_no_page_loads_or_posts_to_another_host_or_uses_inline_scripts_or_styles
         assert targets, url
         assert all(target.startswith("/") and not target.startswith("//") for target in targets)
         assert "<style" not in html and "onclick" not in html and "<script>" not in html
+
+
+def test_pwa_manifest_icons_and_theme_color(client, conn):
+    page = client.get("/")
+    assert page.status == 200
+    html = page.text
+    assert '<link rel="manifest" href="/manifest.webmanifest">' in html
+    assert '<meta name="theme-color" content="#2e3440">' in html
+    assert '<meta name="mobile-web-app-capable" content="yes">' in html
+    assert '<meta name="apple-mobile-web-app-capable" content="yes">' in html
+    assert '<meta name="apple-mobile-web-app-title" content="mono">' in html
+    assert re.search(r'<link rel="apple-touch-icon" href="/static/apple-touch-icon\.png\?v=', html)
+
+    # Switching palette updates the theme-color meta tag on rendered pages too.
+    assert client.post("/settings", {"key": "palette", "value": "1"}).status == 303
+    assert '<meta name="theme-color" content="#282828">' in client.get("/").text
+    assert '<meta name="theme-color" content="#282828">' in client.get("/log").text
+
+    # Manifest is valid JSON with standalone display and versioned icons.
+    manifest_resp = client.get("/manifest.webmanifest")
+    assert manifest_resp.status == 200
+    assert manifest_resp.headers["content-type"] == "application/manifest+json; charset=utf-8"
+    assert manifest_resp.headers["cache-control"] == "no-store"
+    manifest = json.loads(manifest_resp.text)
+    assert manifest["id"] == "/"
+    assert manifest["name"] == "mono"
+    assert manifest["short_name"] == "mono"
+    assert manifest["start_url"] == "/"
+    assert manifest["scope"] == "/"
+    assert manifest["display"] == "standalone"
+    assert manifest["background_color"] == "#2e3440"
+    assert manifest["theme_color"] == "#2e3440"
+
+    icons = {(i["sizes"], i["type"], i["purpose"]): i["src"] for i in manifest["icons"]}
+    assert ("any", "image/svg+xml", "any") in icons
+    assert ("192x192", "image/png", "any") in icons
+    assert ("512x512", "image/png", "any") in icons
+    assert ("512x512", "image/png", "maskable") in icons
+    for (_sizes, kind, _purpose), src in icons.items():
+        assert re.fullmatch(r"/static/[\w.-]+\?v=[0-9a-f]+", src)
+        fetched = client.get(src)
+        assert fetched.status == 200
+        assert fetched.headers["cache-control"] == "private, max-age=31536000, immutable"
+        if kind == "image/png":
+            assert fetched.body.startswith(b"\x89PNG\r\n\x1a\n")
+        else:
+            assert "<svg" in fetched.text
+
+    # Real ICO favicon at /favicon.ico and PNG apple-touch-icon.
+    ico = client.get("/favicon.ico")
+    assert ico.status == 200
+    assert ico.headers["content-type"] == "image/x-icon"
+    assert ico.body.startswith(b"\x00\x00\x01\x00")
+
+    touch = re.search(r'href="(/static/apple-touch-icon\.png\?v=[0-9a-f]+)"', html)
+    assert touch and client.get(touch[1]).body.startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_a_failure_behind_a_page_shows_the_safe_error_page(client, conn, home):
