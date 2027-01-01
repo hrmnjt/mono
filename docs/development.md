@@ -63,8 +63,8 @@ with a browser installed there.
 
 `main` is protected by the ruleset in `.github/rulesets/protect-main.json`:
 changes need an up-to-date pull request with a green `test` check, merged by
-rebase, and force pushes and deletion are blocked. Nobody is exempt, the owner
-included.
+rebase with linear history required, and force pushes and deletion are blocked.
+Nobody is exempt, the owner included.
 
 Under Settings → General → Pull Requests, rebase merging is used, with
 **Always suggest updating pull request branches**, **Allow auto-merge**, and
