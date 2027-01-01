@@ -230,6 +230,58 @@
     if (node) node.replaceChildren(...kids.flat(Infinity).filter(Boolean));
   }
 
+  // ------------------------------------------------------------------ server swap notice
+
+  const pageBoot = document.documentElement.dataset.boot || "";
+  const swappedBox = $("swapped");
+  let bootCheckedAt = 0;
+  let bootRetryTimer = 0;
+  let serverSwapped = false;
+
+  if (swappedBox) {
+    const keyHint = swappedBox.querySelector("[data-reload-key]");
+    if (keyHint && !/Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "")) {
+      keyHint.textContent = "Ctrl+R";
+    }
+    const btn = swappedBox.querySelector("[data-reload]");
+    if (btn) btn.addEventListener("click", () => location.reload());
+  }
+
+  function noteBoot(resp) {
+    if (!pageBoot || !resp || serverSwapped) return;
+    const live = resp.headers && resp.headers.get("x-mono-boot");
+    if (live && live !== pageBoot) {
+      serverSwapped = true;
+      clearTimeout(bootRetryTimer);
+      if (swappedBox) swappedBox.hidden = false;
+      const bad = $("unanswered");
+      if (bad) bad.hidden = true;
+    }
+  }
+
+  async function checkBoot(force, allowRetry = true) {
+    if (!pageBoot || serverSwapped) return;
+    const now = Date.now();
+    if (!force && now - bootCheckedAt < 5000) return;
+    bootCheckedAt = now;
+    try {
+      const resp = await fetch("/boot", { cache: "no-store", signal: AbortSignal.timeout(4000) });
+      noteBoot(resp);
+    } catch {
+      if (allowRetry) {
+        clearTimeout(bootRetryTimer);
+        bootRetryTimer = setTimeout(() => checkBoot(true, false), 1500);
+      }
+    }
+  }
+
+  if (pageBoot && swappedBox) {
+    window.addEventListener("focus", () => checkBoot(false));
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") checkBoot(false);
+    });
+  }
+
   // ------------------------------------------------------------------ subpages (/log, /edit)
 
   if (!document.body.classList.contains("app-page")) {
@@ -695,10 +747,13 @@
         headers: { Prefer: "return=representation" },
         signal: AbortSignal.timeout(PATIENCE),
       });
+      noteBoot(resp);
       if (!resp.ok) throw new Error("status " + resp.status);
       swapDesk(await resp.text(), { ...(opts || {}), serverFiltered: true });
     } catch {
       if (unansweredBox) unansweredBox.hidden = false;
+      clearTimeout(bootRetryTimer);
+      bootRetryTimer = setTimeout(() => checkBoot(true, false), 1500);
     }
   }
 
@@ -723,6 +778,7 @@
           keepalive: true,
           signal: AbortSignal.timeout(PATIENCE),
         });
+        noteBoot(resp);
         if (resp.status !== 204 && !resp.ok) {
           const text = await resp.text();
           queue.length = 0;
@@ -752,6 +808,8 @@
     } catch {
       queue.length = 0;
       if (unansweredBox) unansweredBox.hidden = false;
+      clearTimeout(bootRetryTimer);
+      bootRetryTimer = setTimeout(() => checkBoot(true, false), 1500);
       // Restore server truth if possible on next reload; unhide any optimistically hidden rows
       for (const r of document.querySelectorAll("[data-key][hidden]")) r.hidden = false;
     } finally {

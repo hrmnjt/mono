@@ -76,7 +76,15 @@ def site(demo):
     def answer_after(seconds: float) -> None:
         late.seconds = seconds
 
-    yield SimpleNamespace(url=f"http://{web.HOST}:{port}", stop=stop, answer_after=answer_after)
+    def restart() -> None:
+        late.app = web.create_app(demo)
+
+    yield SimpleNamespace(
+        url=f"http://{web.HOST}:{port}",
+        stop=stop,
+        answer_after=answer_after,
+        restart=restart,
+    )
     stop()
 
 
@@ -463,6 +471,21 @@ def test_a_key_press_never_waits_for_a_slow_server(page, site):
     done_section = page.locator("#today")
     expect(done_section).to_contain_text(first_text)
     expect(done_section).to_contain_text(second_text)
+
+
+def test_reload_notice_appears_when_server_restarts(page, site):
+    banner = page.locator("#swapped")
+    expect(banner).to_be_hidden()
+    before_boot = page.locator("html").get_attribute("data-boot")
+
+    site.restart()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(banner).to_be_visible()
+    expect(banner).to_contain_text("mono restarted")
+
+    banner.locator("[data-reload]").click()
+    expect(banner).to_be_hidden()
+    assert page.locator("html").get_attribute("data-boot") != before_boot
 
 
 # --- phone viewport, no-JS fallback, and host boundary -------------------------------

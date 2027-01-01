@@ -4,6 +4,7 @@ It listens on 127.0.0.1 and answers to 127.0.0.1 and localhost only.
 """
 
 import json
+import secrets
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
@@ -41,6 +42,8 @@ HEADERS = {
 KEPT = "private, max-age=31536000, immutable"
 STATIC = "/static"
 MANIFEST = "/manifest.webmanifest"
+BOOT = "/boot"
+BOOT_HEADER = "x-mono-boot"
 THEME_COLORS = {"nord": "#2e3440", "gruvbox": "#282828"}
 # The methods a request line names. Any other is a word someone made up, and is not shown.
 METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
@@ -60,11 +63,13 @@ class Boundary:
         home: Path,
         error_page,
         say: Callable[[str], None] | None = None,
+        boot: str = "",
     ) -> None:
         self.app = app
         self.home = home
         self.error_page = error_page
         self.say = say  # where a request's line goes: the terminal/log, when mono is served
+        self.boot = boot  # opaque per-process token so an open page notices a server restart
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
@@ -95,9 +100,10 @@ class Boundary:
             nonlocal started, status
             if message["type"] == "http.response.start":
                 started, status = True, message["status"]
-                ours_headers = (
-                    HEADERS | {"cache-control": KEPT} if _kept(scope, message) else HEADERS
-                )
+                if _kept(scope, message):
+                    ours_headers = HEADERS | {"cache-control": KEPT}
+                else:
+                    ours_headers = HEADERS | ({BOOT_HEADER: self.boot} if self.boot else {})
                 extra = [(k.encode(), v.encode()) for k, v in ours_headers.items()]
                 message = {**message, "headers": [*message.get("headers", []), *extra]}
             await send(message)
@@ -129,8 +135,8 @@ class Boundary:
         if self.say is None:
             return
         route = _route(self.app, scope)
-        if route == STATIC and (status or 0) < 400:
-            return  # a static file that was served is not worth a line
+        if route in (STATIC, BOOT) and (status or 0) < 400:
+            return  # static files and boot checks are not worth a line
         method = scope["method"] if scope["method"] in METHODS else "OTHER"
         took = round((monotonic() - began) * 1000)
         parts = [f"{clock.local(clock.now()):%H:%M:%S}", f"{method:<7}", f"{route:<{ROUTE_WIDTH}}"]
@@ -247,11 +253,13 @@ def create_app(
         openapi_url=None,
         telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
     )
+    boot = secrets.token_hex(8)
     folders = [_WEB / "templates", _WEB.parent / "tasks" / "templates"]
     templates = Jinja2Templates(directory=folders)
     templates.env.globals["static_version"] = static_version
     templates.env.globals["head"] = Markup(head)
     templates.env.globals["pwa"] = pwa
+    templates.env.globals["boot"] = boot
     templates.env.globals["theme_color"] = lambda palette: THEME_COLORS.get(
         palette, THEME_COLORS["nord"]
     )
@@ -278,6 +286,10 @@ def create_app(
     async def favicon() -> Response:
         return FileResponse(_WEB / "static" / "favicon.ico", media_type="image/x-icon")
 
+    @app.get(BOOT)
+    async def server_boot() -> Response:
+        return Response(status_code=204)
+
     if pwa:
 
         @app.get(MANIFEST)
@@ -288,7 +300,7 @@ def create_app(
             )
 
     app.include_router(routes.router(home, templates))
-    return Boundary(app, home, error_page, say)
+    return Boundary(app, home, error_page, say, boot=boot)
 
 
 def _print(line: str) -> None:

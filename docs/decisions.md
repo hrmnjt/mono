@@ -145,7 +145,10 @@ keep private information away from models and out of version control.
   switched to with `Cmd+Tab`. There is no service worker, so pages carrying
   owner data remain strictly `Cache-Control: no-store`. `mono dev` turns PWA
   metadata off (`pwa=False`) so a checkout being developed is not offered for
-  installation.
+  installation. Each server process carries an opaque `boot` token (`data-boot`
+  on `<html>`, `X-Mono-Boot` header, and a quiet `204` `GET /boot`) so an open
+  window notices when mono has restarted and shows a quiet reload banner
+  instead of running old script/styles against new HTML.
 
 ## Storage
 
