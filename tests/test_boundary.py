@@ -204,28 +204,42 @@ def test_other_methods_are_refused(client, method):
 
 
 def test_every_response_forbids_other_hosts(client):
-    for url in ("/", "/log", "/static/app.css", "/nothing-here"):
+    for url in (
+        "/",
+        "/log",
+        "/manifest.webmanifest",
+        "/favicon.ico",
+        "/static/app.css",
+        "/nothing",
+    ):
         policy = client.get(url).headers["content-security-policy"]
         assert "default-src 'self'" in policy
         assert "http" not in policy
     assert client.get("/").headers["cache-control"] == "no-store"
+    assert client.get("/manifest.webmanifest").headers["cache-control"] == "no-store"
 
 
-def test_only_the_script_and_the_styles_are_kept_and_only_by_the_browser(client):
+def test_only_the_static_assets_are_kept_and_only_by_the_browser(client):
     """A page holds the owner's data and is never kept. mono's own files hold none of it."""
     page = client.get("/")
     assert page.headers["cache-control"] == "no-store"
     files = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
-    assert len(files) == 3
+    assert len(files) == 6
     for address in files:
-        assert re.fullmatch(r"/static/[\w.]+\?v=[0-9a-f]+", address)
+        assert re.fullmatch(r"/static/[\w.-]+\?v=[0-9a-f]+", address)
         kept = client.get(address)
         assert kept.status == 200
         assert kept.headers["cache-control"] == "private, max-age=31536000, immutable"
         assert "default-src 'self'" in kept.headers["content-security-policy"]
         # Asked for without its version, a file is not kept: an old copy never passes for new.
         assert client.get(address.partition("?")[0]).headers["cache-control"] == "no-store"
-    for address in ("/?v=1", "/log?v=1", "/static/nothing.js?v=1", "/static/../log?v=1"):
+    for address in (
+        "/?v=1",
+        "/log?v=1",
+        "/manifest.webmanifest?v=1",
+        "/static/nothing.js?v=1",
+        "/static/../log?v=1",
+    ):
         assert client.get(address).headers["cache-control"] == "no-store"
     wrote = client.post("/undo?v=1", {}, headers={"prefer": "return=minimal"})
     assert wrote.headers["cache-control"] == "no-store"

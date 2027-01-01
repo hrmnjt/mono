@@ -75,7 +75,7 @@ def shown(line: str) -> None:
 
 def create_app(home: Path, rebuild: Callable[[], None]) -> web.Boundary:
     """mono's own app, with the dev strip routes and failures printed in full."""
-    boundary = web.create_app(home, shown, head=TAGS)
+    boundary = web.create_app(home, shown, head=TAGS, pwa=False)
     app = boundary.app
     app.include_router(routes(rebuild))
     app.mount(f"{PREFIX}/static", StaticFiles(directory=_HERE / "static"))

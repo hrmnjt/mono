@@ -60,6 +60,17 @@ def test_every_page_of_mono_carries_the_tools_script(client):
         assert client.get(url).text.count(dev.TAGS) == 1
 
 
+def test_mono_dev_is_not_a_pwa(client):
+    for url in ("/", "/log", "/nowhere"):
+        html = client.get(url).text
+        assert 'rel="manifest"' not in html
+        assert "apple-touch-icon" not in html
+        assert "apple-mobile-web-app-capable" not in html
+        assert "mobile-web-app-capable" not in html
+    assert client.get("/manifest.webmanifest").status == 404
+    assert client.get("/favicon.ico").status == 200
+
+
 def test_monos_boundary_is_still_around_it(client, made):
     for headers in (
         {"origin": "http://evil.example"},

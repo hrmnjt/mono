@@ -26,6 +26,19 @@ upgrade). To remove the launchd service completely, run `mono stop` and delete
 Logs go to `~/.local/state/mono/mono.log` (nothing trims the file). The tests
 exercise this against a stand-in `launchctl`, not real `launchd`.
 
+## Installing mono as a desktop app (PWA)
+
+When served by the installed mono (`http://127.0.0.1:8321/` or
+`http://localhost:8321/`), mono exposes a web app manifest and icons so you can
+install it as a standalone window and switch to it with `Cmd+Tab` / `Alt+Tab`:
+
+- **Safari (macOS):** open `http://127.0.0.1:8321/`, then *File → Add to Dock…*.
+- **Chrome / Brave / Edge:** open `http://127.0.0.1:8321/` and click the
+  install icon in the address bar (or *Install page as app…*).
+
+`mono dev` intentionally disables the PWA manifest and install metadata so a
+checkout being developed is never installed in place of the real app.
+
 ## Reaching mono from another device
 
 mono listens on `127.0.0.1:8321` and only accepts requests whose `Host` header

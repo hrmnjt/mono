@@ -391,13 +391,15 @@ def test_settings_dialog_changes_settings_and_persists(page):
     caught_up(page)
     expect(life_dial.locator(".dial-value")).to_have_text("30d")
 
-    # Switching Palette to Gruvbox updates <html> immediately and persists on reload.
+    # Switching Palette to Gruvbox updates <html> and theme-color immediately and persists.
     dlg.locator('[data-set="palette"][data-val="1"]').click()
     caught_up(page)
     expect(page.locator("html")).to_have_attribute("data-palette", "gruvbox")
+    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#282828")
 
     page.reload()
     expect(page.locator("html")).to_have_attribute("data-palette", "gruvbox")
+    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#282828")
     page.keyboard.press(".")
     expect(dlg.locator('[data-dial="life"] .dial-value')).to_have_text("30d")
 
@@ -405,6 +407,7 @@ def test_settings_dialog_changes_settings_and_persists(page):
     dlg.locator('[data-set="palette"][data-val="0"]').click()
     caught_up(page)
     expect(page.locator("html")).to_have_attribute("data-palette", "nord")
+    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#2e3440")
     expect(dlg.locator('a[href="/log"]')).to_have_count(0)
     expect(dlg.locator('a[href="/closed"]')).to_have_count(0)
     page.keyboard.press(".")

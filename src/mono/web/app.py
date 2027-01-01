@@ -3,6 +3,7 @@
 It listens on 127.0.0.1 and answers to 127.0.0.1 and localhost only.
 """
 
+import json
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
@@ -15,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 from starlette.exceptions import HTTPException
 from starlette.middleware.gzip import GZipMiddleware
-from starlette.responses import HTMLResponse, PlainTextResponse, Response
+from starlette.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from starlette.routing import Mount
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -39,6 +40,8 @@ HEADERS = {
 # copy of those, and only the browser: nothing between it and mono may.
 KEPT = "private, max-age=31536000, immutable"
 STATIC = "/static"
+MANIFEST = "/manifest.webmanifest"
+THEME_COLORS = {"nord": "#2e3440", "gruvbox": "#282828"}
 # The methods a request line names. Any other is a word someone made up, and is not shown.
 METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 ROUTE_WIDTH = 22  # room for the longest route, so the columns of the request lines line up
@@ -182,8 +185,60 @@ def _same_site(headers: dict[str, str], ours: str) -> bool:
     return site == "same-origin" or origin == ours
 
 
-def create_app(home: Path, say: Callable[[str], None] | None = None, head: str = "") -> Boundary:
-    """The app. `head` is HTML for the head of every page: `mono dev` adds its strip with it."""
+def _manifest() -> dict:
+    """Web app manifest for installing mono as a standalone desktop/mobile app."""
+    v = static_version()
+    return {
+        "id": "/",
+        "name": "mono",
+        "short_name": "mono",
+        "description": "One private place for your tasks.",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": THEME_COLORS["nord"],
+        "theme_color": THEME_COLORS["nord"],
+        "icons": [
+            {
+                "src": f"{STATIC}/icon.svg?v={v}",
+                "sizes": "any",
+                "type": "image/svg+xml",
+                "purpose": "any",
+            },
+            {
+                "src": f"{STATIC}/icon-192.png?v={v}",
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any",
+            },
+            {
+                "src": f"{STATIC}/icon-512.png?v={v}",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any",
+            },
+            {
+                "src": f"{STATIC}/icon-maskable-512.png?v={v}",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "maskable",
+            },
+        ],
+    }
+
+
+def create_app(
+    home: Path,
+    say: Callable[[str], None] | None = None,
+    head: str = "",
+    *,
+    pwa: bool = True,
+) -> Boundary:
+    """The app. `head` is HTML for the head of every page: `mono dev` adds its strip with it.
+
+    `pwa` controls whether the web app manifest and install metadata are served: on for the
+    installed app, off for `mono dev`.
+    """
     read_config(home)
     app = FastAPI(
         title="mono",
@@ -196,6 +251,10 @@ def create_app(home: Path, say: Callable[[str], None] | None = None, head: str =
     templates = Jinja2Templates(directory=folders)
     templates.env.globals["static_version"] = static_version
     templates.env.globals["head"] = Markup(head)
+    templates.env.globals["pwa"] = pwa
+    templates.env.globals["theme_color"] = lambda palette: THEME_COLORS.get(
+        palette, THEME_COLORS["nord"]
+    )
     app.mount(STATIC, StaticFiles(directory=_WEB / "static"), name="static")
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 
@@ -217,7 +276,16 @@ def create_app(home: Path, say: Callable[[str], None] | None = None, head: str =
 
     @app.get("/favicon.ico")
     async def favicon() -> Response:
-        return Response(status_code=204)
+        return FileResponse(_WEB / "static" / "favicon.ico", media_type="image/x-icon")
+
+    if pwa:
+
+        @app.get(MANIFEST)
+        async def manifest() -> Response:
+            return Response(
+                json.dumps(_manifest()),
+                media_type="application/manifest+json; charset=utf-8",
+            )
 
     app.include_router(routes.router(home, templates))
     return Boundary(app, home, error_page, say)

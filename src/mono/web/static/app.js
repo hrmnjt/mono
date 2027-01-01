@@ -651,7 +651,7 @@
     pick = freshDesk.dataset.pick || "";
     span = Number(freshDesk.dataset.span || 0);
     if (freshDesk.dataset.palette) {
-      document.documentElement.setAttribute("data-palette", freshDesk.dataset.palette);
+      applyPalette(freshDesk.dataset.palette);
     }
     applyOpenSteps();
     paintCal();
@@ -1662,11 +1662,18 @@
     }
   }
 
+  function applyPalette(name) {
+    const palette = name === "gruvbox" ? "gruvbox" : "nord";
+    document.documentElement.setAttribute("data-palette", palette);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", palette === "gruvbox" ? "#282828" : "#2e3440");
+  }
+
   function setDialValue(key, rawValue) {
     const val = Number(rawValue);
     if (key === "palette") {
       const name = ["nord", "gruvbox"][val] || "nord";
-      document.documentElement.setAttribute("data-palette", name);
+      applyPalette(name);
       for (const btn of $("settings").querySelectorAll('[data-set="palette"]')) {
         const active = Number(btn.dataset.val) === val;
         btn.classList.toggle("active", active);
