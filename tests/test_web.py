@@ -8,7 +8,8 @@ from datetime import timedelta
 from mono.core import safe
 from mono.tasks import settings as cfg
 from mono.tasks import store
-from tests.conftest import TODAY
+from mono.web import app as web
+from tests.conftest import TODAY, Client
 from tests.test_places import make
 
 
@@ -293,6 +294,34 @@ def test_pwa_manifest_icons_and_theme_color(client, conn):
 
     touch = re.search(r'href="(/static/apple-touch-icon\.png\?v=[0-9a-f]+)"', html)
     assert touch and client.get(touch[1]).body.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_server_boot_token_changes_on_restart_and_boot_endpoint_is_silent(home):
+    lines: list[str] = []
+    first = Client(web.create_app(home, lines.append))
+    page = first.get("/")
+    boot_one = page.headers["x-mono-boot"]
+    assert re.fullmatch(r"[0-9a-f]{16}", boot_one)
+    assert f'data-boot="{boot_one}"' in page.text
+    assert 'id="swapped"' in page.text
+    assert 'id="swapped"' in first.get("/log").text
+
+    # /boot answers 204 with the live boot token, no-store, and stays quiet in request logs.
+    lines.clear()
+    ping = first.get("/boot")
+    assert (ping.status, ping.text) == (204, "")
+    assert ping.headers["x-mono-boot"] == boot_one
+    assert ping.headers["cache-control"] == "no-store"
+    assert lines == []
+
+    # Versioned static assets stay immutable and omit the transient boot header.
+    script = re.search(r'src="(/static/app\.js\?v=[0-9a-f]+)"', page.text)
+    assert script and "x-mono-boot" not in first.get(script[1]).headers
+
+    # A restarted server produces a fresh boot token.
+    second = Client(web.create_app(home))
+    boot_two = second.get("/boot").headers["x-mono-boot"]
+    assert re.fullmatch(r"[0-9a-f]{16}", boot_two) and boot_two != boot_one
 
 
 def test_a_failure_behind_a_page_shows_the_safe_error_page(client, conn, home):

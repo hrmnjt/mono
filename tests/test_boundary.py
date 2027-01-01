@@ -207,6 +207,7 @@ def test_every_response_forbids_other_hosts(client):
     for url in (
         "/",
         "/log",
+        "/boot",
         "/manifest.webmanifest",
         "/favicon.ico",
         "/static/app.css",
@@ -216,6 +217,7 @@ def test_every_response_forbids_other_hosts(client):
         assert "default-src 'self'" in policy
         assert "http" not in policy
     assert client.get("/").headers["cache-control"] == "no-store"
+    assert client.get("/boot").headers["cache-control"] == "no-store"
     assert client.get("/manifest.webmanifest").headers["cache-control"] == "no-store"
 
 
@@ -236,6 +238,7 @@ def test_only_the_static_assets_are_kept_and_only_by_the_browser(client):
     for address in (
         "/?v=1",
         "/log?v=1",
+        "/boot?v=1",
         "/manifest.webmanifest?v=1",
         "/static/nothing.js?v=1",
         "/static/../log?v=1",

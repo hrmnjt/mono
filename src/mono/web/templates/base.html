@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="no-js dark" data-palette="{{ palette if palette is defined else 'nord' }}">
+<html lang="en" class="no-js dark" data-palette="{{ palette if palette is defined else 'nord' }}"{% if boot %} data-boot="{{ boot }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,5 +23,9 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
 {% block body %}{% endblock %}
+<div id="swapped" class="alert banner swap-banner" role="status" hidden>
+  <span>mono restarted — press <kbd class="kbd" data-reload-key>⌘R</kbd> to reload.</span>
+  <button type="button" class="btn" data-variant="outline" data-size="xs" data-reload>Reload</button>
+</div>
 </body>
 </html>

@@ -37,7 +37,10 @@ install it as a standalone window and switch to it with `Cmd+Tab` / `Alt+Tab`:
   install icon in the address bar (or *Install page as app…*).
 
 `mono dev` intentionally disables the PWA manifest and install metadata so a
-checkout being developed is never installed in place of the real app.
+checkout being developed is never installed in place of the real app. When
+`mono update` or `mono restart` swaps the running server, an already-open
+window shows a quiet banner prompting you to press `Cmd+R` (`Ctrl+R`) to reload
+the updated script and styles.
 
 ## Reaching mono from another device
 

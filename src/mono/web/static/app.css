@@ -933,6 +933,18 @@ body.app-page {
   width: max-content;
   max-width: calc(100vw - 32px);
 }
+.swap-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.24);
+  font-size: 12.5px;
+}
 .banner[hidden] { display: none; }
 
 /* ============================================================ DIALOGS (Basecoat .dialog) */
