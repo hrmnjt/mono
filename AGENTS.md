@@ -15,17 +15,20 @@ names.
 
 When you work here that means four things:
 
-- **Use invented data.** `mono dev` serves this checkout on invented data (from
-  `mono.demo`). The tests use nothing else.
-- **Do not read the owner's data, and do not ask for it.** That is their data
-  home, `detail.log` included, their notes and their calendar files. To learn
-  what their data looks like, ask them to run `mono report` and paste it.
+- **Use invented data.** Local development (`just dev` / `npm run dev` /
+  `?demo=1`) runs on invented data from `MonoDemo` with sync disabled. The
+  tests use nothing else.
+- **Do not read the owner's data, and do not ask for it.** That is their
+  browser IndexedDB store, their Cloudflare D1 database, exported JSON backups,
+  `detail.log` included, their notes and their calendar files. To learn what
+  their data looks like, ask them to copy a diagnostic report (`MonoReport`,
+  via Settings → Copy Diagnostic Report) and paste it.
 - **Commit nothing real.** No real task, note or event in code, tests,
   fixtures, docs or commit messages.
-- **What the owner may paste to a model says nothing private.** Errors, logs
-  and `mono doctor` name a task by its id and a line by its file and number,
-  never by what it says. `mono report` is what the owner chooses to share:
-  counts and shapes.
+- **What the owner may paste to a model says nothing private.** Errors,
+  `errors.log`, `MonoDoctor` and `MonoReport` name a task by its id and a line
+  by its file and number, never by what it says. `MonoReport` is what the
+  owner chooses to share: counts and shapes.
 
 If what you are asked to do would break this rule, say so instead of doing it.
 
@@ -47,17 +50,22 @@ will say if they want it another way.
 ## Working here
 
 ```sh
-uv sync                              # install, from the lock file
-uv run pytest                        # the tests, on invented data
-uv run ruff check .                  # lint
-uv run ruff format .                 # format
-uv run mono dev                      # this checkout, served on invented data
-uv run mono dev check                # what a pull request is held to
+npm test            # core, storage, worker & leak tests on invented data (Vitest)
+npm run typecheck   # strict TypeScript check
+npm run build       # production Vite bundle into dist/
+just dev            # local Vite dev server on 127.0.0.1:8321 (Demo Mode, sync disabled)
+just deploy         # build and deploy to the owner's Cloudflare Worker + D1 account
 ```
 
 - `main` takes pull requests only, merged by rebase. Work on a branch, and
   commit after each working step.
-- The pages are tried in a real browser by tests that are opt-in:
-  `uv run --group browser pytest tests/test_browser.py tests/test_dev_browser.py`.
-- No test has met a real launchd. After changing `mono.server`, say so, so
-  that the owner tries it on a Mac.
+- Invented data comes from `MonoDemo`, used by tests and local dev (`just dev`
+  / `import.meta.env.DEV` / `?demo=1`), with sync disabled so a checkout never
+  touches real tasks or Cloudflare.
+- `.env` (Cloudflare D1 `CLOUDFLARE_D1_DATABASE_ID`) and `.dev.vars` (local
+  Worker secrets) are git-ignored; commit only `.env.example` and
+  `cloudflare.config.ts`.
+- CI checks `npm run typecheck`, `npm test`, and `npm run build` on Linux, but
+  no test meets a live Cloudflare deployment or Safari on Mac/iPhone. After
+  changing `src/worker/`, the Service Worker (`public/sw.js`), or Safari PWA
+  behavior, say so, so that the owner tries it on a Mac and iPhone.

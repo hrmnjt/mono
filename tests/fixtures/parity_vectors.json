@@ -1,0 +1,2624 @@
+{
+  "meta": {
+    "fixed_today": "2026-12-21",
+    "fixed_now": "2026-12-21T09:05:00+00:00",
+    "demo_seed": 1,
+    "demo_export_file": "demo_v1_export.json",
+    "week_starts": 6
+  },
+  "line_parse": {
+    "read_line": [
+      {
+        "name": "plain_text",
+        "today": "2026-12-21",
+        "input": "Learn window functions",
+        "expected": {
+          "text": "Learn window functions",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Learn window functions",
+        "roundtrip": {
+          "text": "Learn window functions",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "today_flag",
+        "today": "2026-12-21",
+        "input": "Call the dentist >today",
+        "expected": {
+          "text": "Call the dentist",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": true,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Call the dentist >today",
+        "roundtrip": {
+          "text": "Call the dentist",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": true,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "today_alias_now",
+        "today": "2026-12-21",
+        "input": "Check build >now",
+        "expected": {
+          "text": "Check build",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": true,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Check build >today",
+        "roundtrip": {
+          "text": "Check build",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": true,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "maybe_flag",
+        "today": "2026-12-21",
+        "input": "Someday learn pottery >maybe",
+        "expected": {
+          "text": "Someday learn pottery",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": true,
+          "unread": []
+        },
+        "write_line": "Someday learn pottery",
+        "roundtrip": {
+          "text": "Someday learn pottery",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "maybe_overrides_today",
+        "today": "2026-12-21",
+        "input": "Draft outline >today >maybe",
+        "expected": {
+          "text": "Draft outline",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": true,
+          "unread": []
+        },
+        "write_line": "Draft outline",
+        "roundtrip": {
+          "text": "Draft outline",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "clear_clears_deadline_and_repeat",
+        "today": "2026-12-21",
+        "input": "Draft spec >fri every week >clear",
+        "expected": {
+          "text": "Draft spec",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Draft spec",
+        "roundtrip": {
+          "text": "Draft spec",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "weekday_fri",
+        "today": "2026-12-21",
+        "input": "Send report >fri",
+        "expected": {
+          "text": "Send report",
+          "deadline": "2026-12-25",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Send report >25 dec",
+        "roundtrip": {
+          "text": "Send report",
+          "deadline": "2026-12-25",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "weekday_same_day_goes_next_week",
+        "today": "2026-12-21",
+        "input": "Team standup >monday",
+        "expected": {
+          "text": "Team standup",
+          "deadline": "2026-12-28",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Team standup >28 dec",
+        "roundtrip": {
+          "text": "Team standup",
+          "deadline": "2026-12-28",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "offset_plus_3",
+        "today": "2026-12-21",
+        "input": "Follow up >+3",
+        "expected": {
+          "text": "Follow up",
+          "deadline": "2026-12-24",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Follow up >24 dec",
+        "roundtrip": {
+          "text": "Follow up",
+          "deadline": "2026-12-24",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "offset_2w",
+        "today": "2026-12-21",
+        "input": "Review contract >2w",
+        "expected": {
+          "text": "Review contract",
+          "deadline": "2027-01-04",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Review contract >4 jan",
+        "roundtrip": {
+          "text": "Review contract",
+          "deadline": "2027-01-04",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "offset_1m_month_clamp",
+        "today": "2026-01-31",
+        "input": "Monthly check >1m",
+        "expected": {
+          "text": "Monthly check",
+          "deadline": "2026-02-28",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Monthly check >28 feb",
+        "roundtrip": {
+          "text": "Monthly check",
+          "deadline": "2026-02-28",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "eom",
+        "today": "2026-12-21",
+        "input": "Close books >eom",
+        "expected": {
+          "text": "Close books",
+          "deadline": "2026-12-31",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Close books >31 dec",
+        "roundtrip": {
+          "text": "Close books",
+          "deadline": "2026-12-31",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "weekend",
+        "today": "2026-12-21",
+        "input": "Wash the car >weekend",
+        "expected": {
+          "text": "Wash the car",
+          "deadline": "2026-12-26",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Wash the car >26 dec",
+        "roundtrip": {
+          "text": "Wash the car",
+          "deadline": "2026-12-26",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "next_week",
+        "today": "2026-12-21",
+        "input": "Plan sprint >next week",
+        "expected": {
+          "text": "Plan sprint",
+          "deadline": "2026-12-28",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Plan sprint >28 dec",
+        "roundtrip": {
+          "text": "Plan sprint",
+          "deadline": "2026-12-28",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "day_month_12_mar",
+        "today": "2026-12-21",
+        "input": "Renew passport >12 mar",
+        "expected": {
+          "text": "Renew passport",
+          "deadline": "2027-03-12",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Renew passport >12 mar",
+        "roundtrip": {
+          "text": "Renew passport",
+          "deadline": "2027-03-12",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "compact_iso_20260315",
+        "today": "2026-03-01",
+        "input": "Book train >20260315",
+        "expected": {
+          "text": "Book train",
+          "deadline": "2026-03-15",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Book train >15 mar",
+        "roundtrip": {
+          "text": "Book train",
+          "deadline": "2026-03-15",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "bang_date_day_month",
+        "today": "2026-12-21",
+        "input": "Pay invoice !12 mar #money",
+        "expected": {
+          "text": "Pay invoice",
+          "deadline": "2027-03-12",
+          "repeat": null,
+          "tags": [
+            "money"
+          ],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Pay invoice >12 mar #money",
+        "roundtrip": {
+          "text": "Pay invoice",
+          "deadline": "2027-03-12",
+          "repeat": null,
+          "tags": [
+            "money"
+          ],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "bang_date_compact_iso",
+        "today": "2026-03-01",
+        "input": "Submit form !20260315",
+        "expected": {
+          "text": "Submit form",
+          "deadline": "2026-03-15",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Submit form >15 mar",
+        "roundtrip": {
+          "text": "Submit form",
+          "deadline": "2026-03-15",
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "sat_every_week",
+        "today": "2026-12-21",
+        "input": "Water plants >sat every week #personal",
+        "expected": {
+          "text": "Water plants",
+          "deadline": "2026-12-26",
+          "repeat": {
+            "every": "week",
+            "weekday": 5
+          },
+          "tags": [
+            "personal"
+          ],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Water plants >26 dec every week #personal",
+        "roundtrip": {
+          "text": "Water plants",
+          "deadline": "2026-12-26",
+          "repeat": {
+            "every": "week",
+            "weekday": 5
+          },
+          "tags": [
+            "personal"
+          ],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "every_friday_shorthand",
+        "today": "2026-12-21",
+        "input": "Weekly summary >every friday #work",
+        "expected": {
+          "text": "Weekly summary",
+          "deadline": "2026-12-25",
+          "repeat": {
+            "every": "week",
+            "weekday": 4
+          },
+          "tags": [
+            "work"
+          ],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Weekly summary >25 dec every week #work",
+        "roundtrip": {
+          "text": "Weekly summary",
+          "deadline": "2026-12-25",
+          "repeat": {
+            "every": "week",
+            "weekday": 4
+          },
+          "tags": [
+            "work"
+          ],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "date_every_2_weeks",
+        "today": "2026-12-21",
+        "input": "Trim hedge >12 mar every 2 weeks",
+        "expected": {
+          "text": "Trim hedge",
+          "deadline": "2027-03-12",
+          "repeat": {
+            "every": "week",
+            "weekday": 4,
+            "n": 2
+          },
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Trim hedge >12 mar every 2 weeks",
+        "roundtrip": {
+          "text": "Trim hedge",
+          "deadline": "2027-03-12",
+          "repeat": {
+            "every": "week",
+            "weekday": 4,
+            "n": 2
+          },
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "tags_and_literal_hash",
+        "today": "2026-12-21",
+        "input": "Fix bug #42 and bare # >today >12 mar #Work #work #q1-plan",
+        "expected": {
+          "text": "Fix bug #42 and bare #",
+          "deadline": "2027-03-12",
+          "repeat": null,
+          "tags": [
+            "work",
+            "q1-plan"
+          ],
+          "in_today": true,
+          "maybe": false,
+          "unread": []
+        },
+        "write_line": "Fix bug #42 and bare # >today >12 mar #work #q1-plan",
+        "roundtrip": {
+          "text": "Fix bug #42 and bare #",
+          "deadline": "2027-03-12",
+          "repeat": null,
+          "tags": [
+            "work",
+            "q1-plan"
+          ],
+          "in_today": true,
+          "maybe": false,
+          "unread": []
+        }
+      },
+      {
+        "name": "unread_and_invalid_date",
+        "today": "2026-12-21",
+        "input": "Check >bogus and >20270230 item",
+        "expected": {
+          "text": "Check >bogus and >20270230 item",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": [
+            ">bogus",
+            ">20270230"
+          ]
+        },
+        "write_line": "Check >bogus and >20270230 item",
+        "roundtrip": {
+          "text": "Check >bogus and >20270230 item",
+          "deadline": null,
+          "repeat": null,
+          "tags": [],
+          "in_today": false,
+          "maybe": false,
+          "unread": [
+            ">bogus",
+            ">20270230"
+          ]
+        }
+      }
+    ],
+    "read_due": [
+      {
+        "name": "due_today",
+        "today": "2026-12-21",
+        "input": "today",
+        "expected": {
+          "day": "2026-12-21",
+          "repeat": null,
+          "maybe": false,
+          "in_today": false,
+          "clear": false
+        }
+      },
+      {
+        "name": "due_maybe",
+        "today": "2026-12-21",
+        "input": "maybe",
+        "expected": {
+          "day": null,
+          "repeat": null,
+          "maybe": true,
+          "in_today": false,
+          "clear": false
+        }
+      },
+      {
+        "name": "due_clear",
+        "today": "2026-12-21",
+        "input": "clear",
+        "expected": {
+          "day": null,
+          "repeat": null,
+          "maybe": false,
+          "in_today": false,
+          "clear": true
+        }
+      },
+      {
+        "name": "due_fri_trailing_bang",
+        "today": "2026-12-21",
+        "input": "fri!",
+        "expected": {
+          "day": "2026-12-25",
+          "repeat": null,
+          "maybe": false,
+          "in_today": false,
+          "clear": false
+        }
+      },
+      {
+        "name": "due_offset_plus_3",
+        "today": "2026-12-21",
+        "input": "+3",
+        "expected": {
+          "day": "2026-12-24",
+          "repeat": null,
+          "maybe": false,
+          "in_today": false,
+          "clear": false
+        }
+      },
+      {
+        "name": "due_eom",
+        "today": "2026-12-21",
+        "input": "eom",
+        "expected": {
+          "day": "2026-12-31",
+          "repeat": null,
+          "maybe": false,
+          "in_today": false,
+          "clear": false
+        }
+      },
+      {
+        "name": "due_compact_iso",
+        "today": "2026-03-01",
+        "input": "20260315",
+        "expected": {
+          "day": "2026-03-15",
+          "repeat": null,
+          "maybe": false,
+          "in_today": false,
+          "clear": false
+        }
+      },
+      {
+        "name": "due_sat_every_week",
+        "today": "2026-12-21",
+        "input": "sat every week",
+        "expected": {
+          "day": "2026-12-26",
+          "repeat": {
+            "every": "week",
+            "weekday": 5
+          },
+          "maybe": false,
+          "in_today": false,
+          "clear": false
+        }
+      },
+      {
+        "name": "due_invalid",
+        "today": "2026-12-21",
+        "input": "not a date",
+        "expected": null
+      }
+    ],
+    "add_line": [
+      {
+        "name": "step_prefix",
+        "today": "2026-12-21",
+        "input": "- Check baggage allowance",
+        "kind": "step",
+        "description": "Check baggage allowance",
+        "step_text": "Check baggage allowance",
+        "step_done": false
+      },
+      {
+        "name": "step_extra_spaces",
+        "today": "2026-12-21",
+        "input": "-   Verify adapter plug",
+        "kind": "step",
+        "description": "Verify adapter plug",
+        "step_text": "Verify adapter plug",
+        "step_done": false
+      },
+      {
+        "name": "done_prefix_lower",
+        "today": "2026-12-21",
+        "input": "x Posted stand-up notes #work",
+        "kind": "done",
+        "description": "Posted stand-up notes",
+        "task": {
+          "text": "Posted stand-up notes",
+          "status": "done",
+          "in_today": false,
+          "deadline": null,
+          "repeat": null,
+          "tags": [
+            "work"
+          ],
+          "closed_on": "2026-12-21"
+        }
+      },
+      {
+        "name": "done_prefix_upper_strips_today",
+        "today": "2026-12-21",
+        "input": "X Shipped patch #42 >today >fri #ops",
+        "kind": "done",
+        "description": "Shipped patch #42",
+        "task": {
+          "text": "Shipped patch #42",
+          "status": "done",
+          "in_today": false,
+          "deadline": null,
+          "repeat": null,
+          "tags": [
+            "ops"
+          ],
+          "closed_on": "2026-12-21"
+        }
+      }
+    ]
+  },
+  "repeat_next": [
+    {
+      "name": "daily_normal",
+      "rule": {
+        "every": "day"
+      },
+      "after": "2026-12-21",
+      "expected": "2026-12-22",
+      "phrase": "every day",
+      "short_phrase": "every day"
+    },
+    {
+      "name": "daily_year_rollover",
+      "rule": {
+        "every": "day"
+      },
+      "after": "2026-12-31",
+      "expected": "2027-01-01",
+      "phrase": "every day",
+      "short_phrase": "every day"
+    },
+    {
+      "name": "daily_leap_feb28",
+      "rule": {
+        "every": "day"
+      },
+      "after": "2028-02-28",
+      "expected": "2028-02-29",
+      "phrase": "every day",
+      "short_phrase": "every day"
+    },
+    {
+      "name": "daily_nonleap_feb28",
+      "rule": {
+        "every": "day"
+      },
+      "after": "2027-02-28",
+      "expected": "2027-03-01",
+      "phrase": "every day",
+      "short_phrase": "every day"
+    },
+    {
+      "name": "every_3_days",
+      "rule": {
+        "every": "day",
+        "n": 3
+      },
+      "after": "2026-12-21",
+      "expected": "2026-12-24",
+      "phrase": "every 3 days",
+      "short_phrase": "every 3 days"
+    },
+    {
+      "name": "weekly_friday_from_monday",
+      "rule": {
+        "every": "week",
+        "weekday": 4
+      },
+      "after": "2026-12-21",
+      "expected": "2026-12-25",
+      "phrase": "every week on Friday",
+      "short_phrase": "every week"
+    },
+    {
+      "name": "weekly_monday_from_monday",
+      "rule": {
+        "every": "week",
+        "weekday": 0
+      },
+      "after": "2026-12-21",
+      "expected": "2026-12-28",
+      "phrase": "every week on Monday",
+      "short_phrase": "every week"
+    },
+    {
+      "name": "weekly_sunday_from_monday",
+      "rule": {
+        "every": "week",
+        "weekday": 6
+      },
+      "after": "2026-12-21",
+      "expected": "2026-12-27",
+      "phrase": "every week on Sunday",
+      "short_phrase": "every week"
+    },
+    {
+      "name": "weekly_saturday_from_sunday",
+      "rule": {
+        "every": "week",
+        "weekday": 5
+      },
+      "after": "2026-12-20",
+      "expected": "2026-12-26",
+      "phrase": "every week on Saturday",
+      "short_phrase": "every week"
+    },
+    {
+      "name": "every_2_weeks_on_weekday",
+      "rule": {
+        "every": "week",
+        "weekday": 4,
+        "n": 2
+      },
+      "after": "2026-12-18",
+      "expected": "2027-01-01",
+      "phrase": "every 2 weeks",
+      "short_phrase": "every 2 weeks"
+    },
+    {
+      "name": "every_2_weeks_off_weekday",
+      "rule": {
+        "every": "week",
+        "weekday": 4,
+        "n": 2
+      },
+      "after": "2026-12-21",
+      "expected": "2027-01-04",
+      "phrase": "every 2 weeks",
+      "short_phrase": "every 2 weeks"
+    },
+    {
+      "name": "monthly_15th_before_in_month",
+      "rule": {
+        "every": "month",
+        "day": 15
+      },
+      "after": "2026-12-10",
+      "expected": "2026-12-15",
+      "phrase": "every month on the 15th",
+      "short_phrase": "every month"
+    },
+    {
+      "name": "monthly_15th_on_day",
+      "rule": {
+        "every": "month",
+        "day": 15
+      },
+      "after": "2026-12-15",
+      "expected": "2027-01-15",
+      "phrase": "every month on the 15th",
+      "short_phrase": "every month"
+    },
+    {
+      "name": "monthly_1st_year_rollover",
+      "rule": {
+        "every": "month",
+        "day": 1
+      },
+      "after": "2026-12-21",
+      "expected": "2027-01-01",
+      "phrase": "every month on the 1st",
+      "short_phrase": "every month"
+    },
+    {
+      "name": "monthly_31st_jan_to_feb_nonleap",
+      "rule": {
+        "every": "month",
+        "day": 31
+      },
+      "after": "2027-01-31",
+      "expected": "2027-02-28",
+      "phrase": "every month on the 31st",
+      "short_phrase": "every month"
+    },
+    {
+      "name": "monthly_31st_jan_to_feb_leap",
+      "rule": {
+        "every": "month",
+        "day": 31
+      },
+      "after": "2028-01-31",
+      "expected": "2028-02-29",
+      "phrase": "every month on the 31st",
+      "short_phrase": "every month"
+    },
+    {
+      "name": "monthly_31st_feb_leap_to_mar",
+      "rule": {
+        "every": "month",
+        "day": 31
+      },
+      "after": "2028-02-29",
+      "expected": "2028-03-31",
+      "phrase": "every month on the 31st",
+      "short_phrase": "every month"
+    },
+    {
+      "name": "monthly_31st_mar_to_apr",
+      "rule": {
+        "every": "month",
+        "day": 31
+      },
+      "after": "2028-03-31",
+      "expected": "2028-04-30",
+      "phrase": "every month on the 31st",
+      "short_phrase": "every month"
+    },
+    {
+      "name": "monthly_31st_apr_to_may",
+      "rule": {
+        "every": "month",
+        "day": 31
+      },
+      "after": "2028-04-30",
+      "expected": "2028-05-31",
+      "phrase": "every month on the 31st",
+      "short_phrase": "every month"
+    },
+    {
+      "name": "every_2_months_jan31_to_mar31",
+      "rule": {
+        "every": "month",
+        "day": 31,
+        "n": 2
+      },
+      "after": "2027-01-31",
+      "expected": "2027-03-31",
+      "phrase": "every 2 months",
+      "short_phrase": "every 2 months"
+    },
+    {
+      "name": "every_3_months_jan31_to_apr30",
+      "rule": {
+        "every": "month",
+        "day": 31,
+        "n": 3
+      },
+      "after": "2027-01-31",
+      "expected": "2027-04-30",
+      "phrase": "every 3 months",
+      "short_phrase": "every 3 months"
+    },
+    {
+      "name": "yearly_before_date_same_year",
+      "rule": {
+        "every": "year",
+        "month": 3,
+        "day": 15
+      },
+      "after": "2026-02-01",
+      "expected": "2026-03-15",
+      "phrase": "every March on the 15th",
+      "short_phrase": "every year"
+    },
+    {
+      "name": "yearly_on_date_next_year",
+      "rule": {
+        "every": "year",
+        "month": 3,
+        "day": 15
+      },
+      "after": "2026-03-15",
+      "expected": "2027-03-15",
+      "phrase": "every March on the 15th",
+      "short_phrase": "every year"
+    },
+    {
+      "name": "yearly_feb29_leap_to_nonleap",
+      "rule": {
+        "every": "year",
+        "month": 2,
+        "day": 29
+      },
+      "after": "2028-02-29",
+      "expected": "2029-02-28",
+      "phrase": "every February on the 29th",
+      "short_phrase": "every year"
+    },
+    {
+      "name": "yearly_feb29_nonleap_to_leap",
+      "rule": {
+        "every": "year",
+        "month": 2,
+        "day": 29
+      },
+      "after": "2027-02-28",
+      "expected": "2028-02-29",
+      "phrase": "every February on the 29th",
+      "short_phrase": "every year"
+    },
+    {
+      "name": "yearly_feb29_century_nonleap",
+      "rule": {
+        "every": "year",
+        "month": 2,
+        "day": 29
+      },
+      "after": "2099-02-28",
+      "expected": "2100-02-28",
+      "phrase": "every February on the 29th",
+      "short_phrase": "every year"
+    },
+    {
+      "name": "every_2_years_feb29",
+      "rule": {
+        "every": "year",
+        "month": 2,
+        "day": 29,
+        "n": 2
+      },
+      "after": "2028-02-29",
+      "expected": "2030-02-28",
+      "phrase": "every 2 years",
+      "short_phrase": "every 2 years"
+    },
+    {
+      "name": "close_early_weekly",
+      "rule": {
+        "every": "week",
+        "weekday": 4
+      },
+      "after": "2026-12-25",
+      "expected": "2027-01-01",
+      "phrase": "every week on Friday",
+      "short_phrase": "every week",
+      "close_scenario": {
+        "today": "2026-12-21",
+        "deadline": "2026-12-25",
+        "effective_after": "2026-12-25"
+      }
+    },
+    {
+      "name": "close_late_daily_skips_missed",
+      "rule": {
+        "every": "day"
+      },
+      "after": "2026-12-21",
+      "expected": "2026-12-22",
+      "phrase": "every day",
+      "short_phrase": "every day",
+      "close_scenario": {
+        "today": "2026-12-21",
+        "deadline": "2026-11-06",
+        "effective_after": "2026-12-21"
+      }
+    },
+    {
+      "name": "close_late_monthly_15th",
+      "rule": {
+        "every": "month",
+        "day": 15
+      },
+      "after": "2026-12-21",
+      "expected": "2027-01-15",
+      "phrase": "every month on the 15th",
+      "short_phrase": "every month",
+      "close_scenario": {
+        "today": "2026-12-21",
+        "deadline": "2026-12-15",
+        "effective_after": "2026-12-21"
+      }
+    }
+  ],
+  "demo_snapshot": {
+    "today": "2026-12-21",
+    "settings": {
+      "full": 7,
+      "life": 7,
+      "soon": 7,
+      "palette": 1
+    },
+    "seen_days": [
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12",
+      "2026-12-13",
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-21"
+    ],
+    "places": {
+      "today": [
+        {
+          "id": "0a04bf64-c885-4020-94c3-48d69090a623",
+          "num": 22,
+          "text": "Write the Q1 plan for the mzqleaktext team"
+        },
+        {
+          "id": "6d6d4778-e321-44ae-af3a-75c806d5c356",
+          "num": 27,
+          "text": "Prepare the board pack"
+        },
+        {
+          "id": "2c809d6c-c0a1-422d-bf22-2a7835df1845",
+          "num": 32,
+          "text": "Water the balcony plants"
+        },
+        {
+          "id": "953c04bb-e2a8-4017-9382-d7c5a28115d7",
+          "num": 24,
+          "text": "Book the dentist"
+        },
+        {
+          "id": "17d788cd-db58-45d4-8732-ee18f88bc498",
+          "num": 25,
+          "text": "Send the signed lease back to the agency"
+        },
+        {
+          "id": "f633d5b0-82cb-49cd-97dd-1bf32e2ddf08",
+          "num": 26,
+          "text": "Read Imogen’s draft of the onboarding guide"
+        },
+        {
+          "id": "2301cd33-1e87-401e-a77d-09bf8169ce28",
+          "num": 28,
+          "text": "Cancel the gym trial before it bills"
+        },
+        {
+          "id": "38fb0b56-a8d9-49b0-a531-f533da071482",
+          "num": 33,
+          "text": "Fix the checkout test that fails one run in ten"
+        },
+        {
+          "id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+          "num": 77,
+          "text": "Audit the backup script"
+        },
+        {
+          "id": "4e454954-03db-4a00-844d-9e825e45b0c2",
+          "num": 78,
+          "text": "Reconcile the travel receipts"
+        }
+      ],
+      "done_today": [
+        {
+          "id": "25b7196d-6a32-467b-8576-e36d05e4ca73",
+          "num": 40,
+          "text": "Stretch for ten minutes"
+        },
+        {
+          "id": "4ae401f7-9eb0-4733-9137-69b93bf3439a",
+          "num": 42,
+          "text": "Take out the bins"
+        },
+        {
+          "id": "c06f5b96-af53-444c-8933-e887062dbb98",
+          "num": 44,
+          "text": "Send the weekly update"
+        },
+        {
+          "id": "3e26b4fc-c8f5-40b5-b983-149d88c9cc4e",
+          "num": 46,
+          "text": "Check the smoke alarm"
+        },
+        {
+          "id": "ed468aa4-b61b-492e-a450-ae58c1d4e545",
+          "num": 48,
+          "text": "Pay the electricity bill"
+        },
+        {
+          "id": "86e50d16-fd7f-40b1-9539-2d6037221522",
+          "num": 50,
+          "text": "Renew the travel card"
+        },
+        {
+          "id": "da369fd3-9316-4f01-bd58-d0e0a3026351",
+          "num": 52,
+          "text": "Book the boiler service"
+        },
+        {
+          "id": "ce82353d-01b9-4ee0-8702-d307ba5bd13b",
+          "num": 57,
+          "text": "Post the stand-up notes"
+        },
+        {
+          "id": "7bce0f46-d88c-48f1-b218-83e65d016026",
+          "num": 58,
+          "text": "Order printer ink"
+        }
+      ],
+      "maybe": [
+        {
+          "id": "b291f80d-9c3e-437d-b5b0-8b90b182cd6f",
+          "num": 23,
+          "text": "Prepare the slides for the design review"
+        },
+        {
+          "id": "4c042524-00a8-4e23-8b27-fd146049ff48",
+          "num": 34,
+          "text": "Call the bank about the card limit"
+        },
+        {
+          "id": "5b200437-e4cf-4704-8438-21bedf0f89db",
+          "num": 35,
+          "text": "Reply to the landlord about the boiler"
+        },
+        {
+          "id": "3f36e94c-407e-405e-927e-e1eee39d90f7",
+          "num": 41,
+          "text": "Stretch for ten minutes"
+        },
+        {
+          "id": "59e553c6-eb16-419d-8a4b-27103e62b2ad",
+          "num": 29,
+          "text": "Claim the conference tickets on expenses"
+        },
+        {
+          "id": "f8d933c0-bb5b-4980-95dd-49ec8a3ae119",
+          "num": 30,
+          "text": "Renew the car insurance"
+        },
+        {
+          "id": "68bb12ae-633a-4f7e-94fc-25aa9e0a88ca",
+          "num": 36,
+          "text": "One-to-one with Tobias: bring the hiring plan"
+        },
+        {
+          "id": "cdae984d-7b1c-40a8-9a7a-f9511721efff",
+          "num": 45,
+          "text": "Send the weekly update"
+        },
+        {
+          "id": "d8c83233-b1b8-4282-8a47-7a1ecfcc0aad",
+          "num": 43,
+          "text": "Take out the bins"
+        },
+        {
+          "id": "e95b2611-352b-49ef-a56f-4f8f5cdb7a01",
+          "num": 31,
+          "text": "Pay the quarterly tax estimate"
+        },
+        {
+          "id": "477e85e8-152c-498e-a29b-dae0d34a2f20",
+          "num": 49,
+          "text": "Pay the electricity bill"
+        },
+        {
+          "id": "851701cc-7d16-4354-983a-bd43a4c89fac",
+          "num": 37,
+          "text": "Book flights for the March offsite"
+        },
+        {
+          "id": "c9d32276-194c-4145-ac0d-547c871830c0",
+          "num": 38,
+          "text": "Get passport photos taken"
+        },
+        {
+          "id": "9e66a4b2-0660-4050-95b4-c2cc452d865e",
+          "num": 47,
+          "text": "Check the smoke alarm"
+        },
+        {
+          "id": "c1bcbeb1-667b-442b-ae52-0e9ffdb4b78a",
+          "num": 39,
+          "text": "Renew the domain name"
+        },
+        {
+          "id": "a9776a57-a380-4123-8559-235a1ae9bf9e",
+          "num": 53,
+          "text": "Book the boiler service"
+        },
+        {
+          "id": "31e58a7c-a9f0-4362-b83f-696b9c3a60dc",
+          "num": 51,
+          "text": "Renew the travel card"
+        },
+        {
+          "id": "0cad12ae-728f-413b-b13c-21bf0def3143",
+          "num": 1,
+          "text": "Plan the onboarding guide"
+        },
+        {
+          "id": "a4a88085-c537-4d1b-a6d0-826f04faa0e3",
+          "num": 2,
+          "text": "Book the car registration"
+        },
+        {
+          "id": "6482462f-aad8-422d-ae2f-ab9468f586ab",
+          "num": 3,
+          "text": "Send the birthday card"
+        },
+        {
+          "id": "2587b13a-93d4-4b3b-8091-fe094fa8b72a",
+          "num": 4,
+          "text": "Book the review slides"
+        },
+        {
+          "id": "12a438cd-cd50-4cb9-a126-99a8cefd4b24",
+          "num": 5,
+          "text": "Draft the vendor contract"
+        },
+        {
+          "id": "1a14e5fc-7fe4-40d7-bf43-cf5f46fca2d1",
+          "num": 6,
+          "text": "Update the vendor contract"
+        },
+        {
+          "id": "482db6d1-9fbd-4fde-b262-e26b8a917b9a",
+          "num": 7,
+          "text": "Update the car registration"
+        },
+        {
+          "id": "cf2caedf-2c6c-408d-a38f-180c13aaa769",
+          "num": 8,
+          "text": "Review the meeting room"
+        },
+        {
+          "id": "4610c998-89e4-4110-8d90-72bb34b86e23",
+          "num": 9,
+          "text": "Renew the vendor contract"
+        },
+        {
+          "id": "27b80941-11b0-43e4-9f39-da0dbc7a3d4f",
+          "num": 10,
+          "text": "Draft the vendor contract"
+        },
+        {
+          "id": "ab5e45ea-1c81-43c9-ae01-d9c8fc97da86",
+          "num": 11,
+          "text": "Update the gutters"
+        },
+        {
+          "id": "b4fcf9a0-dd2e-4f41-b998-9692d6abfe1c",
+          "num": 12,
+          "text": "Send the open ticket"
+        },
+        {
+          "id": "bfdb28ff-300e-456c-a019-1091105a360e",
+          "num": 13,
+          "text": "Review the open ticket"
+        },
+        {
+          "id": "2092e9a3-30ab-4535-9432-606fa6cd805d",
+          "num": 14,
+          "text": "Send the open ticket"
+        },
+        {
+          "id": "b9003d85-3562-4283-b3ee-c55dd0dbcb47",
+          "num": 15,
+          "text": "Draft the vendor contract"
+        },
+        {
+          "id": "edda6de2-c60b-4af4-aed0-3b2215d509e8",
+          "num": 16,
+          "text": "Call about the meeting room"
+        },
+        {
+          "id": "c60d1ff0-10b2-4ab9-b763-6647b964dfaa",
+          "num": 17,
+          "text": "Update the meeting room"
+        },
+        {
+          "id": "67dde9ae-ece7-4f16-ba7c-8c7f22993eb4",
+          "num": 18,
+          "text": "Fix the gutters"
+        },
+        {
+          "id": "c01786b8-032a-4fe1-ae16-9ebe9828ce4b",
+          "num": 19,
+          "text": "Read the [[onboarding guide]] and [the form](https://example.com/form)"
+        },
+        {
+          "id": "05bafd57-af68-4656-8cd3-8b91beacceba",
+          "num": 20,
+          "text": "Chase the missing invoice"
+        },
+        {
+          "id": "fa6c9b79-9d27-45da-8756-dff48bc3840e",
+          "num": 21,
+          "text": "Chase the missing invoice"
+        },
+        {
+          "id": "a7734d09-e0b7-457c-a838-92cc2f0fa13e",
+          "num": 54,
+          "text": "Sort the photo backlog"
+        },
+        {
+          "id": "8f598b9d-d2a0-428a-b6e5-88b207f8db37",
+          "num": 55,
+          "text": "Decide on the standing desk"
+        },
+        {
+          "id": "c0341ac2-e89e-42fb-93bd-32e4d47fcc83",
+          "num": 56,
+          "text": "Learn window functions well enough to stop looking them up"
+        },
+        {
+          "id": "50de13b5-eafa-4f73-a93f-934182693a8f",
+          "num": 79,
+          "text": "Review the draft handbook"
+        }
+      ]
+    },
+    "search_queries": {
+      "*": {
+        "today": [
+          {
+            "id": "0a04bf64-c885-4020-94c3-48d69090a623",
+            "num": 22,
+            "text": "Write the Q1 plan for the mzqleaktext team"
+          }
+        ],
+        "done_today": [],
+        "maybe": [
+          {
+            "id": "b291f80d-9c3e-437d-b5b0-8b90b182cd6f",
+            "num": 23,
+            "text": "Prepare the slides for the design review"
+          }
+        ],
+        "past": []
+      },
+      "#work": {
+        "today": [
+          {
+            "id": "0a04bf64-c885-4020-94c3-48d69090a623",
+            "num": 22,
+            "text": "Write the Q1 plan for the mzqleaktext team"
+          },
+          {
+            "id": "6d6d4778-e321-44ae-af3a-75c806d5c356",
+            "num": 27,
+            "text": "Prepare the board pack"
+          },
+          {
+            "id": "f633d5b0-82cb-49cd-97dd-1bf32e2ddf08",
+            "num": 26,
+            "text": "Read Imogen’s draft of the onboarding guide"
+          },
+          {
+            "id": "38fb0b56-a8d9-49b0-a531-f533da071482",
+            "num": 33,
+            "text": "Fix the checkout test that fails one run in ten"
+          },
+          {
+            "id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+            "num": 77,
+            "text": "Audit the backup script"
+          },
+          {
+            "id": "4e454954-03db-4a00-844d-9e825e45b0c2",
+            "num": 78,
+            "text": "Reconcile the travel receipts"
+          }
+        ],
+        "done_today": [
+          {
+            "id": "c06f5b96-af53-444c-8933-e887062dbb98",
+            "num": 44,
+            "text": "Send the weekly update"
+          },
+          {
+            "id": "ce82353d-01b9-4ee0-8702-d307ba5bd13b",
+            "num": 57,
+            "text": "Post the stand-up notes"
+          }
+        ],
+        "maybe": [
+          {
+            "id": "b291f80d-9c3e-437d-b5b0-8b90b182cd6f",
+            "num": 23,
+            "text": "Prepare the slides for the design review"
+          },
+          {
+            "id": "59e553c6-eb16-419d-8a4b-27103e62b2ad",
+            "num": 29,
+            "text": "Claim the conference tickets on expenses"
+          },
+          {
+            "id": "68bb12ae-633a-4f7e-94fc-25aa9e0a88ca",
+            "num": 36,
+            "text": "One-to-one with Tobias: bring the hiring plan"
+          },
+          {
+            "id": "cdae984d-7b1c-40a8-9a7a-f9511721efff",
+            "num": 45,
+            "text": "Send the weekly update"
+          },
+          {
+            "id": "851701cc-7d16-4354-983a-bd43a4c89fac",
+            "num": 37,
+            "text": "Book flights for the March offsite"
+          },
+          {
+            "id": "c1bcbeb1-667b-442b-ae52-0e9ffdb4b78a",
+            "num": 39,
+            "text": "Renew the domain name"
+          },
+          {
+            "id": "0cad12ae-728f-413b-b13c-21bf0def3143",
+            "num": 1,
+            "text": "Plan the onboarding guide"
+          },
+          {
+            "id": "2587b13a-93d4-4b3b-8091-fe094fa8b72a",
+            "num": 4,
+            "text": "Book the review slides"
+          },
+          {
+            "id": "12a438cd-cd50-4cb9-a126-99a8cefd4b24",
+            "num": 5,
+            "text": "Draft the vendor contract"
+          },
+          {
+            "id": "1a14e5fc-7fe4-40d7-bf43-cf5f46fca2d1",
+            "num": 6,
+            "text": "Update the vendor contract"
+          },
+          {
+            "id": "cf2caedf-2c6c-408d-a38f-180c13aaa769",
+            "num": 8,
+            "text": "Review the meeting room"
+          },
+          {
+            "id": "4610c998-89e4-4110-8d90-72bb34b86e23",
+            "num": 9,
+            "text": "Renew the vendor contract"
+          },
+          {
+            "id": "27b80941-11b0-43e4-9f39-da0dbc7a3d4f",
+            "num": 10,
+            "text": "Draft the vendor contract"
+          },
+          {
+            "id": "b4fcf9a0-dd2e-4f41-b998-9692d6abfe1c",
+            "num": 12,
+            "text": "Send the open ticket"
+          },
+          {
+            "id": "bfdb28ff-300e-456c-a019-1091105a360e",
+            "num": 13,
+            "text": "Review the open ticket"
+          },
+          {
+            "id": "2092e9a3-30ab-4535-9432-606fa6cd805d",
+            "num": 14,
+            "text": "Send the open ticket"
+          },
+          {
+            "id": "b9003d85-3562-4283-b3ee-c55dd0dbcb47",
+            "num": 15,
+            "text": "Draft the vendor contract"
+          },
+          {
+            "id": "edda6de2-c60b-4af4-aed0-3b2215d509e8",
+            "num": 16,
+            "text": "Call about the meeting room"
+          },
+          {
+            "id": "c60d1ff0-10b2-4ab9-b763-6647b964dfaa",
+            "num": 17,
+            "text": "Update the meeting room"
+          },
+          {
+            "id": "c01786b8-032a-4fe1-ae16-9ebe9828ce4b",
+            "num": 19,
+            "text": "Read the [[onboarding guide]] and [the form](https://example.com/form)"
+          },
+          {
+            "id": "05bafd57-af68-4656-8cd3-8b91beacceba",
+            "num": 20,
+            "text": "Chase the missing invoice"
+          },
+          {
+            "id": "fa6c9b79-9d27-45da-8756-dff48bc3840e",
+            "num": 21,
+            "text": "Chase the missing invoice"
+          },
+          {
+            "id": "c0341ac2-e89e-42fb-93bd-32e4d47fcc83",
+            "num": 56,
+            "text": "Learn window functions well enough to stop looking them up"
+          },
+          {
+            "id": "50de13b5-eafa-4f73-a93f-934182693a8f",
+            "num": 79,
+            "text": "Review the draft handbook"
+          }
+        ],
+        "past": [
+          {
+            "id": "6401b2ec-fc88-4738-8fb3-21c8d55b4f11",
+            "num": 62,
+            "text": "Send the November invoice"
+          },
+          {
+            "id": "76cddffa-6cb6-4721-9219-c5ddcd629cbc",
+            "num": 60,
+            "text": "Ship the copy for the pricing page"
+          },
+          {
+            "id": "f2d7833a-91cb-4aeb-a14b-2198e75bfa79",
+            "num": 66,
+            "text": "Answer the security questionnaire"
+          },
+          {
+            "id": "0dae451e-2156-4a95-9deb-d7846117171b",
+            "num": 64,
+            "text": "Merge the logging clean-up"
+          },
+          {
+            "id": "f9088dc1-ce88-4b0c-b955-b22069e36fa5",
+            "num": 67,
+            "text": "Debrief on the designer interview"
+          },
+          {
+            "id": "ed594265-2c06-436e-a398-eea3250a2c83",
+            "num": 71,
+            "text": "Rotate the API keys"
+          },
+          {
+            "id": "e333ec0b-a936-4f5a-8be7-f6b6e305da61",
+            "num": 69,
+            "text": "Close out the December budget"
+          },
+          {
+            "id": "7152cd53-e50e-458e-8631-065c091d12d4",
+            "num": 73,
+            "text": "Plan the week"
+          },
+          {
+            "id": "16aa38bc-a034-4d71-a867-771692f55018",
+            "num": 75,
+            "text": "Archive last year’s projects"
+          }
+        ]
+      },
+      "#money": {
+        "today": [
+          {
+            "id": "2301cd33-1e87-401e-a77d-09bf8169ce28",
+            "num": 28,
+            "text": "Cancel the gym trial before it bills"
+          },
+          {
+            "id": "4e454954-03db-4a00-844d-9e825e45b0c2",
+            "num": 78,
+            "text": "Reconcile the travel receipts"
+          }
+        ],
+        "done_today": [
+          {
+            "id": "ed468aa4-b61b-492e-a450-ae58c1d4e545",
+            "num": 48,
+            "text": "Pay the electricity bill"
+          }
+        ],
+        "maybe": [
+          {
+            "id": "59e553c6-eb16-419d-8a4b-27103e62b2ad",
+            "num": 29,
+            "text": "Claim the conference tickets on expenses"
+          },
+          {
+            "id": "f8d933c0-bb5b-4980-95dd-49ec8a3ae119",
+            "num": 30,
+            "text": "Renew the car insurance"
+          },
+          {
+            "id": "e95b2611-352b-49ef-a56f-4f8f5cdb7a01",
+            "num": 31,
+            "text": "Pay the quarterly tax estimate"
+          },
+          {
+            "id": "477e85e8-152c-498e-a29b-dae0d34a2f20",
+            "num": 49,
+            "text": "Pay the electricity bill"
+          }
+        ],
+        "past": [
+          {
+            "id": "e333ec0b-a936-4f5a-8be7-f6b6e305da61",
+            "num": 69,
+            "text": "Close out the December budget"
+          }
+        ]
+      },
+      "invoice": {
+        "today": [],
+        "done_today": [],
+        "maybe": [
+          {
+            "id": "05bafd57-af68-4656-8cd3-8b91beacceba",
+            "num": 20,
+            "text": "Chase the missing invoice"
+          },
+          {
+            "id": "fa6c9b79-9d27-45da-8756-dff48bc3840e",
+            "num": 21,
+            "text": "Chase the missing invoice"
+          }
+        ],
+        "past": [
+          {
+            "id": "6401b2ec-fc88-4738-8fb3-21c8d55b4f11",
+            "num": 62,
+            "text": "Send the November invoice"
+          }
+        ]
+      }
+    },
+    "bubbled_up": [
+      {
+        "title": "Deadlines",
+        "items": [
+          {
+            "task_id": "6d6d4778-e321-44ae-af3a-75c806d5c356",
+            "num": 27,
+            "text": "Prepare the board pack",
+            "says": "passed 1 day ago"
+          },
+          {
+            "task_id": "2c809d6c-c0a1-422d-bf22-2a7835df1845",
+            "num": 32,
+            "text": "Water the balcony plants",
+            "says": "today"
+          },
+          {
+            "task_id": "4c042524-00a8-4e23-8b27-fd146049ff48",
+            "num": 34,
+            "text": "Call the bank about the card limit",
+            "says": "in 1 day"
+          },
+          {
+            "task_id": "5b200437-e4cf-4704-8438-21bedf0f89db",
+            "num": 35,
+            "text": "Reply to the landlord about the boiler",
+            "says": "in 1 day"
+          },
+          {
+            "task_id": "3f36e94c-407e-405e-927e-e1eee39d90f7",
+            "num": 41,
+            "text": "Stretch for ten minutes",
+            "says": "in 1 day"
+          },
+          {
+            "task_id": "b291f80d-9c3e-437d-b5b0-8b90b182cd6f",
+            "num": 23,
+            "text": "Prepare the slides for the design review",
+            "says": "in 2 days"
+          },
+          {
+            "task_id": "2301cd33-1e87-401e-a77d-09bf8169ce28",
+            "num": 28,
+            "text": "Cancel the gym trial before it bills",
+            "says": "in 2 days"
+          },
+          {
+            "task_id": "59e553c6-eb16-419d-8a4b-27103e62b2ad",
+            "num": 29,
+            "text": "Claim the conference tickets on expenses",
+            "says": "in 3 days"
+          },
+          {
+            "task_id": "f8d933c0-bb5b-4980-95dd-49ec8a3ae119",
+            "num": 30,
+            "text": "Renew the car insurance",
+            "says": "in 3 days"
+          },
+          {
+            "task_id": "68bb12ae-633a-4f7e-94fc-25aa9e0a88ca",
+            "num": 36,
+            "text": "One-to-one with Tobias: bring the hiring plan",
+            "says": "in 4 days"
+          },
+          {
+            "task_id": "cdae984d-7b1c-40a8-9a7a-f9511721efff",
+            "num": 45,
+            "text": "Send the weekly update",
+            "says": "in 4 days"
+          },
+          {
+            "task_id": "d8c83233-b1b8-4282-8a47-7a1ecfcc0aad",
+            "num": 43,
+            "text": "Take out the bins",
+            "says": "in 6 days"
+          },
+          {
+            "task_id": "e95b2611-352b-49ef-a56f-4f8f5cdb7a01",
+            "num": 31,
+            "text": "Pay the quarterly tax estimate",
+            "says": "in 7 days"
+          }
+        ]
+      },
+      {
+        "title": "Leaving for maybe",
+        "items": [
+          {
+            "task_id": "953c04bb-e2a8-4017-9382-d7c5a28115d7",
+            "num": 24,
+            "text": "Book the dentist",
+            "says": "tomorrow"
+          },
+          {
+            "task_id": "17d788cd-db58-45d4-8732-ee18f88bc498",
+            "num": 25,
+            "text": "Send the signed lease back to the agency",
+            "says": "in 2 days"
+          }
+        ]
+      },
+      {
+        "title": "Went to maybe by itself",
+        "items": [
+          {
+            "task_id": "a7734d09-e0b7-457c-a838-92cc2f0fa13e",
+            "num": 54,
+            "text": "Sort the photo backlog",
+            "says": "today"
+          },
+          {
+            "task_id": "50de13b5-eafa-4f73-a93f-934182693a8f",
+            "num": 79,
+            "text": "Review the draft handbook",
+            "says": "today"
+          }
+        ]
+      },
+      {
+        "title": "Came up today",
+        "items": [
+          {
+            "task_id": "2c809d6c-c0a1-422d-bf22-2a7835df1845",
+            "num": 32,
+            "text": "Water the balcony plants",
+            "says": "every week"
+          }
+        ]
+      }
+    ],
+    "calendar": {
+      "span": 0,
+      "week_starts": 6,
+      "weekday_letters": [
+        "S",
+        "S",
+        "M",
+        "T",
+        "W",
+        "T",
+        "F"
+      ],
+      "prev_week": {
+        "title": "Last week",
+        "range_text": "12 to 18 Dec",
+        "is_current": false,
+        "days": [
+          {
+            "iso": "2026-12-12",
+            "number": 12,
+            "open_count": 0,
+            "done_count": 0,
+            "hard_count": 0,
+            "level": 0,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Saturday 12 December: nothing"
+          },
+          {
+            "iso": "2026-12-13",
+            "number": 13,
+            "open_count": 0,
+            "done_count": 0,
+            "hard_count": 0,
+            "level": 0,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Sunday 13 December: nothing"
+          },
+          {
+            "iso": "2026-12-14",
+            "number": 14,
+            "open_count": 0,
+            "done_count": 2,
+            "hard_count": 0,
+            "level": 1,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Monday 14 December: 2 done"
+          },
+          {
+            "iso": "2026-12-15",
+            "number": 15,
+            "open_count": 0,
+            "done_count": 1,
+            "hard_count": 0,
+            "level": 1,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Tuesday 15 December: 1 done"
+          },
+          {
+            "iso": "2026-12-16",
+            "number": 16,
+            "open_count": 0,
+            "done_count": 0,
+            "hard_count": 0,
+            "level": 0,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Wednesday 16 December: nothing"
+          },
+          {
+            "iso": "2026-12-17",
+            "number": 17,
+            "open_count": 0,
+            "done_count": 3,
+            "hard_count": 0,
+            "level": 2,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Thursday 17 December: 3 done"
+          },
+          {
+            "iso": "2026-12-18",
+            "number": 18,
+            "open_count": 0,
+            "done_count": 2,
+            "hard_count": 0,
+            "level": 1,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Friday 18 December: 2 done"
+          }
+        ]
+      },
+      "tall_week": {
+        "title": "This week",
+        "range_text": "19 to 25 Dec",
+        "is_current": true,
+        "days": [
+          {
+            "iso": "2026-12-19",
+            "number": 19,
+            "open_count": 0,
+            "done_count": 3,
+            "hard_count": 0,
+            "level": 2,
+            "rest_grow": 15,
+            "is_today": false,
+            "picked": false,
+            "label": "Saturday 19 December: 3 done"
+          },
+          {
+            "iso": "2026-12-20",
+            "number": 20,
+            "open_count": 0,
+            "done_count": 4,
+            "hard_count": 1,
+            "level": 2,
+            "rest_grow": 14,
+            "is_today": false,
+            "picked": false,
+            "label": "Sunday 20 December: 4 done, deadline"
+          },
+          {
+            "iso": "2026-12-21",
+            "number": 21,
+            "open_count": 9,
+            "done_count": 9,
+            "hard_count": 1,
+            "level": 3,
+            "rest_grow": 0,
+            "is_today": true,
+            "picked": false,
+            "label": "Monday 21 December: 9 done, 9 open, deadline"
+          },
+          {
+            "iso": "2026-12-22",
+            "number": 22,
+            "open_count": 3,
+            "done_count": 0,
+            "hard_count": 3,
+            "level": 2,
+            "rest_grow": 15,
+            "is_today": false,
+            "picked": false,
+            "label": "Tuesday 22 December: 3 open, 3 deadlines"
+          },
+          {
+            "iso": "2026-12-23",
+            "number": 23,
+            "open_count": 2,
+            "done_count": 0,
+            "hard_count": 2,
+            "level": 1,
+            "rest_grow": 16,
+            "is_today": false,
+            "picked": false,
+            "label": "Wednesday 23 December: 2 open, 2 deadlines"
+          },
+          {
+            "iso": "2026-12-24",
+            "number": 24,
+            "open_count": 2,
+            "done_count": 0,
+            "hard_count": 2,
+            "level": 1,
+            "rest_grow": 16,
+            "is_today": false,
+            "picked": false,
+            "label": "Thursday 24 December: 2 open, 2 deadlines"
+          },
+          {
+            "iso": "2026-12-25",
+            "number": 25,
+            "open_count": 2,
+            "done_count": 0,
+            "hard_count": 2,
+            "level": 1,
+            "rest_grow": 16,
+            "is_today": false,
+            "picked": false,
+            "label": "Friday 25 December: 2 open, 2 deadlines"
+          }
+        ]
+      },
+      "next_week": {
+        "title": "Next week",
+        "range_text": "26 Dec to 1 Jan",
+        "is_current": false,
+        "days": [
+          {
+            "iso": "2026-12-26",
+            "number": 26,
+            "open_count": 0,
+            "done_count": 0,
+            "hard_count": 0,
+            "level": 0,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Saturday 26 December: nothing"
+          },
+          {
+            "iso": "2026-12-27",
+            "number": 27,
+            "open_count": 1,
+            "done_count": 0,
+            "hard_count": 1,
+            "level": 1,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Sunday 27 December: 1 open, deadline"
+          },
+          {
+            "iso": "2026-12-28",
+            "number": 28,
+            "open_count": 1,
+            "done_count": 0,
+            "hard_count": 1,
+            "level": 1,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Monday 28 December: 1 open, deadline"
+          },
+          {
+            "iso": "2026-12-29",
+            "number": 29,
+            "open_count": 0,
+            "done_count": 0,
+            "hard_count": 0,
+            "level": 0,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Tuesday 29 December: nothing"
+          },
+          {
+            "iso": "2026-12-30",
+            "number": 30,
+            "open_count": 0,
+            "done_count": 0,
+            "hard_count": 0,
+            "level": 0,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Wednesday 30 December: nothing"
+          },
+          {
+            "iso": "2026-12-31",
+            "number": 31,
+            "open_count": 0,
+            "done_count": 0,
+            "hard_count": 0,
+            "level": 0,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Thursday 31 December: nothing"
+          },
+          {
+            "iso": "2027-01-01",
+            "number": 1,
+            "open_count": 1,
+            "done_count": 0,
+            "hard_count": 1,
+            "level": 1,
+            "rest_grow": 0,
+            "is_today": false,
+            "picked": false,
+            "label": "Friday 1 January: 1 open, deadline"
+          }
+        ]
+      }
+    },
+    "key_tasks": [
+      {
+        "role": "golden_today_with_steps",
+        "task_id": "0a04bf64-c885-4020-94c3-48d69090a623",
+        "num": 22,
+        "text": "Write the Q1 plan for the mzqleaktext team",
+        "status": "open",
+        "place": "today",
+        "is_up": true,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Write the Q1 plan for the mzqleaktext team >today #work",
+        "remarks": []
+      },
+      {
+        "role": "golden_maybe_with_deadline",
+        "task_id": "b291f80d-9c3e-437d-b5b0-8b90b182cd6f",
+        "num": 23,
+        "text": "Prepare the slides for the design review",
+        "status": "open",
+        "place": "maybe",
+        "is_up": false,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": 2,
+        "line_text": "Prepare the slides for the design review >23 dec #work",
+        "remarks": [
+          {
+            "kind": "hard soon",
+            "text": "deadline in 2 days"
+          }
+        ]
+      },
+      {
+        "role": "overdue_deadline",
+        "task_id": "6d6d4778-e321-44ae-af3a-75c806d5c356",
+        "num": 27,
+        "text": "Prepare the board pack",
+        "status": "open",
+        "place": "today",
+        "is_up": true,
+        "has_arrived_deadline": true,
+        "age": 0,
+        "pressure": 101,
+        "moved": 0,
+        "deadline_in": -1,
+        "line_text": "Prepare the board pack >20 dec 2026 #work",
+        "remarks": [
+          {
+            "kind": "hard soon",
+            "text": "deadline passed 1 day ago"
+          }
+        ]
+      },
+      {
+        "role": "near_deadline_in_today",
+        "task_id": "2301cd33-1e87-401e-a77d-09bf8169ce28",
+        "num": 28,
+        "text": "Cancel the gym trial before it bills",
+        "status": "open",
+        "place": "today",
+        "is_up": true,
+        "has_arrived_deadline": false,
+        "age": 2,
+        "pressure": 2,
+        "moved": 0,
+        "deadline_in": 2,
+        "line_text": "Cancel the gym trial before it bills >today >23 dec #personal #money",
+        "remarks": [
+          {
+            "kind": "aged",
+            "text": "passed over 2 of 7 days"
+          },
+          {
+            "kind": "hard soon",
+            "text": "deadline in 2 days"
+          }
+        ]
+      },
+      {
+        "role": "came_up_today_repeating",
+        "task_id": "2c809d6c-c0a1-422d-bf22-2a7835df1845",
+        "num": 32,
+        "text": "Water the balcony plants",
+        "status": "open",
+        "place": "today",
+        "is_up": true,
+        "has_arrived_deadline": true,
+        "age": 0,
+        "pressure": 100,
+        "moved": 0,
+        "deadline_in": 0,
+        "line_text": "Water the balcony plants >21 dec every week #personal",
+        "remarks": [
+          {
+            "kind": "came",
+            "text": "came up today"
+          },
+          {
+            "kind": "repeat",
+            "text": "every week"
+          },
+          {
+            "kind": "hard soon",
+            "text": "deadline today"
+          }
+        ]
+      },
+      {
+        "role": "aged_6_leaving_tomorrow",
+        "task_id": "953c04bb-e2a8-4017-9382-d7c5a28115d7",
+        "num": 24,
+        "text": "Book the dentist",
+        "status": "open",
+        "place": "today",
+        "is_up": true,
+        "has_arrived_deadline": false,
+        "age": 6,
+        "pressure": 6,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Book the dentist >today #personal",
+        "remarks": [
+          {
+            "kind": "aged",
+            "text": "passed over 6 of 7 days"
+          },
+          {
+            "kind": "leaving",
+            "text": "leaves for maybe tomorrow"
+          }
+        ]
+      },
+      {
+        "role": "aged_5_leaving_in_2_days",
+        "task_id": "17d788cd-db58-45d4-8732-ee18f88bc498",
+        "num": 25,
+        "text": "Send the signed lease back to the agency",
+        "status": "open",
+        "place": "today",
+        "is_up": true,
+        "has_arrived_deadline": false,
+        "age": 5,
+        "pressure": 5,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Send the signed lease back to the agency >today #personal",
+        "remarks": [
+          {
+            "kind": "aged",
+            "text": "passed over 5 of 7 days"
+          },
+          {
+            "kind": "leaving",
+            "text": "leaves for maybe in 2 days"
+          }
+        ]
+      },
+      {
+        "role": "aged_3_in_today",
+        "task_id": "f633d5b0-82cb-49cd-97dd-1bf32e2ddf08",
+        "num": 26,
+        "text": "Read Imogen’s draft of the onboarding guide",
+        "status": "open",
+        "place": "today",
+        "is_up": true,
+        "has_arrived_deadline": false,
+        "age": 3,
+        "pressure": 3,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Read Imogen’s draft of the onboarding guide >today #work",
+        "remarks": [
+          {
+            "kind": "aged",
+            "text": "passed over 3 of 7 days"
+          }
+        ]
+      },
+      {
+        "role": "future_deadline_in_maybe",
+        "task_id": "4c042524-00a8-4e23-8b27-fd146049ff48",
+        "num": 34,
+        "text": "Call the bank about the card limit",
+        "status": "open",
+        "place": "maybe",
+        "is_up": false,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": 1,
+        "line_text": "Call the bank about the card limit >22 dec #personal",
+        "remarks": [
+          {
+            "kind": "hard soon",
+            "text": "deadline in 1 day"
+          }
+        ]
+      },
+      {
+        "role": "far_future_deadline_in_maybe",
+        "task_id": "851701cc-7d16-4354-983a-bd43a4c89fac",
+        "num": 37,
+        "text": "Book flights for the March offsite",
+        "status": "open",
+        "place": "maybe",
+        "is_up": false,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": 12,
+        "line_text": "Book flights for the March offsite >2 jan #work",
+        "remarks": [
+          {
+            "kind": "hard",
+            "text": "deadline Sat 2 Jan"
+          }
+        ]
+      },
+      {
+        "role": "far_future_repeating_in_maybe",
+        "task_id": "a9776a57-a380-4123-8559-235a1ae9bf9e",
+        "num": 53,
+        "text": "Book the boiler service",
+        "status": "open",
+        "place": "maybe",
+        "is_up": false,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": 89,
+        "line_text": "Book the boiler service >20 mar every year #personal",
+        "remarks": [
+          {
+            "kind": "repeat",
+            "text": "every year"
+          },
+          {
+            "kind": "hard",
+            "text": "deadline Sat 20 Mar"
+          }
+        ]
+      },
+      {
+        "role": "drifted_today_manual_left_on",
+        "task_id": "a7734d09-e0b7-457c-a838-92cc2f0fa13e",
+        "num": 54,
+        "text": "Sort the photo backlog",
+        "status": "open",
+        "place": "maybe",
+        "is_up": false,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Sort the photo backlog #personal #mzqleaktag",
+        "remarks": [
+          {
+            "kind": "why",
+            "text": "left for maybe today"
+          }
+        ]
+      },
+      {
+        "role": "drifted_9_days_ago",
+        "task_id": "8f598b9d-d2a0-428a-b6e5-88b207f8db37",
+        "num": 55,
+        "text": "Decide on the standing desk",
+        "status": "open",
+        "place": "maybe",
+        "is_up": false,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Decide on the standing desk #personal",
+        "remarks": [
+          {
+            "kind": "why",
+            "text": "left for maybe on Sat 12 Dec"
+          }
+        ]
+      },
+      {
+        "role": "auto_drifted_today",
+        "task_id": "50de13b5-eafa-4f73-a93f-934182693a8f",
+        "num": 79,
+        "text": "Review the draft handbook",
+        "status": "open",
+        "place": "maybe",
+        "is_up": false,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Review the draft handbook #work",
+        "remarks": [
+          {
+            "kind": "why",
+            "text": "left for maybe today"
+          }
+        ]
+      },
+      {
+        "role": "moved_4_times",
+        "task_id": "4e454954-03db-4a00-844d-9e825e45b0c2",
+        "num": 78,
+        "text": "Reconcile the travel receipts",
+        "status": "open",
+        "place": "today",
+        "is_up": true,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 4,
+        "deadline_in": null,
+        "line_text": "Reconcile the travel receipts >today #work #money",
+        "remarks": [
+          {
+            "kind": "moved",
+            "text": "moved 4×"
+          }
+        ]
+      },
+      {
+        "role": "edited_steps_and_tags",
+        "task_id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+        "num": 77,
+        "text": "Audit the backup script",
+        "status": "open",
+        "place": "today",
+        "is_up": true,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Audit the backup script >today #work #infra",
+        "remarks": []
+      },
+      {
+        "role": "undated_maybe",
+        "task_id": "c0341ac2-e89e-42fb-93bd-32e4d47fcc83",
+        "num": 56,
+        "text": "Learn window functions well enough to stop looking them up",
+        "status": "open",
+        "place": "maybe",
+        "is_up": false,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Learn window functions well enough to stop looking them up #work",
+        "remarks": []
+      },
+      {
+        "role": "done_today",
+        "task_id": "ce82353d-01b9-4ee0-8702-d307ba5bd13b",
+        "num": 57,
+        "text": "Post the stand-up notes",
+        "status": "done",
+        "place": "done",
+        "is_up": false,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Post the stand-up notes #work",
+        "remarks": []
+      },
+      {
+        "role": "done_earlier",
+        "task_id": "76cddffa-6cb6-4721-9219-c5ddcd629cbc",
+        "num": 60,
+        "text": "Ship the copy for the pricing page",
+        "status": "done",
+        "place": "done",
+        "is_up": false,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Ship the copy for the pricing page #work",
+        "remarks": [
+          {
+            "kind": "when",
+            "text": "done yesterday"
+          }
+        ]
+      },
+      {
+        "role": "dropped_today",
+        "task_id": "4284cf65-f091-45da-8c82-af4c09b99d00",
+        "num": 59,
+        "text": "Alphabetise the spice rack",
+        "status": "dropped",
+        "place": "dropped",
+        "is_up": false,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Alphabetise the spice rack #personal",
+        "remarks": []
+      },
+      {
+        "role": "void_undone_create",
+        "task_id": "9b64a539-1940-45bc-9856-96b34e903f84",
+        "num": 80,
+        "text": "Temporary scratch item",
+        "status": "void",
+        "place": "void",
+        "is_up": false,
+        "has_arrived_deadline": false,
+        "age": 0,
+        "pressure": 0,
+        "moved": 0,
+        "deadline_in": null,
+        "line_text": "Temporary scratch item #personal",
+        "remarks": []
+      }
+    ]
+  }
+}

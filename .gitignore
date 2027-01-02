@@ -1,27 +1,26 @@
-# Data never belongs in this repository (see AGENTS.md). These patterns are a
-# second fence: the first is that mono refuses a data home inside a work tree.
+# Dependencies & build output
+node_modules/
+dist/
+.wrangler/
+
+# Personal Cloudflare deployment config & local secrets
+wrangler.jsonc
+.dev.vars
+
+# Private local data, exports, backups, and logs (AGENTS.md: The one rule)
 *.db
-*.db-journal
 *.db-wal
 *.db-shm
-*.sqlite
-*.sqlite3
 backups/
 exports/
-*-export*.json
 detail.log*
 errors.log*
-config.toml
 
-# What the development tool keeps in a checkout: the comments made on the pages.
-scratch/
+# OS
+.DS_Store
 
-# Python
-__pycache__/
-*.py[cod]
-.venv*/
-.pytest_cache/
-.ruff_cache/
-dist/
-build/
-*.egg-info/
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.cloudflare/

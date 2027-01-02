@@ -4,7 +4,7 @@
 
 ## Checked
 
-- [ ] `uv run mono dev check` passes
-- [ ] Tried UI changes in a browser / ran browser tests as relevant
-- [ ] No private data in code, tests, docs, or commit messages
+- [ ] `npm run typecheck && npm test && npm run build` passes
+- [ ] Tried PWA / Worker / Service Worker changes on Mac Safari (Add to Dock) and iPhone Safari (Add to Home Screen) as relevant
+- [ ] No private data (and no `wrangler.jsonc` / `.dev.vars` secrets) in code, tests, docs, or commit messages
 - [ ] Updated `docs/decisions.md` if a decision changed
