@@ -1,0 +1,4117 @@
+{
+  "format": "mono-tasks",
+  "version": 1,
+  "exported": "2026-12-21T09:05:00+00:00",
+  "tasks": [
+    {
+      "id": "0cad12ae-728f-413b-b13c-21bf0def3143",
+      "num": 1,
+      "text": "Plan the onboarding guide",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-01",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "a4a88085-c537-4d1b-a6d0-826f04faa0e3",
+      "num": 2,
+      "text": "Book the car registration",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-10-07",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "6482462f-aad8-422d-ae2f-ab9468f586ab",
+      "num": 3,
+      "text": "Send the birthday card",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-10-22",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "2587b13a-93d4-4b3b-8091-fe094fa8b72a",
+      "num": 4,
+      "text": "Book the review slides",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-10-08",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "12a438cd-cd50-4cb9-a126-99a8cefd4b24",
+      "num": 5,
+      "text": "Draft the vendor contract",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-10-15",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "1a14e5fc-7fe4-40d7-bf43-cf5f46fca2d1",
+      "num": 6,
+      "text": "Update the vendor contract",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-10-13",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "482db6d1-9fbd-4fde-b262-e26b8a917b9a",
+      "num": 7,
+      "text": "Update the car registration",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-11-10",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "cf2caedf-2c6c-408d-a38f-180c13aaa769",
+      "num": 8,
+      "text": "Review the meeting room",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-06",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "4610c998-89e4-4110-8d90-72bb34b86e23",
+      "num": 9,
+      "text": "Renew the vendor contract",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-10-01",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "27b80941-11b0-43e4-9f39-da0dbc7a3d4f",
+      "num": 10,
+      "text": "Draft the vendor contract",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-11-12",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "ab5e45ea-1c81-43c9-ae01-d9c8fc97da86",
+      "num": 11,
+      "text": "Update the gutters",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-06",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "b4fcf9a0-dd2e-4f41-b998-9692d6abfe1c",
+      "num": 12,
+      "text": "Send the open ticket",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-10-07",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "bfdb28ff-300e-456c-a019-1091105a360e",
+      "num": 13,
+      "text": "Review the open ticket",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-11-10",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "2092e9a3-30ab-4535-9432-606fa6cd805d",
+      "num": 14,
+      "text": "Send the open ticket",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-11-02",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "b9003d85-3562-4283-b3ee-c55dd0dbcb47",
+      "num": 15,
+      "text": "Draft the vendor contract",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-09-29",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "edda6de2-c60b-4af4-aed0-3b2215d509e8",
+      "num": 16,
+      "text": "Call about the meeting room",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-11-02",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "c60d1ff0-10b2-4ab9-b763-6647b964dfaa",
+      "num": 17,
+      "text": "Update the meeting room",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-10-28",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "67dde9ae-ece7-4f16-ba7c-8c7f22993eb4",
+      "num": 18,
+      "text": "Fix the gutters",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-11-15",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "c01786b8-032a-4fe1-ae16-9ebe9828ce4b",
+      "num": 19,
+      "text": "Read the [[onboarding guide]] and [the form](https://example.com/form)",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-11",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "05bafd57-af68-4656-8cd3-8b91beacceba",
+      "num": 20,
+      "text": "Chase the missing invoice",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-11",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "fa6c9b79-9d27-45da-8756-dff48bc3840e",
+      "num": 21,
+      "text": "Chase the missing invoice",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-11",
+      "left_on": null,
+      "source": "import",
+      "closed_on": null
+    },
+    {
+      "id": "0a04bf64-c885-4020-94c3-48d69090a623",
+      "num": 22,
+      "text": "Write the Q1 plan for the mzqleaktext team",
+      "status": "open",
+      "in_today": true,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [
+        {
+          "done": true,
+          "id": "686fcc6bd2",
+          "text": "Pull last quarter’s numbers"
+        },
+        {
+          "done": true,
+          "id": "5f41854293",
+          "text": "List what slipped (mzqleakstep)"
+        },
+        {
+          "done": false,
+          "id": "ce7ced2feb",
+          "text": "Draft the three bets"
+        },
+        {
+          "done": false,
+          "id": "76eb6438d8",
+          "text": "Cost each bet in weeks"
+        },
+        {
+          "done": false,
+          "id": "7dd04fe197",
+          "text": "Send it to Odile for a read"
+        }
+      ],
+      "golden": true,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "b291f80d-9c3e-437d-b5b0-8b90b182cd6f",
+      "num": 23,
+      "text": "Prepare the slides for the design review",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2026-12-23",
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [
+        {
+          "done": true,
+          "id": "4390165361",
+          "text": "Outline"
+        },
+        {
+          "done": false,
+          "id": "02acbb9f6a",
+          "text": "Screenshots of the new flow"
+        },
+        {
+          "done": false,
+          "id": "a31e502ad0",
+          "text": "A dry run with Tobias"
+        }
+      ],
+      "golden": true,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "953c04bb-e2a8-4017-9382-d7c5a28115d7",
+      "num": 24,
+      "text": "Book the dentist",
+      "status": "open",
+      "in_today": true,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-15",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "17d788cd-db58-45d4-8732-ee18f88bc498",
+      "num": 25,
+      "text": "Send the signed lease back to the agency",
+      "status": "open",
+      "in_today": true,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-16",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "f633d5b0-82cb-49cd-97dd-1bf32e2ddf08",
+      "num": 26,
+      "text": "Read Imogen’s draft of the onboarding guide",
+      "status": "open",
+      "in_today": true,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-18",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "6d6d4778-e321-44ae-af3a-75c806d5c356",
+      "num": 27,
+      "text": "Prepare the board pack",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2026-12-20",
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-19",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "2301cd33-1e87-401e-a77d-09bf8169ce28",
+      "num": 28,
+      "text": "Cancel the gym trial before it bills",
+      "status": "open",
+      "in_today": true,
+      "deadline": "2026-12-23",
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal",
+        "money"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-19",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "59e553c6-eb16-419d-8a4b-27103e62b2ad",
+      "num": 29,
+      "text": "Claim the conference tickets on expenses",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2026-12-24",
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work",
+        "money"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "f8d933c0-bb5b-4980-95dd-49ec8a3ae119",
+      "num": 30,
+      "text": "Renew the car insurance",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2026-12-24",
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal",
+        "money"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "e95b2611-352b-49ef-a56f-4f8f5cdb7a01",
+      "num": 31,
+      "text": "Pay the quarterly tax estimate",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2026-12-28",
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal",
+        "money"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "2c809d6c-c0a1-422d-bf22-2a7835df1845",
+      "num": 32,
+      "text": "Water the balcony plants",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2026-12-21",
+      "repeat": {
+        "every": "week",
+        "weekday": 0
+      },
+      "series": "238c5942-f3c7-4bf8-a514-10e8b7f83166",
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-14",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "38fb0b56-a8d9-49b0-a531-f533da071482",
+      "num": 33,
+      "text": "Fix the checkout test that fails one run in ten",
+      "status": "open",
+      "in_today": true,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [
+        {
+          "done": false,
+          "id": "83b6e66542",
+          "text": "Make it fail on my machine"
+        },
+        {
+          "done": false,
+          "id": "66c24db187",
+          "text": "Find the commit that started it"
+        }
+      ],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "4c042524-00a8-4e23-8b27-fd146049ff48",
+      "num": 34,
+      "text": "Call the bank about the card limit",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2026-12-22",
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "5b200437-e4cf-4704-8438-21bedf0f89db",
+      "num": 35,
+      "text": "Reply to the landlord about the boiler",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2026-12-22",
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "68bb12ae-633a-4f7e-94fc-25aa9e0a88ca",
+      "num": 36,
+      "text": "One-to-one with Tobias: bring the hiring plan",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2026-12-25",
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work",
+        "hiring"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "851701cc-7d16-4354-983a-bd43a4c89fac",
+      "num": 37,
+      "text": "Book flights for the March offsite",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2027-01-02",
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "c9d32276-194c-4145-ac0d-547c871830c0",
+      "num": 38,
+      "text": "Get passport photos taken",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2027-01-08",
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "c1bcbeb1-667b-442b-ae52-0e9ffdb4b78a",
+      "num": 39,
+      "text": "Renew the domain name",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2027-02-04",
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "25b7196d-6a32-467b-8576-e36d05e4ca73",
+      "num": 40,
+      "text": "Stretch for ten minutes",
+      "status": "done",
+      "in_today": false,
+      "deadline": "2026-12-20",
+      "repeat": {
+        "every": "day"
+      },
+      "series": "d677ce7b-7eec-4edf-90ea-1a29e9a3e1e9",
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-21"
+    },
+    {
+      "id": "3f36e94c-407e-405e-927e-e1eee39d90f7",
+      "num": 41,
+      "text": "Stretch for ten minutes",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2026-12-22",
+      "repeat": {
+        "every": "day"
+      },
+      "series": "d677ce7b-7eec-4edf-90ea-1a29e9a3e1e9",
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "4ae401f7-9eb0-4733-9137-69b93bf3439a",
+      "num": 42,
+      "text": "Take out the bins",
+      "status": "done",
+      "in_today": false,
+      "deadline": "2026-12-20",
+      "repeat": {
+        "every": "week",
+        "weekday": 6
+      },
+      "series": "010b01dd-ca1c-4336-81dd-dbbf2a2faddc",
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-21"
+    },
+    {
+      "id": "d8c83233-b1b8-4282-8a47-7a1ecfcc0aad",
+      "num": 43,
+      "text": "Take out the bins",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2026-12-27",
+      "repeat": {
+        "every": "week",
+        "weekday": 6
+      },
+      "series": "010b01dd-ca1c-4336-81dd-dbbf2a2faddc",
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "c06f5b96-af53-444c-8933-e887062dbb98",
+      "num": 44,
+      "text": "Send the weekly update",
+      "status": "done",
+      "in_today": false,
+      "deadline": "2026-12-20",
+      "repeat": {
+        "every": "week",
+        "weekday": 4
+      },
+      "series": "c9825c6b-0a5f-4d50-b756-88b94ff1ab59",
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-21"
+    },
+    {
+      "id": "cdae984d-7b1c-40a8-9a7a-f9511721efff",
+      "num": 45,
+      "text": "Send the weekly update",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2026-12-25",
+      "repeat": {
+        "every": "week",
+        "weekday": 4
+      },
+      "series": "c9825c6b-0a5f-4d50-b756-88b94ff1ab59",
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "3e26b4fc-c8f5-40b5-b983-149d88c9cc4e",
+      "num": 46,
+      "text": "Check the smoke alarm",
+      "status": "done",
+      "in_today": false,
+      "deadline": "2026-12-20",
+      "repeat": {
+        "day": 20,
+        "every": "month"
+      },
+      "series": "e3dfaabe-88ff-4afa-8bcb-36478f2339e9",
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-21"
+    },
+    {
+      "id": "9e66a4b2-0660-4050-95b4-c2cc452d865e",
+      "num": 47,
+      "text": "Check the smoke alarm",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2027-01-20",
+      "repeat": {
+        "day": 20,
+        "every": "month"
+      },
+      "series": "e3dfaabe-88ff-4afa-8bcb-36478f2339e9",
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "ed468aa4-b61b-492e-a450-ae58c1d4e545",
+      "num": 48,
+      "text": "Pay the electricity bill",
+      "status": "done",
+      "in_today": false,
+      "deadline": "2026-12-20",
+      "repeat": {
+        "day": 1,
+        "every": "month"
+      },
+      "series": "329681a1-f565-45ab-b9ca-2ac263445f82",
+      "tags": [
+        "personal",
+        "money"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-21"
+    },
+    {
+      "id": "477e85e8-152c-498e-a29b-dae0d34a2f20",
+      "num": 49,
+      "text": "Pay the electricity bill",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2027-01-01",
+      "repeat": {
+        "day": 1,
+        "every": "month"
+      },
+      "series": "329681a1-f565-45ab-b9ca-2ac263445f82",
+      "tags": [
+        "personal",
+        "money"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "86e50d16-fd7f-40b1-9539-2d6037221522",
+      "num": 50,
+      "text": "Renew the travel card",
+      "status": "done",
+      "in_today": false,
+      "deadline": "2026-12-20",
+      "repeat": {
+        "day": 20,
+        "every": "year",
+        "month": 12
+      },
+      "series": "819858c9-be6d-4e38-aabf-cf1d9e97c4e3",
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-21"
+    },
+    {
+      "id": "31e58a7c-a9f0-4362-b83f-696b9c3a60dc",
+      "num": 51,
+      "text": "Renew the travel card",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2027-12-20",
+      "repeat": {
+        "day": 20,
+        "every": "year",
+        "month": 12
+      },
+      "series": "819858c9-be6d-4e38-aabf-cf1d9e97c4e3",
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "da369fd3-9316-4f01-bd58-d0e0a3026351",
+      "num": 52,
+      "text": "Book the boiler service",
+      "status": "done",
+      "in_today": false,
+      "deadline": "2026-12-20",
+      "repeat": {
+        "day": 20,
+        "every": "year",
+        "month": 3
+      },
+      "series": "611a90e6-674e-4e0c-88d8-d3b6831cc057",
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-21"
+    },
+    {
+      "id": "a9776a57-a380-4123-8559-235a1ae9bf9e",
+      "num": 53,
+      "text": "Book the boiler service",
+      "status": "open",
+      "in_today": false,
+      "deadline": "2027-03-20",
+      "repeat": {
+        "day": 20,
+        "every": "year",
+        "month": 3
+      },
+      "series": "611a90e6-674e-4e0c-88d8-d3b6831cc057",
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "a7734d09-e0b7-457c-a838-92cc2f0fa13e",
+      "num": 54,
+      "text": "Sort the photo backlog",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal",
+        "mzqleaktag"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": "2026-12-21",
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "8f598b9d-d2a0-428a-b6e5-88b207f8db37",
+      "num": 55,
+      "text": "Decide on the standing desk",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-12",
+      "left_on": "2026-12-12",
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "c0341ac2-e89e-42fb-93bd-32e4d47fcc83",
+      "num": 56,
+      "text": "Learn window functions well enough to stop looking them up",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "ce82353d-01b9-4ee0-8702-d307ba5bd13b",
+      "num": 57,
+      "text": "Post the stand-up notes",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-21"
+    },
+    {
+      "id": "7bce0f46-d88c-48f1-b218-83e65d016026",
+      "num": 58,
+      "text": "Order printer ink",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-21"
+    },
+    {
+      "id": "4284cf65-f091-45da-8c82-af4c09b99d00",
+      "num": 59,
+      "text": "Alphabetise the spice rack",
+      "status": "dropped",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-21"
+    },
+    {
+      "id": "76cddffa-6cb6-4721-9219-c5ddcd629cbc",
+      "num": 60,
+      "text": "Ship the copy for the pricing page",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-20",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-20"
+    },
+    {
+      "id": "7142f249-815e-45ef-8413-7a43544dfee8",
+      "num": 61,
+      "text": "Take the bike in for a service",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-20",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-20"
+    },
+    {
+      "id": "6401b2ec-fc88-4738-8fb3-21c8d55b4f11",
+      "num": 62,
+      "text": "Send the November invoice",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-20",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-20"
+    },
+    {
+      "id": "70de32d8-1614-47db-9078-871fc0f4b97c",
+      "num": 63,
+      "text": "Buy a birthday card for Wren",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-20",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-20"
+    },
+    {
+      "id": "0dae451e-2156-4a95-9deb-d7846117171b",
+      "num": 64,
+      "text": "Merge the logging clean-up",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-19",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-19"
+    },
+    {
+      "id": "338124cc-3767-46cc-b32f-7eaac2892b32",
+      "num": 65,
+      "text": "Return the library books",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-19",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-19"
+    },
+    {
+      "id": "f2d7833a-91cb-4aeb-a14b-2198e75bfa79",
+      "num": 66,
+      "text": "Answer the security questionnaire",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-19",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-19"
+    },
+    {
+      "id": "f9088dc1-ce88-4b0c-b955-b22069e36fa5",
+      "num": 67,
+      "text": "Debrief on the designer interview",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work",
+        "hiring"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-18",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-18"
+    },
+    {
+      "id": "705130b3-79bb-4e33-8445-00fcf2cfeca5",
+      "num": 68,
+      "text": "Defrost the freezer",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-18",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-18"
+    },
+    {
+      "id": "e333ec0b-a936-4f5a-8be7-f6b6e305da61",
+      "num": 69,
+      "text": "Close out the December budget",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work",
+        "money"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-17",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-17"
+    },
+    {
+      "id": "8cb4915b-1cee-44d7-964b-743612f7815b",
+      "num": 70,
+      "text": "Pick up the dry cleaning",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-17",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-17"
+    },
+    {
+      "id": "ed594265-2c06-436e-a398-eea3250a2c83",
+      "num": 71,
+      "text": "Rotate the API keys",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-17",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-17"
+    },
+    {
+      "id": "2d281cd6-109b-4762-ada5-476ff35a1362",
+      "num": 72,
+      "text": "Fix the dripping tap",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-15",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-15"
+    },
+    {
+      "id": "7152cd53-e50e-458e-8631-065c091d12d4",
+      "num": 73,
+      "text": "Plan the week",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-14",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-14"
+    },
+    {
+      "id": "5d28d03b-d7f1-4e6b-9a71-8ed6af358563",
+      "num": 74,
+      "text": "Book the train to the coast",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-14",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-14"
+    },
+    {
+      "id": "16aa38bc-a034-4d71-a867-771692f55018",
+      "num": 75,
+      "text": "Archive last year’s projects",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-11",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-11"
+    },
+    {
+      "id": "c09608f4-d6ec-461f-baab-c6f8d083014d",
+      "num": 76,
+      "text": "Renew the parking permit",
+      "status": "done",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-09",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": "2026-12-09"
+    },
+    {
+      "id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+      "num": 77,
+      "text": "Audit the backup script",
+      "status": "open",
+      "in_today": true,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work",
+        "infra"
+      ],
+      "steps": [
+        {
+          "done": false,
+          "id": "90c1523a47",
+          "text": "Verify restore checksums"
+        },
+        {
+          "done": false,
+          "id": "89eae594c6",
+          "text": "Document recovery steps"
+        }
+      ],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "4e454954-03db-4a00-844d-9e825e45b0c2",
+      "num": 78,
+      "text": "Reconcile the travel receipts",
+      "status": "open",
+      "in_today": true,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work",
+        "money"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "50de13b5-eafa-4f73-a93f-934182693a8f",
+      "num": 79,
+      "text": "Review the draft handbook",
+      "status": "open",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "work"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-13",
+      "left_on": "2026-12-21",
+      "source": "manual",
+      "closed_on": null
+    },
+    {
+      "id": "9b64a539-1940-45bc-9856-96b34e903f84",
+      "num": 80,
+      "text": "Temporary scratch item",
+      "status": "void",
+      "in_today": false,
+      "deadline": null,
+      "repeat": null,
+      "series": null,
+      "tags": [
+        "personal"
+      ],
+      "steps": [],
+      "golden": false,
+      "touched_on": "2026-12-21",
+      "left_on": null,
+      "source": "manual",
+      "closed_on": null
+    }
+  ],
+  "changes": [
+    {
+      "seq": 1,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "0cad12ae-728f-413b-b13c-21bf0def3143",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 1,
+        "text": "Plan the onboarding guide",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-01",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 2,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "a4a88085-c537-4d1b-a6d0-826f04faa0e3",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 2,
+        "text": "Book the car registration",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-10-07",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 3,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "6482462f-aad8-422d-ae2f-ab9468f586ab",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 3,
+        "text": "Send the birthday card",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-10-22",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 4,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "2587b13a-93d4-4b3b-8091-fe094fa8b72a",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 4,
+        "text": "Book the review slides",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-10-08",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 5,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "12a438cd-cd50-4cb9-a126-99a8cefd4b24",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 5,
+        "text": "Draft the vendor contract",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-10-15",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 6,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "1a14e5fc-7fe4-40d7-bf43-cf5f46fca2d1",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 6,
+        "text": "Update the vendor contract",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-10-13",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 7,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "482db6d1-9fbd-4fde-b262-e26b8a917b9a",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 7,
+        "text": "Update the car registration",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-11-10",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 8,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "cf2caedf-2c6c-408d-a38f-180c13aaa769",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 8,
+        "text": "Review the meeting room",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-06",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 9,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "4610c998-89e4-4110-8d90-72bb34b86e23",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 9,
+        "text": "Renew the vendor contract",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-10-01",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 10,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "27b80941-11b0-43e4-9f39-da0dbc7a3d4f",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 10,
+        "text": "Draft the vendor contract",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-11-12",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 11,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "ab5e45ea-1c81-43c9-ae01-d9c8fc97da86",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 11,
+        "text": "Update the gutters",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-06",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 12,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "b4fcf9a0-dd2e-4f41-b998-9692d6abfe1c",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 12,
+        "text": "Send the open ticket",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-10-07",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 13,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "bfdb28ff-300e-456c-a019-1091105a360e",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 13,
+        "text": "Review the open ticket",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-11-10",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 14,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "2092e9a3-30ab-4535-9432-606fa6cd805d",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 14,
+        "text": "Send the open ticket",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-11-02",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 15,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "b9003d85-3562-4283-b3ee-c55dd0dbcb47",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 15,
+        "text": "Draft the vendor contract",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-09-29",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 16,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "edda6de2-c60b-4af4-aed0-3b2215d509e8",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 16,
+        "text": "Call about the meeting room",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-11-02",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 17,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "c60d1ff0-10b2-4ab9-b763-6647b964dfaa",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 17,
+        "text": "Update the meeting room",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-10-28",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 18,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "67dde9ae-ece7-4f16-ba7c-8c7f22993eb4",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 18,
+        "text": "Fix the gutters",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-11-15",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 19,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "c01786b8-032a-4fe1-ae16-9ebe9828ce4b",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 19,
+        "text": "Read the [[onboarding guide]] and [the form](https://example.com/form)",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-11",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 20,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "05bafd57-af68-4656-8cd3-8b91beacceba",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 20,
+        "text": "Chase the missing invoice",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-11",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 21,
+      "at": "2026-12-21T09:00:00+00:00",
+      "task_id": "fa6c9b79-9d27-45da-8756-dff48bc3840e",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 21,
+        "text": "Chase the missing invoice",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-11",
+        "left_on": null,
+        "source": "import",
+        "closed_on": null
+      },
+      "source": "import",
+      "grp": "aabd8730-f36c-4011-abc6-bc5553ed1b2b",
+      "undoes": null
+    },
+    {
+      "seq": 22,
+      "at": "2026-12-21T09:00:01+00:00",
+      "task_id": "0a04bf64-c885-4020-94c3-48d69090a623",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 22,
+        "text": "Write the Q1 plan for the mzqleaktext team",
+        "status": "open",
+        "in_today": 1,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[{\"done\": true, \"id\": \"686fcc6bd2\", \"text\": \"Pull last quarter’s numbers\"}, {\"done\": true, \"id\": \"5f41854293\", \"text\": \"List what slipped (mzqleakstep)\"}, {\"done\": false, \"id\": \"ce7ced2feb\", \"text\": \"Draft the three bets\"}, {\"done\": false, \"id\": \"76eb6438d8\", \"text\": \"Cost each bet in weeks\"}, {\"done\": false, \"id\": \"7dd04fe197\", \"text\": \"Send it to Odile for a read\"}]",
+        "golden": 1,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "8cda78ff-90b0-46d2-a8b5-feb42d29d4dd",
+      "undoes": null
+    },
+    {
+      "seq": 23,
+      "at": "2026-12-21T09:00:02+00:00",
+      "task_id": "b291f80d-9c3e-437d-b5b0-8b90b182cd6f",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 23,
+        "text": "Prepare the slides for the design review",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-23",
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[{\"done\": true, \"id\": \"4390165361\", \"text\": \"Outline\"}, {\"done\": false, \"id\": \"02acbb9f6a\", \"text\": \"Screenshots of the new flow\"}, {\"done\": false, \"id\": \"a31e502ad0\", \"text\": \"A dry run with Tobias\"}]",
+        "golden": 1,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "91af4984-4b06-4c55-a038-adb852cdac1f",
+      "undoes": null
+    },
+    {
+      "seq": 24,
+      "at": "2026-12-21T09:00:03+00:00",
+      "task_id": "953c04bb-e2a8-4017-9382-d7c5a28115d7",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 24,
+        "text": "Book the dentist",
+        "status": "open",
+        "in_today": 1,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-15",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "a63e2ebc-d8af-4a94-9990-5dce99a800a7",
+      "undoes": null
+    },
+    {
+      "seq": 25,
+      "at": "2026-12-21T09:00:04+00:00",
+      "task_id": "17d788cd-db58-45d4-8732-ee18f88bc498",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 25,
+        "text": "Send the signed lease back to the agency",
+        "status": "open",
+        "in_today": 1,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-16",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "ab31f6c5-cf75-43b8-9697-c02a3958de56",
+      "undoes": null
+    },
+    {
+      "seq": 26,
+      "at": "2026-12-21T09:00:05+00:00",
+      "task_id": "f633d5b0-82cb-49cd-97dd-1bf32e2ddf08",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 26,
+        "text": "Read Imogen’s draft of the onboarding guide",
+        "status": "open",
+        "in_today": 1,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-18",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "01351a8e-498b-44d7-8acb-47b70cec7e3d",
+      "undoes": null
+    },
+    {
+      "seq": 27,
+      "at": "2026-12-21T09:00:06+00:00",
+      "task_id": "6d6d4778-e321-44ae-af3a-75c806d5c356",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 27,
+        "text": "Prepare the board pack",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-20",
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-19",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "8cfe97fb-79a6-4d10-a4b4-51ead2bd2720",
+      "undoes": null
+    },
+    {
+      "seq": 28,
+      "at": "2026-12-21T09:00:07+00:00",
+      "task_id": "2301cd33-1e87-401e-a77d-09bf8169ce28",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 28,
+        "text": "Cancel the gym trial before it bills",
+        "status": "open",
+        "in_today": 1,
+        "deadline": "2026-12-23",
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\", \"money\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-19",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "e84a96fe-8807-4f3e-90b0-0ceca8fd850c",
+      "undoes": null
+    },
+    {
+      "seq": 29,
+      "at": "2026-12-21T09:00:08+00:00",
+      "task_id": "59e553c6-eb16-419d-8a4b-27103e62b2ad",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 29,
+        "text": "Claim the conference tickets on expenses",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-24",
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\", \"money\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "864b7aae-8a19-4149-b673-c7f384a511d4",
+      "undoes": null
+    },
+    {
+      "seq": 30,
+      "at": "2026-12-21T09:00:09+00:00",
+      "task_id": "f8d933c0-bb5b-4980-95dd-49ec8a3ae119",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 30,
+        "text": "Renew the car insurance",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-24",
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\", \"money\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "00e97012-a891-47ba-b4c7-ad319d22fb9f",
+      "undoes": null
+    },
+    {
+      "seq": 31,
+      "at": "2026-12-21T09:00:10+00:00",
+      "task_id": "e95b2611-352b-49ef-a56f-4f8f5cdb7a01",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 31,
+        "text": "Pay the quarterly tax estimate",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-28",
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\", \"money\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "83d65012-afe4-4f27-81c1-d906f896fa76",
+      "undoes": null
+    },
+    {
+      "seq": 32,
+      "at": "2026-12-21T09:00:11+00:00",
+      "task_id": "2c809d6c-c0a1-422d-bf22-2a7835df1845",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 32,
+        "text": "Water the balcony plants",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-21",
+        "repeat": "{\"every\": \"week\", \"weekday\": 0}",
+        "series": "238c5942-f3c7-4bf8-a514-10e8b7f83166",
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-14",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "c6dda91c-cb01-4e20-822f-d46c3d863b5d",
+      "undoes": null
+    },
+    {
+      "seq": 33,
+      "at": "2026-12-21T09:00:12+00:00",
+      "task_id": "38fb0b56-a8d9-49b0-a531-f533da071482",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 33,
+        "text": "Fix the checkout test that fails one run in ten",
+        "status": "open",
+        "in_today": 1,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[{\"done\": false, \"id\": \"83b6e66542\", \"text\": \"Make it fail on my machine\"}, {\"done\": false, \"id\": \"66c24db187\", \"text\": \"Find the commit that started it\"}]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "f63c13be-7a03-4f7c-9ebd-de640e4e15db",
+      "undoes": null
+    },
+    {
+      "seq": 34,
+      "at": "2026-12-21T09:00:13+00:00",
+      "task_id": "4c042524-00a8-4e23-8b27-fd146049ff48",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 34,
+        "text": "Call the bank about the card limit",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-22",
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "31b2b8b9-4d89-4433-a636-fbfb7ffdbb00",
+      "undoes": null
+    },
+    {
+      "seq": 35,
+      "at": "2026-12-21T09:00:14+00:00",
+      "task_id": "5b200437-e4cf-4704-8438-21bedf0f89db",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 35,
+        "text": "Reply to the landlord about the boiler",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-22",
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "9d5aa782-2605-4d8e-adf4-6ebdadd9c8ee",
+      "undoes": null
+    },
+    {
+      "seq": 36,
+      "at": "2026-12-21T09:00:15+00:00",
+      "task_id": "68bb12ae-633a-4f7e-94fc-25aa9e0a88ca",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 36,
+        "text": "One-to-one with Tobias: bring the hiring plan",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-25",
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\", \"hiring\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "975c215b-870f-4d20-95d7-578173b83455",
+      "undoes": null
+    },
+    {
+      "seq": 37,
+      "at": "2026-12-21T09:00:16+00:00",
+      "task_id": "851701cc-7d16-4354-983a-bd43a4c89fac",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 37,
+        "text": "Book flights for the March offsite",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2027-01-02",
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "3e07dcce-a8f0-4040-ad9c-5135a08e452f",
+      "undoes": null
+    },
+    {
+      "seq": 38,
+      "at": "2026-12-21T09:00:17+00:00",
+      "task_id": "c9d32276-194c-4145-ac0d-547c871830c0",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 38,
+        "text": "Get passport photos taken",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2027-01-08",
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "cfa1970a-dbf6-4dd0-a3b4-f055dc8a1dce",
+      "undoes": null
+    },
+    {
+      "seq": 39,
+      "at": "2026-12-21T09:00:18+00:00",
+      "task_id": "c1bcbeb1-667b-442b-ae52-0e9ffdb4b78a",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 39,
+        "text": "Renew the domain name",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2027-02-04",
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "41009811-21af-4aa6-8ab3-524956266f43",
+      "undoes": null
+    },
+    {
+      "seq": 40,
+      "at": "2026-12-21T09:00:19+00:00",
+      "task_id": "25b7196d-6a32-467b-8576-e36d05e4ca73",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 40,
+        "text": "Stretch for ten minutes",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-20",
+        "repeat": "{\"every\": \"day\"}",
+        "series": "d677ce7b-7eec-4edf-90ea-1a29e9a3e1e9",
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "fe5d9ff0-e374-4c49-a613-fa03cc8ebdd3",
+      "undoes": null
+    },
+    {
+      "seq": 41,
+      "at": "2026-12-21T09:00:20+00:00",
+      "task_id": "25b7196d-6a32-467b-8576-e36d05e4ca73",
+      "kind": "done",
+      "before": {
+        "status": "open",
+        "closed_on": null
+      },
+      "after": {
+        "status": "done",
+        "closed_on": "2026-12-21"
+      },
+      "source": "user:cli",
+      "grp": "720ba6c0-ea02-49fb-9648-f8dcda1db5cb",
+      "undoes": null
+    },
+    {
+      "seq": 42,
+      "at": "2026-12-21T09:00:20+00:00",
+      "task_id": "3f36e94c-407e-405e-927e-e1eee39d90f7",
+      "kind": "next",
+      "before": null,
+      "after": {
+        "num": 41,
+        "text": "Stretch for ten minutes",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-22",
+        "repeat": "{\"every\": \"day\"}",
+        "series": "d677ce7b-7eec-4edf-90ea-1a29e9a3e1e9",
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "rule",
+      "grp": "720ba6c0-ea02-49fb-9648-f8dcda1db5cb",
+      "undoes": null
+    },
+    {
+      "seq": 43,
+      "at": "2026-12-21T09:00:21+00:00",
+      "task_id": "4ae401f7-9eb0-4733-9137-69b93bf3439a",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 42,
+        "text": "Take out the bins",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-20",
+        "repeat": "{\"every\": \"week\", \"weekday\": 6}",
+        "series": "010b01dd-ca1c-4336-81dd-dbbf2a2faddc",
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "532b3747-61df-4ca0-95af-862c437ed4b7",
+      "undoes": null
+    },
+    {
+      "seq": 44,
+      "at": "2026-12-21T09:00:22+00:00",
+      "task_id": "4ae401f7-9eb0-4733-9137-69b93bf3439a",
+      "kind": "done",
+      "before": {
+        "status": "open",
+        "closed_on": null
+      },
+      "after": {
+        "status": "done",
+        "closed_on": "2026-12-21"
+      },
+      "source": "user:cli",
+      "grp": "b9e02f52-a44e-48d2-bf37-cea4aabcdd9c",
+      "undoes": null
+    },
+    {
+      "seq": 45,
+      "at": "2026-12-21T09:00:22+00:00",
+      "task_id": "d8c83233-b1b8-4282-8a47-7a1ecfcc0aad",
+      "kind": "next",
+      "before": null,
+      "after": {
+        "num": 43,
+        "text": "Take out the bins",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-27",
+        "repeat": "{\"every\": \"week\", \"weekday\": 6}",
+        "series": "010b01dd-ca1c-4336-81dd-dbbf2a2faddc",
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "rule",
+      "grp": "b9e02f52-a44e-48d2-bf37-cea4aabcdd9c",
+      "undoes": null
+    },
+    {
+      "seq": 46,
+      "at": "2026-12-21T09:00:23+00:00",
+      "task_id": "c06f5b96-af53-444c-8933-e887062dbb98",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 44,
+        "text": "Send the weekly update",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-20",
+        "repeat": "{\"every\": \"week\", \"weekday\": 4}",
+        "series": "c9825c6b-0a5f-4d50-b756-88b94ff1ab59",
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "208e73bf-4619-48a5-b0e3-c18e4193ba33",
+      "undoes": null
+    },
+    {
+      "seq": 47,
+      "at": "2026-12-21T09:00:24+00:00",
+      "task_id": "c06f5b96-af53-444c-8933-e887062dbb98",
+      "kind": "done",
+      "before": {
+        "status": "open",
+        "closed_on": null
+      },
+      "after": {
+        "status": "done",
+        "closed_on": "2026-12-21"
+      },
+      "source": "user:cli",
+      "grp": "a8e1c844-73b9-4ea4-9c5c-61adef4631dd",
+      "undoes": null
+    },
+    {
+      "seq": 48,
+      "at": "2026-12-21T09:00:24+00:00",
+      "task_id": "cdae984d-7b1c-40a8-9a7a-f9511721efff",
+      "kind": "next",
+      "before": null,
+      "after": {
+        "num": 45,
+        "text": "Send the weekly update",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-25",
+        "repeat": "{\"every\": \"week\", \"weekday\": 4}",
+        "series": "c9825c6b-0a5f-4d50-b756-88b94ff1ab59",
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "rule",
+      "grp": "a8e1c844-73b9-4ea4-9c5c-61adef4631dd",
+      "undoes": null
+    },
+    {
+      "seq": 49,
+      "at": "2026-12-21T09:00:25+00:00",
+      "task_id": "3e26b4fc-c8f5-40b5-b983-149d88c9cc4e",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 46,
+        "text": "Check the smoke alarm",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-20",
+        "repeat": "{\"day\": 20, \"every\": \"month\"}",
+        "series": "e3dfaabe-88ff-4afa-8bcb-36478f2339e9",
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "411abd08-0ab7-4b4b-8ad9-4ea4d49f7b39",
+      "undoes": null
+    },
+    {
+      "seq": 50,
+      "at": "2026-12-21T09:00:26+00:00",
+      "task_id": "3e26b4fc-c8f5-40b5-b983-149d88c9cc4e",
+      "kind": "done",
+      "before": {
+        "status": "open",
+        "closed_on": null
+      },
+      "after": {
+        "status": "done",
+        "closed_on": "2026-12-21"
+      },
+      "source": "user:cli",
+      "grp": "5419e04c-f992-4848-b82c-da5ad10f248a",
+      "undoes": null
+    },
+    {
+      "seq": 51,
+      "at": "2026-12-21T09:00:26+00:00",
+      "task_id": "9e66a4b2-0660-4050-95b4-c2cc452d865e",
+      "kind": "next",
+      "before": null,
+      "after": {
+        "num": 47,
+        "text": "Check the smoke alarm",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2027-01-20",
+        "repeat": "{\"day\": 20, \"every\": \"month\"}",
+        "series": "e3dfaabe-88ff-4afa-8bcb-36478f2339e9",
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "rule",
+      "grp": "5419e04c-f992-4848-b82c-da5ad10f248a",
+      "undoes": null
+    },
+    {
+      "seq": 52,
+      "at": "2026-12-21T09:00:27+00:00",
+      "task_id": "ed468aa4-b61b-492e-a450-ae58c1d4e545",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 48,
+        "text": "Pay the electricity bill",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-20",
+        "repeat": "{\"day\": 1, \"every\": \"month\"}",
+        "series": "329681a1-f565-45ab-b9ca-2ac263445f82",
+        "tags": "[\"personal\", \"money\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "c05dc272-d705-418c-b4ab-8b378a754b87",
+      "undoes": null
+    },
+    {
+      "seq": 53,
+      "at": "2026-12-21T09:00:28+00:00",
+      "task_id": "ed468aa4-b61b-492e-a450-ae58c1d4e545",
+      "kind": "done",
+      "before": {
+        "status": "open",
+        "closed_on": null
+      },
+      "after": {
+        "status": "done",
+        "closed_on": "2026-12-21"
+      },
+      "source": "user:cli",
+      "grp": "826485bd-c242-4737-b667-3ed96f9b91cf",
+      "undoes": null
+    },
+    {
+      "seq": 54,
+      "at": "2026-12-21T09:00:28+00:00",
+      "task_id": "477e85e8-152c-498e-a29b-dae0d34a2f20",
+      "kind": "next",
+      "before": null,
+      "after": {
+        "num": 49,
+        "text": "Pay the electricity bill",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2027-01-01",
+        "repeat": "{\"day\": 1, \"every\": \"month\"}",
+        "series": "329681a1-f565-45ab-b9ca-2ac263445f82",
+        "tags": "[\"personal\", \"money\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "rule",
+      "grp": "826485bd-c242-4737-b667-3ed96f9b91cf",
+      "undoes": null
+    },
+    {
+      "seq": 55,
+      "at": "2026-12-21T09:00:29+00:00",
+      "task_id": "86e50d16-fd7f-40b1-9539-2d6037221522",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 50,
+        "text": "Renew the travel card",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-20",
+        "repeat": "{\"day\": 20, \"every\": \"year\", \"month\": 12}",
+        "series": "819858c9-be6d-4e38-aabf-cf1d9e97c4e3",
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "6c47dc0a-9602-46e6-a7d8-3025b4da3bc4",
+      "undoes": null
+    },
+    {
+      "seq": 56,
+      "at": "2026-12-21T09:00:30+00:00",
+      "task_id": "86e50d16-fd7f-40b1-9539-2d6037221522",
+      "kind": "done",
+      "before": {
+        "status": "open",
+        "closed_on": null
+      },
+      "after": {
+        "status": "done",
+        "closed_on": "2026-12-21"
+      },
+      "source": "user:cli",
+      "grp": "d22c8f89-bc9c-434b-a314-4ad1f733684a",
+      "undoes": null
+    },
+    {
+      "seq": 57,
+      "at": "2026-12-21T09:00:30+00:00",
+      "task_id": "31e58a7c-a9f0-4362-b83f-696b9c3a60dc",
+      "kind": "next",
+      "before": null,
+      "after": {
+        "num": 51,
+        "text": "Renew the travel card",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2027-12-20",
+        "repeat": "{\"day\": 20, \"every\": \"year\", \"month\": 12}",
+        "series": "819858c9-be6d-4e38-aabf-cf1d9e97c4e3",
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "rule",
+      "grp": "d22c8f89-bc9c-434b-a314-4ad1f733684a",
+      "undoes": null
+    },
+    {
+      "seq": 58,
+      "at": "2026-12-21T09:00:31+00:00",
+      "task_id": "da369fd3-9316-4f01-bd58-d0e0a3026351",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 52,
+        "text": "Book the boiler service",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2026-12-20",
+        "repeat": "{\"day\": 20, \"every\": \"year\", \"month\": 3}",
+        "series": "611a90e6-674e-4e0c-88d8-d3b6831cc057",
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "129aced9-be56-4a3c-8437-0965d6cd901c",
+      "undoes": null
+    },
+    {
+      "seq": 59,
+      "at": "2026-12-21T09:00:32+00:00",
+      "task_id": "da369fd3-9316-4f01-bd58-d0e0a3026351",
+      "kind": "done",
+      "before": {
+        "status": "open",
+        "closed_on": null
+      },
+      "after": {
+        "status": "done",
+        "closed_on": "2026-12-21"
+      },
+      "source": "user:cli",
+      "grp": "57d59193-5da2-48b6-bd87-936a8fe14870",
+      "undoes": null
+    },
+    {
+      "seq": 60,
+      "at": "2026-12-21T09:00:32+00:00",
+      "task_id": "a9776a57-a380-4123-8559-235a1ae9bf9e",
+      "kind": "next",
+      "before": null,
+      "after": {
+        "num": 53,
+        "text": "Book the boiler service",
+        "status": "open",
+        "in_today": 0,
+        "deadline": "2027-03-20",
+        "repeat": "{\"day\": 20, \"every\": \"year\", \"month\": 3}",
+        "series": "611a90e6-674e-4e0c-88d8-d3b6831cc057",
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "rule",
+      "grp": "57d59193-5da2-48b6-bd87-936a8fe14870",
+      "undoes": null
+    },
+    {
+      "seq": 61,
+      "at": "2026-12-21T09:00:33+00:00",
+      "task_id": "a7734d09-e0b7-457c-a838-92cc2f0fa13e",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 54,
+        "text": "Sort the photo backlog",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\", \"mzqleaktag\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": "2026-12-21",
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "7655b6dd-a8e4-4cc7-a808-1162537b8494",
+      "undoes": null
+    },
+    {
+      "seq": 62,
+      "at": "2026-12-21T09:00:34+00:00",
+      "task_id": "8f598b9d-d2a0-428a-b6e5-88b207f8db37",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 55,
+        "text": "Decide on the standing desk",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-12",
+        "left_on": "2026-12-12",
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "209e91b3-bd2d-49a4-ae7b-29b9033b6859",
+      "undoes": null
+    },
+    {
+      "seq": 63,
+      "at": "2026-12-21T09:00:35+00:00",
+      "task_id": "c0341ac2-e89e-42fb-93bd-32e4d47fcc83",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 56,
+        "text": "Learn window functions well enough to stop looking them up",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "2d1e6ae9-787a-446a-8d58-dd91c9c809df",
+      "undoes": null
+    },
+    {
+      "seq": 64,
+      "at": "2026-12-21T09:00:36+00:00",
+      "task_id": "ce82353d-01b9-4ee0-8702-d307ba5bd13b",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 57,
+        "text": "Post the stand-up notes",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-21"
+      },
+      "source": "user:cli",
+      "grp": "1bf61641-6212-4e23-8cb6-81543366f877",
+      "undoes": null
+    },
+    {
+      "seq": 65,
+      "at": "2026-12-21T09:00:37+00:00",
+      "task_id": "7bce0f46-d88c-48f1-b218-83e65d016026",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 58,
+        "text": "Order printer ink",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-21"
+      },
+      "source": "user:cli",
+      "grp": "0509b0fb-1f9b-4ba3-9094-58b266719bbb",
+      "undoes": null
+    },
+    {
+      "seq": 66,
+      "at": "2026-12-21T09:00:38+00:00",
+      "task_id": "4284cf65-f091-45da-8c82-af4c09b99d00",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 59,
+        "text": "Alphabetise the spice rack",
+        "status": "open",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "eccd1e06-824a-4600-bfbe-a2132340e963",
+      "undoes": null
+    },
+    {
+      "seq": 67,
+      "at": "2026-12-21T09:00:39+00:00",
+      "task_id": "4284cf65-f091-45da-8c82-af4c09b99d00",
+      "kind": "drop",
+      "before": {
+        "status": "open",
+        "closed_on": null
+      },
+      "after": {
+        "status": "dropped",
+        "closed_on": "2026-12-21"
+      },
+      "source": "user:cli",
+      "grp": "b33ffc49-86bc-47f9-81cf-f86283bbdb6c",
+      "undoes": null
+    },
+    {
+      "seq": 68,
+      "at": "2026-12-21T09:00:40+00:00",
+      "task_id": "76cddffa-6cb6-4721-9219-c5ddcd629cbc",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 60,
+        "text": "Ship the copy for the pricing page",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-20",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-20"
+      },
+      "source": "user:cli",
+      "grp": "91d9ffff-a210-4866-9b3c-71e114f94458",
+      "undoes": null
+    },
+    {
+      "seq": 69,
+      "at": "2026-12-21T09:00:41+00:00",
+      "task_id": "7142f249-815e-45ef-8413-7a43544dfee8",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 61,
+        "text": "Take the bike in for a service",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-20",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-20"
+      },
+      "source": "user:cli",
+      "grp": "038c6ac0-fd8c-461b-8457-2789e255b88b",
+      "undoes": null
+    },
+    {
+      "seq": 70,
+      "at": "2026-12-21T09:00:42+00:00",
+      "task_id": "6401b2ec-fc88-4738-8fb3-21c8d55b4f11",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 62,
+        "text": "Send the November invoice",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-20",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-20"
+      },
+      "source": "user:cli",
+      "grp": "2e75eda8-2e4c-4371-b6ef-7d2eec5e88eb",
+      "undoes": null
+    },
+    {
+      "seq": 71,
+      "at": "2026-12-21T09:00:43+00:00",
+      "task_id": "70de32d8-1614-47db-9078-871fc0f4b97c",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 63,
+        "text": "Buy a birthday card for Wren",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-20",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-20"
+      },
+      "source": "user:cli",
+      "grp": "2c9f94fe-c62f-4711-a48d-41330c218429",
+      "undoes": null
+    },
+    {
+      "seq": 72,
+      "at": "2026-12-21T09:00:44+00:00",
+      "task_id": "0dae451e-2156-4a95-9deb-d7846117171b",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 64,
+        "text": "Merge the logging clean-up",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-19",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-19"
+      },
+      "source": "user:cli",
+      "grp": "b89ba00e-4ea8-4226-b4b9-a683612d5e59",
+      "undoes": null
+    },
+    {
+      "seq": 73,
+      "at": "2026-12-21T09:00:45+00:00",
+      "task_id": "338124cc-3767-46cc-b32f-7eaac2892b32",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 65,
+        "text": "Return the library books",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-19",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-19"
+      },
+      "source": "user:cli",
+      "grp": "f8de5b5a-80d3-453f-aa4c-3655f5cb1512",
+      "undoes": null
+    },
+    {
+      "seq": 74,
+      "at": "2026-12-21T09:00:46+00:00",
+      "task_id": "f2d7833a-91cb-4aeb-a14b-2198e75bfa79",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 66,
+        "text": "Answer the security questionnaire",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-19",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-19"
+      },
+      "source": "user:cli",
+      "grp": "41c76834-aab4-428b-aff8-a36f2b20e16a",
+      "undoes": null
+    },
+    {
+      "seq": 75,
+      "at": "2026-12-21T09:00:47+00:00",
+      "task_id": "f9088dc1-ce88-4b0c-b955-b22069e36fa5",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 67,
+        "text": "Debrief on the designer interview",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\", \"hiring\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-18",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-18"
+      },
+      "source": "user:cli",
+      "grp": "27c25d3a-2fd1-4a77-b52b-ae5eb77ca90b",
+      "undoes": null
+    },
+    {
+      "seq": 76,
+      "at": "2026-12-21T09:00:48+00:00",
+      "task_id": "705130b3-79bb-4e33-8445-00fcf2cfeca5",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 68,
+        "text": "Defrost the freezer",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-18",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-18"
+      },
+      "source": "user:cli",
+      "grp": "27ccab13-ff8b-4869-9afb-e63f5f6bc6df",
+      "undoes": null
+    },
+    {
+      "seq": 77,
+      "at": "2026-12-21T09:00:49+00:00",
+      "task_id": "e333ec0b-a936-4f5a-8be7-f6b6e305da61",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 69,
+        "text": "Close out the December budget",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\", \"money\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-17",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-17"
+      },
+      "source": "user:cli",
+      "grp": "35d245c3-87c3-4627-b4e3-eb4b4045ae64",
+      "undoes": null
+    },
+    {
+      "seq": 78,
+      "at": "2026-12-21T09:00:50+00:00",
+      "task_id": "8cb4915b-1cee-44d7-964b-743612f7815b",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 70,
+        "text": "Pick up the dry cleaning",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-17",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-17"
+      },
+      "source": "user:cli",
+      "grp": "2098bc6b-99fe-4e48-89cb-0e76e3542822",
+      "undoes": null
+    },
+    {
+      "seq": 79,
+      "at": "2026-12-21T09:00:51+00:00",
+      "task_id": "ed594265-2c06-436e-a398-eea3250a2c83",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 71,
+        "text": "Rotate the API keys",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-17",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-17"
+      },
+      "source": "user:cli",
+      "grp": "6a70c33f-1e32-48e6-a6e6-ebdd7515dc4d",
+      "undoes": null
+    },
+    {
+      "seq": 80,
+      "at": "2026-12-21T09:00:52+00:00",
+      "task_id": "2d281cd6-109b-4762-ada5-476ff35a1362",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 72,
+        "text": "Fix the dripping tap",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-15",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-15"
+      },
+      "source": "user:cli",
+      "grp": "3ff86b96-910e-4f31-9811-3e4817a3e5a0",
+      "undoes": null
+    },
+    {
+      "seq": 81,
+      "at": "2026-12-21T09:00:53+00:00",
+      "task_id": "7152cd53-e50e-458e-8631-065c091d12d4",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 73,
+        "text": "Plan the week",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-14",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-14"
+      },
+      "source": "user:cli",
+      "grp": "daf99599-1364-4aeb-82a6-c13065036368",
+      "undoes": null
+    },
+    {
+      "seq": 82,
+      "at": "2026-12-21T09:00:54+00:00",
+      "task_id": "5d28d03b-d7f1-4e6b-9a71-8ed6af358563",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 74,
+        "text": "Book the train to the coast",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-14",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-14"
+      },
+      "source": "user:cli",
+      "grp": "1a81093d-a6f3-48ae-914e-e88c1c9e0238",
+      "undoes": null
+    },
+    {
+      "seq": 83,
+      "at": "2026-12-21T09:00:55+00:00",
+      "task_id": "16aa38bc-a034-4d71-a867-771692f55018",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 75,
+        "text": "Archive last year’s projects",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-11",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-11"
+      },
+      "source": "user:cli",
+      "grp": "eba97567-6478-4b38-a1f6-5db26aabca64",
+      "undoes": null
+    },
+    {
+      "seq": 84,
+      "at": "2026-12-21T09:00:56+00:00",
+      "task_id": "c09608f4-d6ec-461f-baab-c6f8d083014d",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 76,
+        "text": "Renew the parking permit",
+        "status": "done",
+        "in_today": 0,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-09",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": "2026-12-09"
+      },
+      "source": "user:cli",
+      "grp": "4ae6c2f6-b742-4397-9150-6100d40fd84f",
+      "undoes": null
+    },
+    {
+      "seq": 85,
+      "at": "2026-12-21T09:00:57+00:00",
+      "task_id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 77,
+        "text": "Audit the backup script",
+        "status": "open",
+        "in_today": 1,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\", \"ops\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "e06c7692-f925-4d62-a40c-0fd344ae5dbd",
+      "undoes": null
+    },
+    {
+      "seq": 86,
+      "at": "2026-12-21T09:00:58+00:00",
+      "task_id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+      "kind": "edit",
+      "before": {
+        "tags": "[\"work\", \"ops\"]"
+      },
+      "after": {
+        "tags": "[\"work\", \"infra\"]"
+      },
+      "source": "user:web",
+      "grp": "572d7f65-782c-4be8-8316-92585a768dce",
+      "undoes": null
+    },
+    {
+      "seq": 87,
+      "at": "2026-12-21T09:00:59+00:00",
+      "task_id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+      "kind": "step",
+      "before": {
+        "steps": "[]"
+      },
+      "after": {
+        "steps": "[{\"done\": false, \"id\": \"ec0208f76b\", \"text\": \"Check cron schedule\"}]"
+      },
+      "source": "user:cli",
+      "grp": "f4730cc3-1a00-48a9-937d-5a2955369728",
+      "undoes": null
+    },
+    {
+      "seq": 88,
+      "at": "2026-12-21T09:01:00+00:00",
+      "task_id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+      "kind": "step",
+      "before": {
+        "steps": "[{\"done\": false, \"id\": \"ec0208f76b\", \"text\": \"Check cron schedule\"}]"
+      },
+      "after": {
+        "steps": "[{\"done\": false, \"id\": \"ec0208f76b\", \"text\": \"Check cron schedule\"}, {\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksum\"}]"
+      },
+      "source": "user:cli",
+      "grp": "fe2ea240-6c08-4be3-87a5-9f9ca5a4bb05",
+      "undoes": null
+    },
+    {
+      "seq": 89,
+      "at": "2026-12-21T09:01:01+00:00",
+      "task_id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+      "kind": "step",
+      "before": {
+        "steps": "[{\"done\": false, \"id\": \"ec0208f76b\", \"text\": \"Check cron schedule\"}, {\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksum\"}]"
+      },
+      "after": {
+        "steps": "[{\"done\": true, \"id\": \"ec0208f76b\", \"text\": \"Check cron schedule\"}, {\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksum\"}]"
+      },
+      "source": "user:cli",
+      "grp": "683d11be-2585-4617-9134-2ee62b5d78bb",
+      "undoes": null
+    },
+    {
+      "seq": 90,
+      "at": "2026-12-21T09:01:02+00:00",
+      "task_id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+      "kind": "step",
+      "before": {
+        "steps": "[{\"done\": true, \"id\": \"ec0208f76b\", \"text\": \"Check cron schedule\"}, {\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksum\"}]"
+      },
+      "after": {
+        "steps": "[{\"done\": true, \"id\": \"ec0208f76b\", \"text\": \"Check cron schedule\"}, {\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksums\"}]"
+      },
+      "source": "user:cli",
+      "grp": "2909468c-86be-4273-a3e1-d831e9e6d64c",
+      "undoes": null
+    },
+    {
+      "seq": 91,
+      "at": "2026-12-21T09:01:03+00:00",
+      "task_id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+      "kind": "step",
+      "before": {
+        "steps": "[{\"done\": true, \"id\": \"ec0208f76b\", \"text\": \"Check cron schedule\"}, {\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksums\"}]"
+      },
+      "after": {
+        "steps": "[{\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksums\"}]"
+      },
+      "source": "user:cli",
+      "grp": "090cdafb-7a6c-493a-add1-f2c1a3f622b2",
+      "undoes": null
+    },
+    {
+      "seq": 92,
+      "at": "2026-12-21T09:01:04+00:00",
+      "task_id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+      "kind": "undo",
+      "before": {
+        "steps": "[{\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksums\"}]"
+      },
+      "after": {
+        "steps": "[{\"done\": true, \"id\": \"ec0208f76b\", \"text\": \"Check cron schedule\"}, {\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksums\"}]"
+      },
+      "source": "user:cli",
+      "grp": "a999e18f-07ee-4d01-91c8-3985e8ef3ed3",
+      "undoes": "090cdafb-7a6c-493a-add1-f2c1a3f622b2"
+    },
+    {
+      "seq": 93,
+      "at": "2026-12-21T09:01:05+00:00",
+      "task_id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+      "kind": "redo",
+      "before": {
+        "steps": "[{\"done\": true, \"id\": \"ec0208f76b\", \"text\": \"Check cron schedule\"}, {\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksums\"}]"
+      },
+      "after": {
+        "steps": "[{\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksums\"}]"
+      },
+      "source": "user:cli",
+      "grp": "57d2d56a-f391-4946-a03b-494f34e88408",
+      "undoes": "a999e18f-07ee-4d01-91c8-3985e8ef3ed3"
+    },
+    {
+      "seq": 94,
+      "at": "2026-12-21T09:01:06+00:00",
+      "task_id": "348447c5-745d-42b7-aa86-9e46de7ae247",
+      "kind": "step",
+      "before": {
+        "steps": "[{\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksums\"}]"
+      },
+      "after": {
+        "steps": "[{\"done\": false, \"id\": \"90c1523a47\", \"text\": \"Verify restore checksums\"}, {\"done\": false, \"id\": \"89eae594c6\", \"text\": \"Document recovery steps\"}]"
+      },
+      "source": "user:cli",
+      "grp": "d8b851db-3058-4add-bcbc-9f0302da196f",
+      "undoes": null
+    },
+    {
+      "seq": 95,
+      "at": "2026-12-21T09:01:07+00:00",
+      "task_id": "4e454954-03db-4a00-844d-9e825e45b0c2",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 78,
+        "text": "Reconcile the travel receipts",
+        "status": "open",
+        "in_today": 1,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\", \"money\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "3b02de98-234f-41ff-92e9-fd9bd5cd8f3a",
+      "undoes": null
+    },
+    {
+      "seq": 96,
+      "at": "2026-12-21T09:01:08+00:00",
+      "task_id": "4e454954-03db-4a00-844d-9e825e45b0c2",
+      "kind": "park",
+      "before": {
+        "in_today": 1
+      },
+      "after": {
+        "in_today": 0
+      },
+      "source": "user:web",
+      "grp": "eb960abf-99c1-481f-948a-6f38c473ebee",
+      "undoes": null
+    },
+    {
+      "seq": 97,
+      "at": "2026-12-21T09:01:09+00:00",
+      "task_id": "4e454954-03db-4a00-844d-9e825e45b0c2",
+      "kind": "move",
+      "before": {
+        "in_today": 0
+      },
+      "after": {
+        "in_today": 1
+      },
+      "source": "user:web",
+      "grp": "f3ad768f-eb66-44ea-a6a8-a2f9aa2e9f26",
+      "undoes": null
+    },
+    {
+      "seq": 98,
+      "at": "2026-12-21T09:01:10+00:00",
+      "task_id": "4e454954-03db-4a00-844d-9e825e45b0c2",
+      "kind": "park",
+      "before": {
+        "in_today": 1
+      },
+      "after": {
+        "in_today": 0
+      },
+      "source": "user:cli",
+      "grp": "f94bdcd1-456c-4e88-89c2-eb3883c088a7",
+      "undoes": null
+    },
+    {
+      "seq": 99,
+      "at": "2026-12-21T09:01:11+00:00",
+      "task_id": "4e454954-03db-4a00-844d-9e825e45b0c2",
+      "kind": "move",
+      "before": {
+        "in_today": 0
+      },
+      "after": {
+        "in_today": 1
+      },
+      "source": "user:cli",
+      "grp": "601792b1-42ab-4118-8d6c-614ccf6a58c4",
+      "undoes": null
+    },
+    {
+      "seq": 100,
+      "at": "2026-12-21T09:01:12+00:00",
+      "task_id": "50de13b5-eafa-4f73-a93f-934182693a8f",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 79,
+        "text": "Review the draft handbook",
+        "status": "open",
+        "in_today": 1,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"work\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-13",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "17273a22-cf61-4099-97af-d665625288a1",
+      "undoes": null
+    },
+    {
+      "seq": 101,
+      "at": "2026-12-21T09:01:13+00:00",
+      "task_id": "9b64a539-1940-45bc-9856-96b34e903f84",
+      "kind": "create",
+      "before": null,
+      "after": {
+        "num": 80,
+        "text": "Temporary scratch item",
+        "status": "open",
+        "in_today": 1,
+        "deadline": null,
+        "repeat": null,
+        "series": null,
+        "tags": "[\"personal\"]",
+        "steps": "[]",
+        "golden": 0,
+        "touched_on": "2026-12-21",
+        "left_on": null,
+        "source": "manual",
+        "closed_on": null
+      },
+      "source": "user:cli",
+      "grp": "4f0760d8-2879-4555-9de8-469421491e99",
+      "undoes": null
+    },
+    {
+      "seq": 102,
+      "at": "2026-12-21T09:01:14+00:00",
+      "task_id": "50de13b5-eafa-4f73-a93f-934182693a8f",
+      "kind": "drift",
+      "before": {
+        "in_today": 1,
+        "left_on": null
+      },
+      "after": {
+        "in_today": 0,
+        "left_on": "2026-12-21"
+      },
+      "source": "auto",
+      "grp": "717eab76-1f7c-4fa3-a968-5b364ddeea64",
+      "undoes": null
+    },
+    {
+      "seq": 103,
+      "at": "2026-12-21T09:01:15+00:00",
+      "task_id": "9b64a539-1940-45bc-9856-96b34e903f84",
+      "kind": "undo",
+      "before": {
+        "status": "open",
+        "in_today": 1
+      },
+      "after": {
+        "status": "void",
+        "in_today": 0
+      },
+      "source": "user:cli",
+      "grp": "45842851-e58c-4bcb-a080-f18f26958db9",
+      "undoes": "4f0760d8-2879-4555-9de8-469421491e99"
+    }
+  ],
+  "seen_days": [
+    "2026-12-08",
+    "2026-12-09",
+    "2026-12-10",
+    "2026-12-11",
+    "2026-12-12",
+    "2026-12-13",
+    "2026-12-14",
+    "2026-12-15",
+    "2026-12-16",
+    "2026-12-17",
+    "2026-12-18",
+    "2026-12-19",
+    "2026-12-20",
+    "2026-12-21"
+  ],
+  "settings": {
+    "set.full": "7",
+    "set.palette": "1"
+  }
+}

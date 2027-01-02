@@ -1,0 +1,22 @@
+{
+  "name": "mono",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 8321",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "deploy": "cf deploy",
+    "db:migrate": "cf d1 migrations apply \"$CLOUDFLARE_D1_DATABASE_ID\" --dir migrations"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "@cloudflare/workers-types": "^4.20250529.0",
+    "cf": "^1.4.0",
+    "typescript": "^5.8.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

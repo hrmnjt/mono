@@ -1,9 +1,8 @@
-# Lint and every test, on each pull request and on main.
+# Typecheck, test, and build mono on each pull request and on main.
 #
-# This runs on GitHub's machines and its logs are public. The tests build their
-# own invented data, so nothing of anyone's is here to show. Chromium is
-# installed so that the browser tests run, and the last step fails if anything
-# was skipped.
+# This runs on GitHub's machines and its logs are public. The tests use
+# invented data from MonoDemo and parity fixtures only, so nothing private is
+# ever present here.
 name: ci
 
 on:
@@ -23,34 +22,28 @@ defaults:
     shell: bash # with -e and -o pipefail
 
 jobs:
-  # The ruleset that protects main requires this check by name. Rename it
-  # here and in .github/rulesets/protect-main.json together.
+  # Update .github/rulesets/protect-main.json alongside any job rename here.
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          version: "0.13.13"
-          python-version: "3.12"
+          node-version: "24"
+          cache: npm
 
-      - name: Install from the lock file
-        run: uv sync --locked --group browser
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Lint
-        run: |
-          uv run --no-sync ruff check .
-          uv run --no-sync ruff format --check .
+      - name: Typecheck
+        run: npm run typecheck
 
-      - name: Install Chromium for browser tests
-        run: uv run --no-sync playwright install --with-deps chromium
+      - name: Run tests
+        run: npm test
 
-      - name: Test
-        run: uv run --no-sync pytest -o addopts="" -rs | tee "$RUNNER_TEMP/pytest.txt"
-
-      - name: Nothing was skipped
-        run: "! grep -E '[0-9]+ skipped' \"$RUNNER_TEMP/pytest.txt\""
+      - name: Build production bundle
+        run: npm run build

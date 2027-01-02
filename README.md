@@ -1,51 +1,43 @@
 # mono
 
-One private place for my tasks. It runs on this machine only, puts everything
-on one page with two places (Today and Maybe), and lets neglected tasks rise
-and then drift out of the way by themselves.
+One private place for my tasks. A local-first TypeScript PWA for Mac (Safari →
+File → Add to Dock) and iPhone (Safari → Share → Add to Home Screen) —
+**$0/yr, zero Apple Developer account** — that puts everything on one page with
+two places (Today and Maybe), lets neglected tasks rise and then drift out of
+the way by themselves, and syncs devices through a tiny client-side
+AES-256-GCM encrypted Cloudflare Worker + D1 relay.
 
 - **One page, two places:** **Today** (your focused ~5-item plan for today) and
   **Maybe** (your infinite pool of everything else). New tasks land in Maybe by
-  default; press `t` to pull what you want into Today.
+  default; press `t` (or tap Today on iPhone) to pull what you want into Today.
 - **One date = deadline:** give a task a deadline (`>fri`, `>12 mar`,
-  `>20260315`, or `>sat every week`). Approaching deadlines warn you on the
-  left and appear on the 3-week calendar; when a deadline arrives (or passes),
-  the task enters Today automatically and never drifts away.
+  `>20260315`, or `>sat every week`). Approaching deadlines warn you in
+  Bubbled up and appear on the 3-week calendar; when a deadline arrives (or
+  passes), the task enters Today automatically and never drifts away.
 - **Golden Tickets (`T`) & gentle drift:** press `T` on any task (in Today or
   Maybe) to give it a Golden Ticket — highlighted in gold and floated straight
   to the top. Untouched Today tasks without an arrived deadline drift quietly
   back to Maybe after 7 opened days.
 - **One centred bar:** add (`n`), search (`/` — words, `#tags`, `*` for Golden
-  Tickets), and command lookup (`>` or `?`), with steps (`- step`) and
-  already-done lines (`x done`).
+  Tickets, or task number), and command lookup (`>` or `?`), with steps
+  (`- step`) and already-done lines (`x done`).
 - **Every change is logged and can be undone.** Nothing is ever deleted, and
-  the Audit log (`/log`, key `L`) shows every change on its own page.
+  the Audit log (`L`) shows every change grouped by decision.
+- **Local IndexedDB + encrypted Cloudflare sync:** writes commit to local
+  IndexedDB immediately and work offline indefinitely via a Service Worker app
+  shell. Append-only op-log batches are encrypted client-side with Web Crypto
+  AES-256-GCM (with a Crockford Base32 Recovery Key) and stored as opaque blobs
+  in your own Cloudflare Worker + D1 database. Zero telemetry and zero
+  third-party servers.
 
-Your data stays in one folder on your machine. The app listens on `127.0.0.1`
-only, sends nothing anywhere, and loads nothing from another host.
+## Keyboard shortcuts
 
-## Install
-
-mono needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
-
-```sh
-uv tool install git+https://github.com/hrmnjt/mono
-mono start      # creates the data home if needed and starts mono on http://127.0.0.1:8321/
-```
-
-Your data is in `~/.local/share/mono-data`, unless `MONO_HOME` or `--home`
-names another folder. mono refuses a folder inside a git repository.
-
-## Use it
-
-Open <http://127.0.0.1:8321/> (you can also install it as a standalone PWA via
-your browser's install button or Safari's *File → Add to Dock…* to `Cmd+Tab` to
-it). Press `?` or `>` for commands, `.` for settings.
+Press `?` or `>` for the command palette, `.` for Settings.
 
 | Keys | What they do |
 | --- | --- |
 | `j` `k` | Move down, up |
-| `[` `]` `g` `m` | Previous/next place (or day), jump to Today, jump to Maybe |
+| `[` `]` `g` `m` | Previous/next day, jump to Today, jump to Maybe |
 | `l` `h` | Open/close a task's steps |
 | `t` `M` `p` `d` `T` | Pull to Today, send to Maybe, deadline, done/reopen, Golden Ticket |
 | `n` `s` `i` | New line (to Maybe; `>today` for Today), add step, edit line |
@@ -53,43 +45,35 @@ it). Press `?` or `>` for commands, `.` for settings.
 | `u` `U` | Undo, redo |
 | `>` `?` `.` `L` | Command palette, Settings dials & palette (Nord / Gruvbox), Audit log |
 
-`mono` alone lists every command.
+## Quick setup
 
-## Backups
-
-`mono backup` makes a copy of the store in `backups/` in the data home and
-keeps the last 30. mono also makes one a day by itself.
-
-`mono tasks export` writes every task, the whole change log, seen days, and
-settings as one JSON file, and `mono tasks restore FILE` reads it into an
-empty data home.
-
-## Keep it running on macOS
-
-`mono` runs in the background under `launchd` on macOS:
+Requires Node.js 24+ (and [just](https://github.com/casey/just) if you use the
+recipes below):
 
 ```sh
-mono start               # set up and start mono (creates data home if missing)
-mono status              # see whether mono is running
-mono restart             # restart it
-mono stop                # stop it until the next start or login
-mono update [--backup]   # install the latest mono and restart if running
+npm install
+just dev          # open http://127.0.0.1:8321 in Demo Mode (invented MonoDemo data, sync disabled)
+just test         # run typecheck + Vitest test suite
+just setup-cf     # print one-time Cloudflare D1 & Worker setup commands
+just deploy       # build dist/ and deploy to your own Cloudflare Worker + D1
 ```
 
-Logs live in `~/.local/state/mono/mono.log`. See `docs/running.md` for details.
+## Install on Mac & iPhone
 
-mono answers `127.0.0.1` and `localhost` only. To open it from another device,
-forward port `8321` locally over a private tool (such as Rex port forwarding or
-`ssh -L 8321:127.0.0.1:8321`) and visit `http://127.0.0.1:8321/`.
+Once deployed to your own Cloudflare Worker URL (runs on Cloudflare's free tier,
+$0/yr, no Apple Developer account):
+
+- **Mac:** open your URL in Safari → **File → Add to Dock…**
+- **iPhone:** open your URL in Safari → **Share → Add to Home Screen**
+
+See [docs/running.md](docs/running.md) for Cloudflare setup, pairing your
+second device with your Recovery Key + sync token, JSON backup export/restore,
+and `MonoDoctor`/`MonoReport`.
 
 ## Work on the code
 
-```sh
-git clone https://github.com/hrmnjt/mono
-cd mono
-uv run mono dev          # serve on invented data (quiet; --logs, --open)
-uv run mono dev check    # the lint and every test
-```
-
-Read `AGENTS.md` first. It holds the one rule: private information stays away
-from models and out of version control.
+Read [AGENTS.md](AGENTS.md) first. It holds the one rule: private information
+stays away from models and out of version control. Architecture decisions are
+in [docs/decisions.md](docs/decisions.md), development details in
+[docs/development.md](docs/development.md), and the local-first design in
+[docs/local-first-design.md](docs/local-first-design.md).

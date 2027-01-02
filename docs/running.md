@@ -1,64 +1,145 @@
 # Running mono
 
-How mono runs in the background on macOS.
+How to deploy `mono` to your own Cloudflare free-tier account ($0/yr, no Apple
+Developer account), install it on Mac and iPhone, pair your devices with
+end-to-end encryption, and back up or diagnose your store.
 
-## Keeping it running on macOS
+## Prerequisites
 
-mono runs as a `launchd` user agent, which starts it when you log in and
-restarts it if it crashes:
+- **Node.js 24+** (`npm install` in this repo).
+- **[just](https://github.com/casey/just)** (optional; every recipe wraps a
+  short `npm` or `npx cf` command).
+- **A free Cloudflare account** (Workers + D1 free tier easily covers personal
+  op-log sync at $0/yr).
 
-```sh
-mono start               # set up the data home (if missing) and start mono
-mono status              # see whether mono is running; exit 0 when running
-mono restart             # restart mono (re-writes the launchd plist if changed)
-mono stop                # stop it, until the next start or login
-mono update              # upgrade via uv and restart if running
-mono update --backup     # back up the data home first, then upgrade & restart
-```
+## One-time Cloudflare free-tier setup
 
-`mono start` and `mono restart` write one plist file into
-`~/Library/LaunchAgents/com.hrmnjt.mono.plist` that invokes mono's hidden
-foreground entrypoint (`mono _run`) on `127.0.0.1:8321`. Type `mono restart`
-after something the service depends on has changed (such as `MONO_HOME` or an
-upgrade). To remove the launchd service completely, run `mono stop` and delete
-`~/Library/LaunchAgents/com.hrmnjt.mono.plist`.
+Run `just setup-cf` anytime to print these exact commands, or follow them here:
 
-Logs go to `~/.local/state/mono/mono.log` (nothing trims the file). The tests
-exercise this against a stand-in `launchctl`, not real `launchd`.
+1. **Authenticate the Cloudflare CLI (`cf`):**
 
-## Installing mono as a desktop app (PWA)
+   ```sh
+   npx cf auth login
+   ```
 
-When served by the installed mono (`http://127.0.0.1:8321/` or
-`http://localhost:8321/`), mono exposes a web app manifest and icons so you can
-install it as a standalone window and switch to it with `Cmd+Tab` / `Alt+Tab`:
+2. **Create the D1 database:**
 
-- **Safari (macOS):** open `http://127.0.0.1:8321/`, then *File → Add to Dock…*.
-- **Chrome / Brave / Edge:** open `http://127.0.0.1:8321/` and click the
-  install icon in the address bar (or *Install page as app…*).
+   ```sh
+   npx cf d1 create --name mono-sync
+   ```
 
-`mono dev` intentionally disables the PWA manifest and install metadata so a
-checkout being developed is never installed in place of the real app. When
-`mono update` or `mono restart` swaps the running server, an already-open
-window shows a quiet banner prompting you to press `Cmd+R` (`Ctrl+R`) to reload
-the updated script and styles.
+   Copy the database ID printed by `cf`.
 
-## Reaching mono from another device
+3. **Set `CLOUDFLARE_D1_DATABASE_ID` locally (optional — for manual deploys):**
 
-mono listens on `127.0.0.1:8321` and only accepts requests whose `Host` header
-is `127.0.0.1` or `localhost`. If you want to open it on a phone or another
-machine, use a private local port forward (for example Rex port forwarding or
-`ssh -L 8321:127.0.0.1:8321 <mac>`) so the browser reaches it as
-`http://127.0.0.1:8321/` or `http://localhost:8321/`.
+   ```sh
+   cp .env.example .env
+   ```
 
-## Request lines
+   Paste your database ID into `.env`. (`.env` is git-ignored; `cloudflare.config.ts`
+   reads `CLOUDFLARE_D1_DATABASE_ID` from the environment.)
 
-The server and `mono dev` print one line for each request (in `mono.log` when
-managed by `launchd`):
+4. **Apply the D1 migration remotely:**
 
-```text
-14:02:15  POST     /tasks/{task_id}/act    303    21 ms
-```
+   ```sh
+   npx cf d1 migrations apply "$CLOUDFLARE_D1_DATABASE_ID" --dir migrations
+   ```
 
-Nothing in the line comes from the request itself — no path values, search
-words, query strings, headers, or body — so it is safe to paste. Static files
-that succeed are omitted.
+   This creates the single `sync_batches` table from
+   `migrations/0001_sync_batches.sql` (storing opaque encrypted blobs only).
+
+5. **Set your sync bearer token secret:**
+
+   Generate a random token (for example `openssl rand -hex 32`), save it in
+   your password manager, and store it as a Cloudflare Worker secret:
+
+   ```sh
+   npx cf workers secrets update SYNC_TOKEN --worker mono
+   ```
+
+6. **Deploy (or wire automatic deploy on merge to `main`):**
+
+   ```sh
+   just deploy   # or: npx cf deploy
+   ```
+
+   `cloudflare.config.ts` binds the Worker and static PWA directly to
+   `https://mono.hrmnjt.dev` (`workersDev: false`). To auto-deploy on every
+   merge to `main` via `.github/workflows/deploy.yml`, set three GitHub
+   Actions secrets once: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and
+   `CLOUDFLARE_D1_DATABASE_ID`.
+
+## Installing on Mac & iPhone
+
+### Mac (Safari → Add to Dock)
+
+1. Open your deployed `mono` URL in **Safari** on macOS.
+2. In the menu bar, choose **File → Add to Dock…**.
+3. Keep the name `mono` and click **Add**.
+
+`mono` opens as a standalone dark Nord app in your Dock with its own window,
+full Vim keyboard shortcuts, local IndexedDB storage, and offline Service
+Worker caching.
+
+### iPhone (Safari → Add to Home Screen)
+
+1. Open your deployed `mono` URL in **Safari** on iPhone.
+2. Tap the **Share** button, then tap **Add to Home Screen**.
+3. Confirm the name `mono` and tap **Add**.
+
+Launching from the Home Screen runs `mono` full-screen (`display: standalone`)
+with no Safari toolbar, touch-sized rows, bottom action dock, and offline
+support.
+
+## First-device setup & pairing a second device
+
+Every op batch is encrypted client-side with Web Crypto AES-256-GCM before
+leaving your device. Cloudflare only ever sees random `batch_id`s and
+1 KB-bucketed ciphertext blobs.
+
+### On your first device (e.g., Mac)
+
+1. Open **Settings (`.`) → Sync**.
+2. Paste your `SYNC_TOKEN` (the secret you set with `wrangler secret put`).
+3. Generate your `v1` encryption key.
+4. **Save your Recovery Key** (`MONO-1-XXXX-...`, Crockford Base32 with a
+   2-byte SHA-256 checksum) offline in your password manager or on paper.
+
+### On your second device (e.g., iPhone)
+
+1. Open **Settings (`.`) → Sync**.
+2. Enter the same `SYNC_TOKEN`.
+3. Paste or type your **Recovery Key** (`MONO-1-...`) — do **not** generate a
+   new key.
+4. `mono` fetches all encrypted batches from D1, decrypts and replays them into
+   local IndexedDB, and stays converged automatically.
+
+### Self-healing restore (Safari storage eviction)
+
+`mono` requests `navigator.storage.persist()` on startup so Safari keeps your
+local IndexedDB database. If Safari ever evicts browser storage on an unused
+device, your data is not lost: open **Settings (`.`) → Sync**, re-enter your
+`SYNC_TOKEN` and **Recovery Key**, and `mono` replays 100% of your encrypted
+op-log from Cloudflare D1 automatically.
+
+## JSON backup export and restore
+
+For offline file backups ("The Long Now"):
+
+- **Export:** Open **Settings (`.`) → Export JSON** to download a complete,
+  lossless `mono-tasks` v2 JSON file containing all `ops`, `tasks`,
+  `seen_days`, and `settings`. Keep backups outside any git repository.
+- **Restore:** Open **Settings (`.`) → Restore JSON** on an empty store and
+  select a backup file. `mono` validates the payload, replays `ops`, and
+  verifies `replay == snapshot` before committing.
+
+## Diagnostics (`MonoDoctor` and `MonoReport`)
+
+Open **Settings (`.`) → Copy Diagnostic Report** to copy the output of
+`MonoReport`. It includes app version, storage persistence status,
+`MonoDoctor` checks (`replay == snapshot`, `one_open_task_per_series`,
+clock-skew warnings, pending and deferred sync batch counts), aggregate
+`[tasks]` counts and shapes, and safe error summaries.
+
+`MonoReport` never includes task text, tags, steps, sync tokens, or Recovery
+Keys, so it is safe to paste when reporting a bug.
